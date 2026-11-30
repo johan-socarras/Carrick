@@ -38,6 +38,7 @@ fn drawable(home: &Path, theme: egui::Theme) -> Window {
         notify: false,
         default_dest: None,
         threads: 2,
+        updates: false,
     };
     Harness::builder()
         // The harness keeps 8 points around the window; they are cut below.

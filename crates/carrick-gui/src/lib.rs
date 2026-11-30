@@ -8,6 +8,7 @@ pub mod app;
 pub mod fmt;
 pub mod job;
 mod look;
+pub mod updater;
 
 pub use app::{App, Screen, Settings};
 pub use look::install;

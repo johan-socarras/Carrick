@@ -55,8 +55,16 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\carrick-gui.exe"; Description: "{cm:LaunchProgram,Carrick}"; Flags: nowait postinstall skipifsilent
+; Carrick updating itself runs this installer silently with /RELAUNCH=1, after
+; closing its window: the window opens again once the new version is in.
+Filename: "{app}\carrick-gui.exe"; Flags: nowait; Check: Relaunch
 
 [Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
 // The PATH of the user (or of the machine, when installed for everyone).
 function PathRoot: Integer;
 begin

@@ -492,11 +492,14 @@ async fn serve(
         if let Some(note) = net::port_note(&endpoint, &net_opts) {
             emit(&events, Event::Note(note));
         }
+        // Every public address of this network gets announced, in the
+        // background, for as long as this round is on the network.
+        let net_watch = net::watch_exits(&endpoint, &net_opts);
         let online = net::wait_online(&endpoint, &net_opts, Duration::from_secs(20)).await;
         if !online {
             emit(&events, Event::Note("no relay reachable yet; receivers on this network can still connect".into()));
         }
-        let gate = Gate::new(endpoint.id(), (*store).clone(), keys.auth_key, *root.as_bytes(), true, events.clone());
+        let gate = Gate::new(endpoint.id(), (*store).clone(), keys.auth_key, *root.as_bytes(), true, events.clone(), net_watch.subscribe());
         let router = Router::builder(endpoint.clone()).accept(ALPN, gate.clone()).spawn();
 
         let ticket = if record.code.is_none() {
@@ -565,6 +568,7 @@ async fn serve(
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
         let _ = tokio::time::timeout(Duration::from_secs(5), router.shutdown()).await;
+        drop(net_watch);
         // Let go of the port too, so the next round can take the same one.
         let _ = tokio::time::timeout(Duration::from_secs(5), endpoint.close()).await;
         match round {

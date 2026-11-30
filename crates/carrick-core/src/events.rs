@@ -41,6 +41,9 @@ pub enum Event {
     ReceiverJoined { receiver: String },
     /// How data reaches this receiver; sent again whenever it changes.
     ReceiverRoute { receiver: String, route: Route },
+    /// Why this receiver is still reached through the relay a while after
+    /// it connected.
+    ReceiverRelayWhy { receiver: String, why: String },
     ReceiverProgress { receiver: String, have: u64, total: u64 },
     ReceiverDone { receiver: String },
     ReceiverLeft { receiver: String },
@@ -48,6 +51,11 @@ pub enum Event {
     // ---- receiving ----
     Connecting { attempt: u32 },
     Connected { route: Route },
+    /// Connected through the relay; waiting up to `seconds` for a direct
+    /// path before the copy starts.
+    FindingPath { seconds: u64 },
+    /// Why the copy goes through the relay, said once it starts that way.
+    RelayWhy { why: String },
     /// The list of files arrived.
     Listing { name: String, files: u64, total: u64 },
     /// Looking at what the destination already holds.

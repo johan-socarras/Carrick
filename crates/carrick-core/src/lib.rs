@@ -15,5 +15,6 @@ pub mod recv;
 pub mod running;
 pub mod send;
 pub mod system;
+pub mod update;
 
 pub use tokio_util::sync::CancellationToken;

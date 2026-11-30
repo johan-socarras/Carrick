@@ -14,7 +14,7 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 
 if (-not $SkipBuild) {
     Push-Location $repo
-    try { cargo build --release -p carrick -p carrick-gui; if ($LASTEXITCODE) { throw 'cargo build failed' } }
+    try { cargo build --release -p carrick -p carrick-gui -p carrick-sign; if ($LASTEXITCODE) { throw 'cargo build failed' } }
     finally { Pop-Location }
 }
 foreach ($exe in 'carrick.exe', 'carrick-gui.exe') {
@@ -33,4 +33,17 @@ if (-not $iscc) { throw 'Inno Setup 6 is not installed (winget install JRSoftwar
 
 & $iscc /Q "/DVersion=$version" "/DBinDir=$bin" "/DDistDir=$dist" (Join-Path $PSScriptRoot 'windows\carrick.iss')
 if ($LASTEXITCODE) { throw 'Inno Setup failed' }
-Get-Item (Join-Path $dist "carrick-$version-setup.exe")
+$setup = Join-Path $dist "carrick-$version-setup.exe"
+
+# Carrick updates itself only to an installer signed with the release key
+# (see crates/carrick-sign). Without the key the installer is still built,
+# but installed copies will not take it as an update.
+$sign = Join-Path $bin 'carrick-sign.exe'
+$key = if ($env:CARRICK_SIGN_KEY) { $env:CARRICK_SIGN_KEY } else { Join-Path $HOME 'Carrick-keys\carrick-update.key' }
+if ((Test-Path $sign) -and (Test-Path $key)) {
+    & $sign sign $setup --key $key
+    if ($LASTEXITCODE) { throw 'signing failed' }
+} else {
+    Write-Warning "Not signed ($key not found): installed copies will not update themselves to this installer."
+}
+Get-Item $setup, "$setup.sig" -ErrorAction SilentlyContinue

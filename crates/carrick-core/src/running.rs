@@ -410,7 +410,9 @@ impl Tally {
                 self.total = *total;
             }
             Event::Done { .. } => self.ended = Some(now_secs()),
-            Event::AlreadyHave { .. } | Event::Note(_) => {}
+            // Still looking, now for the fastest path.
+            Event::FindingPath { .. } => self.stage = Stage::Looking,
+            Event::AlreadyHave { .. } | Event::Note(_) | Event::RelayWhy { .. } | Event::ReceiverRelayWhy { .. } => {}
             Event::AlreadyExist { .. } => self.stage = Stage::Asking,
             Event::Progress { have, total } => {
                 self.stage = Stage::Receiving;

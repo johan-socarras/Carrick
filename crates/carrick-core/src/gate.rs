@@ -24,8 +24,8 @@ use tokio::sync::watch;
 
 use crate::{
     events::{emit, Event, EventTx},
-    net,
-    proto::{self, ClientMsg, Hello, Peer, Reply, ServerMsg, Welcome},
+    net::{self, NetSummary},
+    proto::{self, ClientMsg, Hello, HelloV1, Peer, Reply, ServerMsg, Welcome},
 };
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
@@ -56,6 +56,8 @@ struct Inner {
     /// Bumped whenever a receiver reports it is done.
     done_version: watch::Sender<u64>,
     events: EventTx,
+    /// How this side's network looks, told to whoever connects.
+    net: watch::Receiver<NetSummary>,
 }
 
 /// Protocol handler for [`proto::ALPN`].
@@ -72,6 +74,7 @@ impl Gate {
         root: [u8; 32],
         origin: bool,
         events: EventTx,
+        net: watch::Receiver<NetSummary>,
     ) -> Self {
         // Reads are allowed without asking; observe lets a peer learn which
         // ranges we hold. Push stays disabled: nobody writes into our store.
@@ -92,6 +95,7 @@ impl Gate {
                 peers_version: watch::channel(0).0,
                 done_version: watch::channel(0).0,
                 events,
+                net,
             }),
         }
     }
@@ -132,7 +136,7 @@ impl Gate {
         let (mut send, mut recv) =
             tokio::time::timeout(HANDSHAKE_TIMEOUT, conn.accept_bi()).await??;
         let hello: Hello =
-            tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_frame(&mut recv)).await??;
+            tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_frame_or_older::<Hello, HelloV1>(&mut recv)).await??;
 
         let refusal = if hello.version != proto::VERSION {
             Some("the other side runs an incompatible Carrick version")
@@ -154,6 +158,7 @@ impl Gate {
             root: inner.root,
             origin: inner.origin,
             peers: self.peers_for(&remote),
+            net: Some(inner.net.borrow().clone()),
         };
         proto::write_frame(&mut send, &Reply::Welcome(welcome)).await?;
 
@@ -165,15 +170,31 @@ impl Gate {
         };
         // The first connection of a receiver is its control connection;
         // the sender reports how it reaches that receiver.
-        let _route = if inner.origin && first_connection {
+        let (_route, _why) = if inner.origin && first_connection {
             let receiver = remote.fmt_short().to_string();
             emit(&inner.events, Event::ReceiverJoined { receiver: receiver.clone() });
             let events = inner.events.clone();
-            Some(net::watch_route(conn.clone(), move |route| {
-                emit(&events, Event::ReceiverRoute { receiver: receiver.clone(), route })
-            }))
+            let route = net::watch_route(conn.clone(), {
+                let receiver = receiver.clone();
+                move |route| emit(&events, Event::ReceiverRoute { receiver: receiver.clone(), route })
+            });
+            // If the receiver is still reached through the relay once it has
+            // had its time to find a direct path, say why.
+            let why = {
+                let conn = conn.clone();
+                let events = inner.events.clone();
+                let mine = inner.net.clone();
+                let theirs = hello.net.clone();
+                n0_future::task::AbortOnDropHandle::new(tokio::spawn(async move {
+                    if !net::wait_direct(&conn, net::DIRECT_WAIT).await {
+                        let why = net::relay_why(&mine.borrow().clone(), theirs.as_ref());
+                        emit(&events, Event::ReceiverRelayWhy { receiver, why });
+                    }
+                }))
+            };
+            (Some(route), Some(why))
         } else {
-            None
+            (None, None)
         };
 
         // From here on the connection may ask for blobs.

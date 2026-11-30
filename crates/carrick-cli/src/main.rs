@@ -11,6 +11,7 @@ use clap::{Parser, Subcommand};
 use console::style;
 use indicatif::{HumanBytes, ProgressBar, ProgressDrawTarget, ProgressStyle};
 use carrick_core::{
+    update,
     events::{self, Event, EventRx, Route},
     home::{Existing, Home, Record, Role, State},
     net::{NetOptions, RelayChoice},
@@ -139,6 +140,21 @@ enum Command {
         #[arg(value_enum, default_value = "status")]
         action: AutostartAction,
     },
+    /// Look for a newer Carrick on GitHub and install it (`now`), only look
+    /// (`check`), or turn updating by itself `on` or `off`. The window, while
+    /// open, looks once a day and updates when no transfer is running.
+    Update {
+        #[arg(value_enum, default_value = "now")]
+        action: UpdateAction,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum UpdateAction {
+    Now,
+    Check,
+    On,
+    Off,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -292,7 +308,44 @@ async fn run(cli: Cli) -> Result<i32> {
             }
             Ok(0)
         }
+        Command::Update { action } => update_command(&home, action).await,
     }
+}
+
+async fn update_command(home: &Home, action: UpdateAction) -> Result<i32> {
+    match action {
+        UpdateAction::On => {
+            update::set_enabled(home, true)?;
+            println!("On: the window looks for a new version once a day and installs it when no transfer is running.");
+            return Ok(0);
+        }
+        UpdateAction::Off => {
+            update::set_enabled(home, false)?;
+            println!("Off: Carrick will not update by itself. `carrick update` still does it by hand.");
+            return Ok(0);
+        }
+        UpdateAction::Check | UpdateAction::Now => {}
+    }
+    let Some(release) = update::check().await? else {
+        println!("Carrick {} is the newest version.", update::current());
+        return Ok(0);
+    };
+    println!("Carrick {} is out (this is {}): {}", release.version, update::current(), release.page);
+    if action == UpdateAction::Check {
+        return Ok(0);
+    }
+    if !update::can_install() {
+        println!("This copy cannot update itself; install the new version from the page above.");
+        return Ok(0);
+    }
+    if update::transfers_running(home) {
+        bail!("a transfer is running on this computer; update when it ends, or stop it first (it can be resumed)");
+    }
+    println!("Downloading and checking its signature…");
+    let installer = update::download(&release, &update::download_dir(home)).await?;
+    update::install(&installer, false)?;
+    println!("Installing Carrick {} in the background. It is ready in a few seconds.", release.version);
+    Ok(0)
 }
 
 /// First Ctrl+C asks the transfer to stop cleanly; a second one exits.
@@ -603,6 +656,7 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
                 };
                 say(&bar, format!("  > {receiver} is reached {how}"));
             }
+            Event::ReceiverRelayWhy { receiver, why } => say(&bar, format!("  > {receiver}: {why}")),
             Event::ReceiverProgress { receiver, have, total } => {
                 let percent = if total == 0 { 100 } else { have * 100 / total };
                 let previous = receivers.insert(receiver.clone(), percent);
@@ -642,6 +696,15 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
                     }
                 };
                 say(&bar, format!("Connected {how}"));
+            }
+            Event::FindingPath { seconds } => {
+                bar.set_message("Looking for the fastest path…");
+                say(&bar, format!("Looking for a direct path, up to {seconds} s, before the copy starts…"));
+            }
+            Event::RelayWhy { why } => {
+                // Said now, with its reason: no need for the general hint later.
+                relay_hinted = true;
+                say(&bar, format!("{why} The free public relays are slowed down on purpose; a relay of your own (--relay) is far faster."));
             }
             Event::Listing { name, files, total } => {
                 say(&bar, format!("Receiving {} — {files} file(s), {}", style(&name).bold(), HumanBytes(total)));

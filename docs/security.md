@@ -41,6 +41,24 @@ A ticket (`carrick send --ticket`) carries the sender's identity, a random
 longer than a code, but it needs no lookup service, it pins the content, and
 it cannot be used to pose as the sender.
 
+## Updates
+
+Carrick installs an update only if the installer carries a valid Ed25519
+signature from the release key, whose public half is built into every copy
+(`crates/carrick-core/src/update-key.pub`). The private key stays on the
+author's computer, outside this repository. What is signed is
+`carrick-update-v1`, the version and the BLAKE3 hash of the installer, so a
+signature holds only for that installer and that version, and an older
+signed installer cannot be offered as a newer one; only newer versions are
+taken at all. An installer that does not check out is not run, even if it
+comes from this repository's releases. Updating talks to GitHub once a day
+and can be turned off (`carrick update off`).
+
+Each side of a transfer also tells the other, inside the encrypted
+connection, whether its network lets UDP out and by which public addresses it
+goes out, so that both can say why a transfer goes through a relay. The
+addresses are the same the other side already sees to connect.
+
 ## What it does not protect
 
 - **Anyone with the code can receive the files**, and could pose as the

@@ -21,11 +21,14 @@ use carrick_core::{
     send::{self, SendOptions},
 };
 
+use carrick_core::update;
+
 use crate::{
     job::Pace,
     fmt,
     job::{Finish, Job, JobView, Kind, Phase},
     look,
+    updater::{UpdateState, Updater},
 };
 
 /// What the window works with. The tests give their own.
@@ -39,6 +42,9 @@ pub struct Settings {
     pub default_dest: Option<PathBuf>,
     /// Worker threads for transfers.
     pub threads: usize,
+    /// Whether this window keeps Carrick up to date (see `updater`). Off in
+    /// tests, and with `CARRICK_NO_UPDATE`.
+    pub updates: bool,
 }
 
 impl Settings {
@@ -60,6 +66,7 @@ impl Settings {
             notify: std::env::var_os("CARRICK_NO_NOTIFY").is_none(),
             default_dest,
             threads: threads.max(2),
+            updates: std::env::var_os("CARRICK_NO_UPDATE").is_none(),
         })
     }
 }
@@ -136,6 +143,8 @@ pub struct App {
     forgetting: Option<String>,
     /// Light, dark or as the system is, as last saved; None until read.
     theme: Option<egui::ThemePreference>,
+    /// Keeps Carrick up to date, when the settings allow it.
+    pub updater: Option<Updater>,
 }
 
 /// How long closing waits for transfers to stop cleanly.
@@ -156,7 +165,9 @@ impl App {
             .or(settings.default_dest.as_ref())
             .map(|d| d.display().to_string())
             .unwrap_or_default();
+        let updater = settings.updates.then(|| Updater::new(&settings.home));
         Self {
+            updater,
             settings,
             runtime: Some(runtime),
             screen: Screen::Send,
@@ -199,6 +210,14 @@ impl App {
             self.theme = Some(now);
         }
         self.handle_close(&ctx);
+        let runtime = self.runtime().clone();
+        let window_transfers = self.running();
+        if let Some(updater) = &mut self.updater {
+            if updater.tick(&runtime, &self.settings.home, &ctx, window_transfers) {
+                // The installer replaces this program; it opens it again after.
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+        }
         self.line_up();
         self.poll_dialog();
         let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
@@ -287,6 +306,16 @@ impl App {
                 ui.add_space(10.0);
                 if look::tab(ui, self.screen == Screen::About, "About", "About").clicked() {
                     self.screen = Screen::About;
+                }
+                let news = match self.updater.as_ref().map(Updater::state) {
+                    Some(UpdateState::Ready { version, .. }) => Some(format!("Carrick {version} is ready")),
+                    Some(UpdateState::Available { version, .. }) => Some(format!("Carrick {version} is out")),
+                    _ => None,
+                };
+                if let Some(news) = news {
+                    if ui.link(RichText::new(news).small().color(look::good(ui))).on_hover_text("See About").clicked() {
+                        self.screen = Screen::About;
+                    }
                 }
             });
         });
@@ -710,6 +739,65 @@ impl App {
         ui.add_space(10.0);
         ui.label(RichText::new("Appearance").strong());
         ui.label("Light, dark, or as the system is: the buttons at the top right. Carrick remembers the choice.");
+        self.updates_section(ui);
+    }
+
+    /// Updating by itself: the switch, where it stands, and looking now.
+    fn updates_section(&mut self, ui: &mut Ui) {
+        let runtime = self.runtime().clone();
+        let home = &self.settings.home;
+        let running = self.jobs.iter().any(Job::is_running);
+        let Some(updater) = &mut self.updater else { return };
+        ui.add_space(10.0);
+        ui.label(RichText::new("Updates").strong());
+        let mut on = updater.enabled;
+        if ui
+            .checkbox(&mut on, "Update by itself")
+            .on_hover_text("Looks on GitHub when the window opens and then once a day; installs when no transfer is running, and opens again")
+            .changed()
+        {
+            if let Err(e) = updater.set_enabled(home, on) {
+                self.problem = Some(format!("{e:#}"));
+            }
+        }
+        let state = updater.state();
+        let weak = look::weak(ui);
+        match &state {
+            UpdateState::Idle => {}
+            UpdateState::Checking => {
+                ui.label(RichText::new("Looking for a newer version…").color(weak));
+            }
+            UpdateState::UpToDate => {
+                ui.label(RichText::new("This is the newest version.").color(weak));
+            }
+            UpdateState::Available { version, page } => {
+                ui.label(format!("Carrick {version} is out. This copy cannot install it by itself: get it from its page."));
+                ui.hyperlink_to(page.trim_start_matches("https://"), page);
+            }
+            UpdateState::Downloading { version } => {
+                ui.label(RichText::new(format!("Downloading Carrick {version} and checking its signature…")).color(weak));
+            }
+            UpdateState::Ready { version, installer } => {
+                ui.label(format!("Carrick {version} is downloaded and its signature checks out. It installs when no transfer is running on this computer, and the window opens again."));
+                if !running && !update::transfers_running(home) && ui.button(format!("Install {version} now")).clicked() {
+                    match update::install(installer, true) {
+                        Ok(()) => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
+                        Err(e) => self.problem = Some(format!("{e:#}")),
+                    }
+                }
+            }
+            UpdateState::Installing { version } => {
+                ui.label(format!("Installing Carrick {version}…"));
+            }
+            UpdateState::Failed(why) => {
+                ui.label(RichText::new(format!("Could not update: {why}")).color(look::caution(ui)));
+            }
+        }
+        if !matches!(state, UpdateState::Checking | UpdateState::Downloading { .. } | UpdateState::Ready { .. } | UpdateState::Installing { .. })
+            && ui.button("Look now").clicked()
+        {
+            updater.look(&runtime, home, ui.ctx());
+        }
     }
 
     // ----------------------------------------------------------- transfers
@@ -1177,7 +1265,7 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool) -> Option<CardAction> 
         }
         if !view.phase.is_over() {
             if let Some(route) = view.route {
-                route_line(ui, route);
+                route_line(ui, route, view.relay_why.as_deref());
             }
         }
         if view.kind == Kind::Send && !view.receivers.is_empty() {
@@ -1200,6 +1288,9 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool) -> Option<CardAction> 
                         }
                     });
                 });
+                if let (Some(Route::Relay), Some(why), true) = (r.route, &r.why, r.connected && !r.done) {
+                    ui.add(egui::Label::new(RichText::new(why).small().color(look::weak(ui))).wrap());
+                }
                 let pace = view.receiver_pace.get(&r.id);
                 let now = Instant::now();
                 if r.connected && !r.done {
@@ -1299,6 +1390,9 @@ fn status(ui: &mut Ui, view: &JobView) {
             } else {
                 ui.label(format!("Looking for the sender again (attempt {attempt})…"));
             }
+        }
+        Phase::FindingPath { seconds } => {
+            ui.label(format!("Connected. Looking for the fastest path, up to {seconds} s, before the copy starts…"));
         }
         Phase::Checking { .. } => {
             ui.label("Checking what is already here");
@@ -1488,8 +1582,8 @@ fn elsewhere_card(ui: &mut Ui, record: &Record, progress: Option<&Progress>) {
         }
         if record.role == Role::Receive {
             match p.direct {
-                Some(true) => route_line(ui, Route::Direct),
-                Some(false) => route_line(ui, Route::Relay),
+                Some(true) => route_line(ui, Route::Direct, None),
+                Some(false) => route_line(ui, Route::Relay, None),
                 None => {}
             }
         }
@@ -1558,7 +1652,8 @@ fn pace_line(ui: &mut Ui, pace: &Pace, at: Instant) {
     ui.add(egui::Label::new(RichText::new(text).color(look::weak(ui))).truncate());
 }
 
-fn route_line(ui: &mut Ui, route: Route) {
+/// How data travels; through the relay, why, once that is known.
+fn route_line(ui: &mut Ui, route: Route, why: Option<&str>) {
     ui.horizontal_wrapped(|ui| match route {
         Route::Direct => look::chip(ui, "Direct, computer to computer", look::good(ui)),
         Route::Relay => {
@@ -1570,4 +1665,7 @@ fn route_line(ui: &mut Ui, route: Route) {
             );
         }
     });
+    if let (Route::Relay, Some(why)) = (route, why) {
+        ui.add(egui::Label::new(RichText::new(why).small().color(look::weak(ui))).wrap());
+    }
 }

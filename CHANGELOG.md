@@ -5,6 +5,37 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [0.3.0] - 2026-11-30
+
+### Added
+
+- Carrick updates itself on Windows. The window looks on GitHub for a newer
+  release when it opens and then once a day, downloads it, checks that it is
+  signed with the author's release key (an installer signed by anyone else is
+  never run), waits until no transfer is running on the computer, installs it
+  silently and opens again. **Update by itself** under About turns it off;
+  `carrick update` does it from the terminal (`check`, `on`, `off`). On Linux,
+  and for a copy installed for all users, it only says a new version is out.
+  Copies from before 0.3.0 need this version installed by hand once.
+- A receive waits up to 10 seconds for a direct path before the copy starts,
+  instead of starting through the relay at once. If no direct path comes,
+  it starts through the relay and still moves over by itself when one
+  appears.
+- When a transfer goes through the relay, both sides say why: which network
+  blocks direct connections (UDP), or that no direct path was found and how
+  many Internet lines each network has. Each side tells the other how its
+  network looks, inside the encrypted connection. Versions before 0.3.0 keep
+  working with it; they just do not tell.
+
+### Fixed
+
+- A network that goes out to the Internet by several lines, as some offices
+  do, no longer leaves a transfer on the slow public relay. iroh kept only
+  one of the public addresses the relays saw, and the other computer could
+  not reach the line it was not told about. Carrick now asks the relays
+  itself, every time it sends or receives, and announces every address they
+  see. Before, the same could only be done by hand with `--public-addr`.
+
 ## [0.2.0] - 2026-11-25
 
 ### Added
@@ -160,6 +191,7 @@ The first version.
 - Installers for Windows (per user, without administrator rights) and a
   `.deb` for Ubuntu and Debian, with the licences of every crate inside.
 
+[0.3.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.0
 [0.2.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.2.0
 [0.1.8]: https://github.com/johan-socarras/Carrick/releases/tag/v0.1.8
 [0.1.7]: https://github.com/johan-socarras/Carrick/releases/tag/v0.1.7

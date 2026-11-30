@@ -39,6 +39,7 @@ pub fn window(home: &Path, net: NetOptions) -> Window {
         notify: false,
         default_dest: None,
         threads: 2,
+        updates: false,
     };
     Harness::builder()
         .with_size(egui::vec2(640.0, 760.0))

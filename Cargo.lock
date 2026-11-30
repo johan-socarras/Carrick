@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "carrick"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -845,6 +845,7 @@ dependencies = [
  "bytes",
  "data-encoding",
  "directories",
+ "ed25519-dalek",
  "filetime",
  "fs4",
  "hex",
@@ -852,10 +853,13 @@ dependencies = [
  "iroh-blobs",
  "iroh-relay",
  "n0-future",
+ "noq",
  "notify-rust",
  "postcard",
  "rand",
+ "reqwest",
  "rustls-pki-types",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",
@@ -869,7 +873,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-gui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -881,6 +885,17 @@ dependencies = [
  "rfd",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "carrick-sign"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "carrick-core",
+ "hex",
+ "rand",
+ "semver",
 ]
 
 [[package]]

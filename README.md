@@ -34,7 +34,7 @@ other computer you only type four words.
 
 [Download](#download) · [Features](#features) · [The window](#the-window) ·
 [The terminal](#the-terminal) · [Getting through networks](#getting-through-networks) ·
-[How it works](#how-it-works) · [Security](#security) ·
+[Updates](#updates) · [How it works](#how-it-works) · [Security](#security) ·
 [Limits](#limits) · [Build from source](#build-from-source) ·
 [Testing](#testing) · [Contributors](#contributors) · [Credits](#credits) ·
 [License](#license)
@@ -57,6 +57,9 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
   to the Start menu and `carrick` to the PATH, updates an older version in
   place, and uninstalls cleanly. It is not code-signed, so Windows
   SmartScreen warns the first time.
+
+  From 0.3.0 on, Carrick keeps itself up to date on Windows
+  ([below](#updates)): install it once and newer versions come by themselves.
 - **Ubuntu 24.04 and newer**: in a terminal,
 
   ```bash
@@ -86,7 +89,9 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
   transfer runs, the computer is kept awake; a system notification says when
   it ends.
 - **Direct when possible.** Connections are peer to peer, with NAT traversal
-  ([iroh]), and fall back to a relay only when no direct path exists.
+  ([iroh]), and fall back to a relay only when no direct path exists. A
+  receive gives the direct path up to 10 seconds to appear before the copy
+  starts, and when the copy does go through a relay, both sides say why.
 - **Encrypted end to end**, with QUIC and TLS 1.3. A relay forwards packets it
   cannot read.
 - **Verified piece by piece.** Every 16 KiB is checked against the transfer's
@@ -104,6 +109,8 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
   go ahead; the one it passes pauses and carries on by itself after.
 - **No size, count or time limits.** Files are fingerprinted where they are,
   not copied first.
+- **Keeps itself up to date** on Windows, only with releases signed by the
+  author, and never in the middle of a transfer.
 
 ## The window
 
@@ -179,6 +186,8 @@ carrick resume                   continue everything unfinished on this computer
 carrick list                     show known transfers, and which are running
 carrick cancel <ID>              forget a transfer
 carrick autostart on|off|status  run `resume` at sign-in, to survive a reboot
+carrick update [check|on|off]    install a newer version now, only look, or
+                                 turn updating by itself on or off
 ```
 
 | Option | What it does |
@@ -196,9 +205,15 @@ carrick autostart on|off|status  run `resume` at sign-in, to survive a reboot
 ## Getting through networks
 
 Most of the time the two computers connect directly, even behind ordinary
-home and office routers. When they cannot, Carrick goes through a relay, and
-by default that is one of the free public iroh relays, which are rate-limited
-on purpose: tens of KiB/s in our measurements. Two free ways around it:
+home and office routers. Some offices go out to the Internet by two lines at
+once, and show a different public address to different places; Carrick asks
+the relays which addresses they see, every time, and tells the other side all
+of them, so a direct path is still found.
+
+When it cannot be, Carrick goes through a relay, and says why: which side
+blocks direct connections (UDP), or that no direct path was found. By default
+the relay is one of the free public iroh relays, which are rate-limited on
+purpose: tens of KiB/s in our measurements. Two free ways around it:
 
 - **Open one port** on the router of either side, and pass `--port` and
   `--public-addr`. The other side then connects directly, even from a strict
@@ -208,6 +223,20 @@ on purpose: tens of KiB/s in our measurements. Two free ways around it:
   and pass `--relay`: [relay/README.md](relay/README.md). It is the only way
   through when both sides are behind mobile carriers that share one public
   address among many customers.
+
+## Updates
+
+On Windows, the window looks for a newer release on GitHub when it opens and
+then once a day. When there is one, it downloads the installer and checks
+that it was signed with the author's release key, whose public half is built
+into Carrick; an installer signed by anyone else is never run. Then it waits
+until no transfer is running on the computer, in the window or in a terminal,
+installs the update silently and opens again. Unfinished transfers carry on
+as always.
+
+**Update by itself**, under About, turns it off, and `carrick update` does the
+same by hand. On Linux, and for a copy installed for all users, Carrick only
+says that a new version is out.
 
 ## How it works
 
@@ -264,7 +293,10 @@ The installers, with the licences of every crate inside
 (`THIRD-PARTY-LICENSES.txt`), are left in Cargo's target folder:
 
 - **Windows**: `pwsh -File packaging\build-windows.ps1` builds
-  `dist\carrick-<version>-setup.exe`, with [Inno Setup] 6.
+  `dist\carrick-<version>-setup.exe`, with [Inno Setup] 6, and signs it for
+  updates with `carrick-sign` when the release key is on the computer. A
+  build of your own, without that key, works the same but does not update
+  itself to it.
 - **Linux**: `sh packaging/build-deb.sh` builds a `.deb` in `debian/`,
   with [cargo-deb].
 

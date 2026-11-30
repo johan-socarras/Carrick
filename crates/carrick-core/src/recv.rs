@@ -49,8 +49,8 @@ use crate::{
     gate::Gate,
     home::{decode_key, now_secs, Existing, Home, Record, Role, State},
     manifest::{local_path, FileEntry, Manifest},
-    net::{self, NetOptions, RelayChoice},
-    proto::{self, ClientMsg, Hello, Peer, Reply, ServerMsg, Welcome, ALPN},
+    net::{self, NetOptions, NetSummary, NetWatch, RelayChoice},
+    proto::{self, ClientMsg, Hello, Peer, Reply, ReplyV1, ServerMsg, Welcome, ALPN},
     running,
     send::{first_child, load_listing},
 };
@@ -223,6 +223,11 @@ struct Session<'a> {
     net: NetOptions,
     endpoint: Endpoint,
     book: MemoryLookup,
+    /// Announces every public address of this network, and knows them.
+    net_watch: NetWatch,
+    /// A direct path was waited for once and did not come: later attempts
+    /// start at once, and move over if one appears.
+    direct_missed: bool,
     store: Store,
     dest: PathBuf,
     events: EventTx,
@@ -270,6 +275,7 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
     if let Some(note) = net::port_note(&endpoint, &net_opts) {
         emit(&events, Event::Note(note));
     }
+    let net_watch = net::watch_exits(&endpoint, &net_opts);
     // A ticket carries the sender's addresses; a code relies on lookup.
     book.add_endpoint_info(access.endpoint_addr());
 
@@ -281,6 +287,8 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
         net: net_opts,
         endpoint: endpoint.clone(),
         book,
+        net_watch,
+        direct_missed: false,
         store: (*fs_store).clone(),
         dest,
         events: events.clone(),
@@ -361,15 +369,18 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
 }
 
 /// Opens the control stream of a connection and proves we hold the key.
-async fn handshake(endpoint: &Endpoint, conn: &Connection, auth_key: &[u8; 32], serves: bool) -> Result<(SendStream, RecvStream, Welcome), Stop> {
+/// `net` tells the other side how this network looks; it is left out on
+/// connections that only fetch pieces.
+async fn handshake(endpoint: &Endpoint, conn: &Connection, auth_key: &[u8; 32], serves: bool, net: Option<NetSummary>) -> Result<(SendStream, RecvStream, Welcome), Stop> {
     let (mut send, mut recv) = conn.open_bi().await.map_err(|e| retry(anyhow!("connection lost: {e}")))?;
     let hello = Hello {
         version: proto::VERSION,
         token: proto::auth_token(auth_key, &endpoint.id(), &conn.remote_id()),
         serves,
+        net,
     };
     proto::write_frame(&mut send, &hello).await.map_err(retry)?;
-    let reply: Reply = tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_frame(&mut recv))
+    let reply: Reply = tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_frame_or_older::<Reply, ReplyV1>(&mut recv))
         .await
         .map_err(|_| retry(anyhow!("the other side did not answer")))?
         .map_err(retry)?;
@@ -414,7 +425,8 @@ impl Session<'_> {
                 }
             })?;
 
-        let (mut send, recv, welcome) = handshake(&self.endpoint, &conn, &self.access.auth_key, true).await?;
+        let (mut send, recv, welcome) =
+            handshake(&self.endpoint, &conn, &self.access.auth_key, true, Some(self.net_watch.summary())).await?;
         let root = Hash::from_bytes(welcome.root);
         if let Some(expected) = self.access.root {
             if expected != welcome.root {
@@ -441,10 +453,33 @@ impl Session<'_> {
             net::watch_route(conn.clone(), move |route| emit(&events, Event::Connected { route }))
         };
 
+        // The copy starts on a direct path when there is one: give it up to
+        // DIRECT_WAIT to be found. It keeps being looked for afterwards, and
+        // the copy moves over to it by itself, without starting again.
+        if self.net.relay != RelayChoice::Disabled && !self.net.relay_only && !self.direct_missed {
+            let quick = net::wait_direct(&conn, Duration::from_millis(500)).await;
+            if !quick {
+                emit(&self.events, Event::FindingPath { seconds: net::DIRECT_WAIT.as_secs() });
+                if !net::wait_direct(&conn, net::DIRECT_WAIT).await {
+                    self.direct_missed = true;
+                    let why = net::relay_why(&self.net_watch.summary(), welcome.net.as_ref());
+                    emit(&self.events, Event::RelayWhy { why });
+                }
+            }
+        }
+
         // Other receivers may ask us for pieces from now on, and the sender
         // is told where to find us.
         if self.router.is_none() {
-            let gate = Gate::new(self.endpoint.id(), self.store.clone(), self.access.auth_key, welcome.root, false, self.events.clone());
+            let gate = Gate::new(
+                self.endpoint.id(),
+                self.store.clone(),
+                self.access.auth_key,
+                welcome.root,
+                false,
+                self.events.clone(),
+                self.net_watch.subscribe(),
+            );
             self.router = Some(Router::builder(self.endpoint.clone()).accept(ALPN, gate).spawn());
         }
         set_peers(&self.peers, &self.book, &self.endpoint.id(), &welcome.peers);
@@ -597,7 +632,7 @@ impl Session<'_> {
         // Every pooled connection, to the sender or to another receiver, is
         // let in the same way: by proving we hold the transfer key.
         let options = options.with_on_connected(move |endpoint: Endpoint, conn: Connection| async move {
-            match handshake(&endpoint, &conn, &auth_key, false).await {
+            match handshake(&endpoint, &conn, &auth_key, false, None).await {
                 Ok((_send, _recv, welcome)) if welcome.root == root => Ok(()),
                 Ok(_) => Err(std::io::Error::other("the other side holds a different transfer")),
                 Err(Stop::Fatal(e)) | Err(Stop::Retry(e)) => Err(std::io::Error::other(format!("{e:#}"))),

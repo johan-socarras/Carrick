@@ -43,6 +43,9 @@ pub enum Phase {
     Offering,
     /// Looking for the sender.
     Looking { attempt: u32 },
+    /// Connected; waiting up to `seconds` for a direct path before the copy
+    /// starts.
+    FindingPath { seconds: u64 },
     /// Looking at what the destination already holds.
     Checking { done: u64, total: u64 },
     Receiving,
@@ -71,6 +74,8 @@ pub struct Receiver {
     pub done: bool,
     pub connected: bool,
     pub route: Option<Route>,
+    /// Why it is still reached through the relay, once that is known.
+    pub why: Option<String>,
 }
 
 /// Recent progress, to work out a speed.
@@ -178,6 +183,8 @@ pub struct JobView {
     pub ticket: Option<String>,
     /// For a receive: how data reaches this computer.
     pub route: Option<Route>,
+    /// For a receive: why it goes through the relay, once that is known.
+    pub relay_why: Option<String>,
     /// For a send: everyone who connected, in order of arrival.
     pub receivers: Vec<Receiver>,
     pub phase: Phase,
@@ -210,6 +217,7 @@ impl JobView {
             code: None,
             ticket: None,
             route: None,
+            relay_why: None,
             receivers: Vec::new(),
             phase: Phase::Starting,
             already: None,
@@ -244,7 +252,7 @@ impl JobView {
         if let Some(i) = self.receivers.iter().position(|r| r.id == id) {
             return &mut self.receivers[i];
         }
-        self.receivers.push(Receiver { id: id.to_string(), have: 0, total: 0, done: false, connected: true, route: None });
+        self.receivers.push(Receiver { id: id.to_string(), have: 0, total: 0, done: false, connected: true, route: None, why: None });
         self.receivers.last_mut().expect("just pushed")
     }
 
@@ -286,6 +294,9 @@ impl JobView {
             Event::ReceiverRoute { receiver, route } => {
                 self.receiver(&receiver).route = Some(route);
             }
+            Event::ReceiverRelayWhy { receiver, why } => {
+                self.receiver(&receiver).why = Some(why);
+            }
             Event::ReceiverProgress { receiver, have, total } => {
                 self.receiver_pace.entry(receiver.clone()).or_default().add(now, have);
                 let r = self.receiver(&receiver);
@@ -310,6 +321,12 @@ impl JobView {
             }
             Event::Connected { route } => {
                 self.route = Some(route);
+            }
+            Event::FindingPath { seconds } => {
+                self.phase = Phase::FindingPath { seconds };
+            }
+            Event::RelayWhy { why } => {
+                self.relay_why = Some(why);
             }
             Event::Listing { name, files, total } => {
                 self.name = name;
@@ -544,13 +561,34 @@ mod tests {
         v.apply(Event::ReceiverDone { receiver: "r1".into() }, now);
         v.apply(Event::ReceiverLeft { receiver: "r2".into() }, now);
         assert_eq!(v.receivers.len(), 2);
-        assert_eq!(v.receivers[0], Receiver { id: "r1".into(), have: 10, total: 10, done: true, connected: true, route: Some(Route::Direct) });
+        assert_eq!(v.receivers[0], Receiver { id: "r1".into(), have: 10, total: 10, done: true, connected: true, route: Some(Route::Direct), why: None });
         assert!(!v.receivers[1].connected);
 
         v.finish(Ok(Finish::Sent(SendOutcome::Completed { receivers: 1 })));
         assert_eq!(v.phase, Phase::Done);
         assert!(v.phase.is_over());
         assert_eq!(v.title(), "Sent photos");
+    }
+
+    #[test]
+    fn the_wait_for_a_direct_path_and_the_reason_for_the_relay_are_shown() {
+        let now = Instant::now();
+        let mut v = JobView::new(Kind::Receive);
+        v.apply(Event::Connecting { attempt: 1 }, now);
+        v.apply(Event::Connected { route: Route::Relay }, now);
+        v.apply(Event::FindingPath { seconds: 10 }, now);
+        assert_eq!(v.phase, Phase::FindingPath { seconds: 10 });
+        assert_eq!(v.fraction(), None);
+        v.apply(Event::RelayWhy { why: "The other computer's network blocks UDP.".into() }, now);
+        assert_eq!(v.relay_why.as_deref(), Some("The other computer's network blocks UDP."));
+        v.apply(Event::Progress { have: 1, total: 10 }, now);
+        assert_eq!(v.phase, Phase::Receiving);
+
+        let mut v = JobView::new(Kind::Send);
+        v.apply(Event::ReceiverJoined { receiver: "r1".into() }, now);
+        v.apply(Event::ReceiverRoute { receiver: "r1".into(), route: Route::Relay }, now);
+        v.apply(Event::ReceiverRelayWhy { receiver: "r1".into(), why: "This computer's network blocks UDP.".into() }, now);
+        assert_eq!(v.receivers[0].why.as_deref(), Some("This computer's network blocks UDP."));
     }
 
     #[test]
