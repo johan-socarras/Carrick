@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "carrick"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -873,7 +873,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-gui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-sign"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "carrick-core",

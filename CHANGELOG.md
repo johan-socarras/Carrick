@@ -5,6 +5,12 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [0.3.1] - 2026-11-30
+
+No changes to how Carrick works. This release is the first one that copies of
+0.3.0 on Windows install by themselves, to check that updating works outside
+the test bench.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
@@ -191,6 +197,7 @@ The first version.
 - Installers for Windows (per user, without administrator rights) and a
   `.deb` for Ubuntu and Debian, with the licences of every crate inside.
 
+[0.3.1]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.1
 [0.3.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.0
 [0.2.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.2.0
 [0.1.8]: https://github.com/johan-socarras/Carrick/releases/tag/v0.1.8
