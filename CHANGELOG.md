@@ -5,6 +5,21 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [Unreleased]
+
+### Fixed
+
+- In Windows Terminal, the progress bar of `carrick receive` no longer piles up
+  when the window is resized, and messages such as "Interrupted" or
+  "Connected" no longer land on top of it or leave "Looking for the sender…"
+  behind. The bar now moves the cursor and clears its line with the
+  terminal's own escape sequences, the same in Windows Terminal, the classic
+  console and Linux, and works out how many rows its line takes at the
+  window's current width before clearing it.
+- `--port` now gets the port from a home router with UPnP turned on: Carrick
+  asks the router directly instead of only searching by multicast, which on
+  Windows could go out through the wrong network adapter.
+
 ## [0.3.1] - 2026-11-30
 
 No changes to how Carrick works. This release is the first one that copies of

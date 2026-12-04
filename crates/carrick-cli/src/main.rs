@@ -164,15 +164,17 @@ enum AutostartAction {
     Status,
 }
 
-/// The classic Windows console (conhost) only redraws the progress bar in
-/// place when it is told to understand the terminal's cursor commands;
-/// without that, every update of the bar lands on a new line.
+/// The progress bar is drawn with the terminal's own cursor commands, which
+/// the Windows console only understands when told to. Returns false when
+/// standard error is a console that refuses (older than Windows 10): the bar
+/// would then print its commands as text, so plain lines are used instead.
 #[cfg(windows)]
-fn understand_cursor_commands() {
+fn understand_cursor_commands() -> bool {
     use windows_sys::Win32::System::Console::{
         GetConsoleMode, GetStdHandle, SetConsoleMode, CONSOLE_MODE, ENABLE_PROCESSED_OUTPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
         STD_ERROR_HANDLE, STD_OUTPUT_HANDLE,
     };
+    let mut stderr_ok = true;
     for which in [STD_ERROR_HANDLE, STD_OUTPUT_HANDLE] {
         // SAFETY: plain calls on the process's own standard handles; a handle
         // that is not a console makes GetConsoleMode fail, and it is left alone.
@@ -180,15 +182,21 @@ fn understand_cursor_commands() {
             let handle = GetStdHandle(which);
             let mut mode: CONSOLE_MODE = 0;
             if GetConsoleMode(handle, &mut mode) != 0 {
-                SetConsoleMode(handle, mode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+                let ok = SetConsoleMode(handle, mode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
+                if which == STD_ERROR_HANDLE {
+                    stderr_ok = ok;
+                }
             }
         }
     }
+    stderr_ok
 }
 
 fn main() {
     #[cfg(windows)]
-    understand_cursor_commands();
+    let cursor_commands = understand_cursor_commands();
+    #[cfg(not(windows))]
+    let cursor_commands = true;
     let cli = Cli::parse();
     let threads = cli
         .threads
@@ -223,7 +231,7 @@ fn main() {
         .enable_all()
         .build()
         .expect("start runtime");
-    let code = match runtime.block_on(run(cli)) {
+    let code = match runtime.block_on(run(cli, cursor_commands)) {
         Ok(code) => code,
         Err(e) => {
             eprintln!("{} {e:#}", style("error:").red().bold());
@@ -235,13 +243,13 @@ fn main() {
     std::process::exit(code);
 }
 
-async fn run(cli: Cli) -> Result<i32> {
+async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
     let home = Home::open()?;
     let mut net = NetOptions::from_env()?;
     if let Some(relay) = &cli.relay {
         net.relay = RelayChoice::parse(relay)?;
     }
-    let plain = cli.plain || !std::io::stderr().is_terminal();
+    let plain = cli.plain || !cursor_commands || !std::io::stderr().is_terminal();
     let notify = !cli.no_notify;
     match cli.command {
         Command::Send { paths, ticket, receivers } => {
@@ -517,45 +525,138 @@ async fn show(rx: EventRx, plain: bool, notify: bool) {
     show_labelled(rx, plain, notify, String::new(), None).await
 }
 
-/// The terminal, as the progress bar sees it: never wider than 79 columns,
-/// and always one column short of the real width. The bar pads its line with
-/// spaces to the width it is told; a line as wide as the window is split in
-/// two when the window is resized, and the bar then redraws on the wrong
-/// rows and leaves pieces of old lines behind.
+/// The terminal, as the progress bar sees it.
+///
+/// Everything goes out as the terminal's own escape sequences, written to
+/// standard error in one stream. On Windows, `console::Term` moves the cursor
+/// and clears lines with the old console calls instead, while the text goes
+/// out as text; under Windows Terminal the two reach the screen by different
+/// roads and drift apart, so messages landed on top of the bar and the bar
+/// piled up once the window was resized.
+///
+/// The bar pads every line with spaces up to the width it is told, and
+/// relies on that padding to reach the next row. Padding up to the edge is
+/// what a resize breaks: the terminal then wraps the line again and the bar
+/// redraws on the wrong rows. So the padding never reaches the screen: it
+/// becomes "clear to the end of the row", and the move to the next row
+/// happens only when something else is written after it. The bar is told the
+/// window is very wide, so it never counts rows itself; when it clears its
+/// line, this works out how many rows that line takes at the width the
+/// window has now, and clears them all.
 #[derive(Debug)]
-struct Narrow(console::Term);
+struct BarTerm {
+    term: console::Term,
+    state: std::sync::Mutex<BarRow>,
+}
 
-impl indicatif::TermLike for Narrow {
+#[derive(Debug, Default)]
+struct BarRow {
+    /// Visible width written since the start of the current row.
+    width: usize,
+    /// The bar asked to move past the end of this row; done on the next write.
+    newline_due: bool,
+}
+
+impl BarTerm {
+    /// What the bar is told: wide enough that it never wraps a line itself.
+    const TOLD_WIDTH: u16 = 1000;
+
+    fn new() -> Self {
+        Self { term: console::Term::stderr(), state: Default::default() }
+    }
+
+    fn columns(&self) -> usize {
+        usize::from(self.term.size().1).max(1)
+    }
+
+    fn out(&self, s: &str) -> std::io::Result<()> {
+        use std::io::Write;
+        std::io::stderr().lock().write_all(s.as_bytes())
+    }
+
+    fn row(&self) -> std::sync::MutexGuard<'_, BarRow> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl indicatif::TermLike for BarTerm {
     fn width(&self) -> u16 {
-        let (_, columns) = self.0.size();
-        columns.saturating_sub(1).clamp(20, 79)
+        Self::TOLD_WIDTH
     }
     fn height(&self) -> u16 {
-        self.0.size().0
+        self.term.size().0
     }
     fn move_cursor_up(&self, n: usize) -> std::io::Result<()> {
-        self.0.move_cursor_up(n)
+        self.row().newline_due = false;
+        if n > 0 {
+            self.out(&format!("\x1b[{n}A"))?;
+        }
+        Ok(())
     }
     fn move_cursor_down(&self, n: usize) -> std::io::Result<()> {
-        self.0.move_cursor_down(n)
+        self.row().newline_due = false;
+        if n > 0 {
+            self.out(&format!("\x1b[{n}B"))?;
+        }
+        Ok(())
     }
     fn move_cursor_right(&self, n: usize) -> std::io::Result<()> {
-        self.0.move_cursor_right(n)
+        if n > 0 {
+            self.out(&format!("\x1b[{n}C"))?;
+        }
+        Ok(())
     }
     fn move_cursor_left(&self, n: usize) -> std::io::Result<()> {
-        self.0.move_cursor_left(n)
+        if n > 0 {
+            self.out(&format!("\x1b[{n}D"))?;
+        }
+        Ok(())
     }
     fn write_line(&self, s: &str) -> std::io::Result<()> {
-        self.0.write_line(s)
+        let mut row = self.row();
+        let lead = if row.newline_due { "\r\n" } else { "" };
+        *row = BarRow::default();
+        self.out(&format!("{lead}{s}\x1b[K\r\n"))
     }
     fn write_str(&self, s: &str) -> std::io::Result<()> {
-        self.0.write_str(s)
+        let mut row = self.row();
+        if s.is_empty() {
+            return Ok(());
+        }
+        if s.bytes().all(|b| b == b' ') {
+            // The padding up to the width the bar was told.
+            row.newline_due = true;
+            return self.out("\x1b[K");
+        }
+        let mut text = String::with_capacity(s.len() + 2);
+        if row.newline_due {
+            row.newline_due = false;
+            row.width = 0;
+            text.push_str("\r\n");
+        }
+        // Only what follows the last return counts for the current row.
+        let tail = match s.rfind('\r') {
+            Some(at) => {
+                row.width = 0;
+                &s[at + 1..]
+            }
+            None => s,
+        };
+        row.width += console::measure_text_width(tail);
+        text.push_str(s);
+        self.out(&text)
     }
     fn clear_line(&self) -> std::io::Result<()> {
-        self.0.clear_line()
+        let mut row = self.row();
+        // The rows this line takes now, after any resize of the window.
+        let rows = row.width.div_ceil(self.columns()).max(1);
+        *row = BarRow::default();
+        let up = if rows > 1 { format!("\x1b[{}A", rows - 1) } else { String::new() };
+        self.out(&format!("{up}\r\x1b[J"))
     }
     fn flush(&self) -> std::io::Result<()> {
-        self.0.flush()
+        use std::io::Write;
+        std::io::stderr().flush()
     }
 }
 
@@ -566,7 +667,7 @@ const RELAY_HINT_AFTER: Duration = Duration::from_secs(20);
 /// `ask` is where the answer goes when the receive asks what to do with
 /// files that already exist; without it, nobody is asked.
 async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String, ask: Option<recv::AnswerTx>) {
-    let target = if plain { ProgressDrawTarget::hidden() } else { ProgressDrawTarget::term_like_with_hz(Box::new(Narrow(console::Term::stderr())), 20) };
+    let target = if plain { ProgressDrawTarget::hidden() } else { ProgressDrawTarget::term_like_with_hz(Box::new(BarTerm::new()), 20) };
     let bar = ProgressBar::with_draw_target(None, target);
     // A bar of fixed width, so the line stays well under the width of a
     // normal terminal: a line as wide as the window is wrapped again when the
