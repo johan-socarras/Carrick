@@ -25,7 +25,8 @@ ChangesEnvironment=yes
 OutputDir={#DistDir}
 OutputBaseFilename=carrick-{#Version}-setup
 SetupIconFile=..\carrick.ico
-UninstallDisplayIcon={app}\carrick-gui.exe
+; The programs carry no icon of their own, so "Installed apps" shows the .ico.
+UninstallDisplayIcon={app}\carrick.ico
 LicenseFile=..\..\LICENSE-MIT
 Compression=lzma2/max
 SolidCompression=yes
@@ -52,6 +53,8 @@ Name: "{autodesktop}\Carrick"; Filename: "{app}\carrick-gui.exe"; IconFilename: 
 [Registry]
 ; `carrick autostart on` writes this value; take it away on uninstall too.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Carrick"; Flags: dontcreatekey uninsdeletevalue
+; Carrick registers its name for notifications the first time it shows one.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\JohanSocarras.Carrick"; ValueType: none; Flags: dontcreatekey uninsdeletekey
 
 [Run]
 Filename: "{app}\carrick-gui.exe"; Description: "{cm:LaunchProgram,Carrick}"; Flags: nowait postinstall skipifsilent

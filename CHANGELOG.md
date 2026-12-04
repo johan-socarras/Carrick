@@ -16,6 +16,12 @@ follow [Semantic Versioning](https://semver.org/). This repository's history sta
   terminal's own escape sequences, the same in Windows Terminal, the classic
   console and Linux, and works out how many rows its line takes at the
   window's current width before clearing it.
+- On Windows, notifications come from "Carrick", with its icon, instead of
+  "Windows PowerShell". Carrick registers its name for notifications for the
+  current user the first time it shows one, and the uninstaller removes it.
+  Turning off PowerShell's notifications no longer silences Carrick's.
+- The Windows installer gives "Installed apps" and "Programs and Features"
+  Carrick's icon instead of a blank one.
 - `--port` now gets the port from a home router with UPnP turned on: Carrick
   asks the router directly instead of only searching by multicast, which on
   Windows could go out through the wrong network adapter.

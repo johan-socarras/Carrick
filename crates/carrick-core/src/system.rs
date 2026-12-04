@@ -106,13 +106,74 @@ impl Drop for Awake {
 
 /// Shows a notification on this computer. Nothing leaves the machine.
 pub fn notify(title: &str, body: &str) {
-    let result = notify_rust::Notification::new()
-        .appname("Carrick")
-        .summary(title)
-        .body(body)
-        .show();
-    if let Err(e) = result {
+    let mut notification = notify_rust::Notification::new();
+    notification.appname("Carrick").summary(title).body(body);
+    #[cfg(windows)]
+    if toast_identity::register() {
+        notification.app_id(toast_identity::APP_ID);
+    }
+    if let Err(e) = notification.show() {
         tracing::debug!("notification not shown: {e}");
+    }
+}
+
+/// The name Windows shows on Carrick's notifications.
+///
+/// A program that is not installed from the Store has no identity of its
+/// own for notifications, and `notify-rust` then borrows PowerShell's: the
+/// notification said "Windows PowerShell", and turning off PowerShell's
+/// notifications also silenced Carrick's. Registering an app ID for the
+/// current user, with a name and an icon, gives Carrick its own entry.
+#[cfg(windows)]
+mod toast_identity {
+    /// Carrick's app ID for notifications.
+    pub const APP_ID: &str = "JohanSocarras.Carrick";
+
+    /// Registers the app ID for the current user, if it is not there yet.
+    /// False when it could not be written: the notification then goes out
+    /// under PowerShell's name, as before, rather than not at all.
+    pub fn register() -> bool {
+        let key = format!(r"HKCU\Software\Classes\AppUserModelId\{APP_ID}");
+        let mut values = vec![("DisplayName", "Carrick".to_string())];
+        // The icon the installer puts next to the programs; a build run from
+        // its build folder has none, and Windows then shows a generic one.
+        if let Some(icon) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join("carrick.ico")))
+            .filter(|icon| icon.is_file())
+        {
+            values.push(("IconUri", icon.display().to_string()));
+        }
+        values.iter().all(|(name, data)| {
+            if current(&key, name).as_deref() == Some(data.as_str()) {
+                return true;
+            }
+            reg()
+                .args(["add", &key, "/v", name, "/t", "REG_SZ", "/d", data, "/f"])
+                .output()
+                .map(|out| out.status.success())
+                .unwrap_or(false)
+        })
+    }
+
+    /// reg.exe without a console window flashing up when the window calls it.
+    fn reg() -> std::process::Command {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut command = std::process::Command::new("reg");
+        command.creation_flags(CREATE_NO_WINDOW);
+        command
+    }
+
+    fn current(key: &str, name: &str) -> Option<String> {
+        let out = reg().args(["query", key, "/v", name]).output().ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .find_map(|line| line.split_once("REG_SZ"))
+            .map(|(_, value)| value.trim().to_string())
     }
 }
 
