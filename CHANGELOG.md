@@ -20,8 +20,10 @@ follow [Semantic Versioning](https://semver.org/). This repository's history sta
   "Windows PowerShell". Carrick registers its name for notifications for the
   current user the first time it shows one, and the uninstaller removes it.
   Turning off PowerShell's notifications no longer silences Carrick's.
-- The Windows installer gives "Installed apps" and "Programs and Features"
-  Carrick's icon instead of a blank one.
+- On Windows, `carrick.exe` and `carrick-gui.exe` carry Carrick's icon and
+  name, so the Explorer and the taskbar show them, and the installer gives
+  "Installed apps" and "Programs and Features" the icon instead of a blank
+  one.
 - `--port` now gets the port from a home router with UPnP turned on: Carrick
   asks the router directly instead of only searching by multicast, which on
   Windows could go out through the wrong network adapter.
