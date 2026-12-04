@@ -5,6 +5,15 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [Unreleased]
+
+### Fixed
+
+- On a Linux Wayland desktop, such as Ubuntu's, files can now be dropped on the
+  window. winit, which makes the window, does not take dropped files
+  under Wayland, so the window now opens through XWayland when the desktop
+  has it. `CARRICK_WAYLAND=1` keeps it on Wayland, without dropping.
+
 ## [0.3.2] - 2026-12-04
 
 ### Fixed

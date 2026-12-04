@@ -9,6 +9,10 @@
 //! first next time. If none works it says why in a message, instead of
 //! closing without a word, and everything is noted in `carrick-gui.log` in
 //! the data folder. `CARRICK_RENDERER` picks one way by hand, in-process.
+//!
+//! On a Linux Wayland desktop the window opens through XWayland when there is
+//! one: winit, which makes the window, cannot take files dropped on it under
+//! Wayland, only under X11. `CARRICK_WAYLAND=1` keeps it on Wayland.
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
@@ -60,6 +64,7 @@ impl eframe::App for Window {
 }
 
 fn main() {
+    prefer_xwayland();
     let settings = match Settings::from_env() {
         Ok(settings) => settings,
         Err(e) => fail(&format!("Carrick cannot start: {e:#}"), None),
@@ -86,6 +91,23 @@ fn main() {
             std::process::exit(DRAW_FAILED);
         }
         fail(&format!("Carrick could not open its window with {mode}: {e}"), Some(&log));
+    }
+}
+
+/// On a Wayland desktop with XWayland, opens the window through XWayland, so
+/// files can be dropped on it: winit 0.30 does not take dropped files under
+/// Wayland. It runs first, before any thread starts, and the tries the first
+/// process starts inherit it. `CARRICK_WAYLAND=1` keeps the window on Wayland.
+fn prefer_xwayland() {
+    if !cfg!(all(unix, not(target_os = "macos"))) {
+        return;
+    }
+    let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    if std::env::var_os("CARRICK_WAYLAND").is_some_and(|v| v == "1") {
+        return;
+    }
+    if set("WAYLAND_DISPLAY") && set("DISPLAY") {
+        std::env::remove_var("WAYLAND_DISPLAY");
     }
 }
 

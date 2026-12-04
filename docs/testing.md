@@ -73,6 +73,17 @@ adapter (wgpu takes a software one when there is one).
   a folder to each other, with files dropped from a GTK drag source, the
   ticket copied and pasted through the clipboard, and the destination chosen
   in the system dialog through the XDG portal.
+- **A Linux desktop** (Ubuntu 26.04, GNOME on Wayland, the `.deb` installed
+  with `install.sh`): while a transfer runs, `systemd-inhibit --list` shows
+  Carrick blocking idle sleep, and the lock goes when it ends; the
+  notification shows on screen, as Carrick; with `carrick autostart on` and a
+  real reboot half way through 16 GiB, the desktop started `carrick resume`
+  at sign-in, both sides carried on from where they were and the file
+  arrived identical. The window under Wayland did not take dropped files
+  (winit does not support it there), so it now opens through XWayland, where
+  files dropped from the file manager are taken.
+- **A real reboot on Windows**: with `carrick autostart on`, `carrick resume`
+  started at sign-in and finished an 8 GiB transfer, identical.
 - **The window's ways of drawing.** On Windows it opened on the graphics card,
   with OpenGL and with the software renderer; on Linux, with its graphics
   drivers taken away on purpose, it fell back from wgpu to OpenGL, and with
@@ -88,10 +99,10 @@ adapter (wgpu takes a software one when there is one).
 
 ## Not tested yet
 
-- A real mobile carrier or corporate network, and UPnP, NAT-PMP or PCP
-  opening a port on a real router.
-- Continuing after a real reboot, with `carrick autostart on`.
-- The window under Wayland, and macOS.
+- A mobile carrier, and reaching a computer from outside through a port
+  opened on its router (UPnP opened one on a real home router, but that
+  router sat behind another NAT). NAT-PMP and PCP.
+- The window under Wayland itself (it opens through XWayland), and macOS.
 - The relay container's Let's Encrypt mode.
 
 [egui_kittest]: https://github.com/emilk/egui/tree/main/crates/egui_kittest

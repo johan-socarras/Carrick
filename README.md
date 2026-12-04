@@ -157,7 +157,9 @@ The window draws on the graphics card. If that fails, even with a driver that
 crashes, it starts again with OpenGL, then with the software renderer every
 Windows has, and if nothing works it says so in a message instead of closing
 without a word. It notes how it draws in `carrick-gui.log`, in its data
-folder.
+folder. On a Linux Wayland desktop it opens through XWayland, because under
+Wayland it could not take dropped files; `CARRICK_WAYLAND=1` keeps it on
+Wayland.
 
 ## The terminal
 
