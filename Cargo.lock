@@ -4623,8 +4623,6 @@ dependencies = [
 [[package]]
 name = "portmapper"
 version = "0.20.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d36ce759df600731dd2511cd2d640bd551086b2f7b68bceb9bbcfd8c7ff86053"
 dependencies = [
  "bytes",
  "derive_more",

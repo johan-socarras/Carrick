@@ -19,3 +19,10 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3
+
+# portmapper 0.20.2 (from iroh) with a fix: it asks the UPnP router directly
+# before trying multicast, which on Windows went out through a disconnected
+# virtual Wi-Fi adapter or got no answer. See vendor/portmapper/CARRICK.md.
+# Remove once iroh ships a version that does this.
+[patch.crates-io]
+portmapper = { path = "vendor/portmapper" }
