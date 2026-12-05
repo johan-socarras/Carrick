@@ -5,6 +5,26 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [0.3.4] - 2026-12-04
+
+### Changed
+
+- Updates on Windows only when you choose. The window still looks for a new
+  version when it opens and once a day, but now it only says so, under the
+  tabs and under About, with Update now and Later; nothing is downloaded until
+  you press Update now. The setting "Update by itself" is now "Look for new
+  versions". Copies of 0.3.3 and older still update by themselves to this
+  version, once.
+
+### Added
+
+- Go back. Before updating, Carrick keeps the signed installer of the version
+  you had, downloaded from its own release and checked; Go back, under About,
+  or `carrick update back` installs it again. Transfers and settings stay as
+  they are.
+- A Privacy section in the README: what Carrick keeps on your computer and
+  whom it talks to.
+
 ## [0.3.3] - 2026-12-04
 
 ### Fixed
@@ -229,6 +249,7 @@ The first version.
 - Installers for Windows (per user, without administrator rights) and a
   `.deb` for Ubuntu and Debian, with the licences of every crate inside.
 
+[0.3.4]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.4
 [0.3.3]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.3
 [0.3.2]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.2
 [0.3.1]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.1

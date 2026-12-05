@@ -8,7 +8,7 @@ description = "Signs Carrick's release installers so that Carrick updates itself
 
 [dependencies]
 anyhow = "1.0.104"
-carrick-core = { version = "0.3.3", path = "../carrick-core" }
+carrick-core = { version = "0.3.4", path = "../carrick-core" }
 hex = "0.4.3"
 rand = "0.10.4"
 semver = "1"
