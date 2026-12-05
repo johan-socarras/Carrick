@@ -1,7 +1,8 @@
-//! Updating Carrick by itself from its GitHub releases.
+//! Updating Carrick from its GitHub releases, only when the person chooses to.
 //!
 //! The newest release is asked of GitHub. If it is newer than this program,
-//! its installer and the installer's signature are downloaded, and the
+//! the person is told; nothing is downloaded until they choose to update.
+//! Then its installer and the installer's signature are downloaded, and the
 //! signature is checked against the public key built into this program.
 //! Only the person who holds the matching private key can sign a release,
 //! so an installer put on GitHub by anyone else is never run, even if the
@@ -15,6 +16,10 @@
 //! user, and only when no transfer is running on this computer: the window
 //! waits for that, starts the installer silently and closes; the installer
 //! opens the window again when it is done.
+//!
+//! Before installing, the signed installer of the version being left is
+//! downloaded from its own release, checked the same way and kept, so the
+//! person can go back to it ([`keep_previous`], [`go_back`]).
 
 use std::{
     path::{Path, PathBuf},
@@ -123,15 +128,12 @@ struct GitHubAsset {
     browser_download_url: String,
 }
 
-/// What a release offers, if it is newer than `current`.
-fn newer(release: GitHubRelease, current: &Version) -> Option<Release> {
+/// What a release offers: its version, page and signed installer.
+fn offer(release: GitHubRelease) -> Option<Release> {
     if release.draft || release.prerelease {
         return None;
     }
     let version = Version::parse(release.tag_name.trim_start_matches('v')).ok()?;
-    if version <= *current {
-        return None;
-    }
     let find = |name: String| {
         release
             .assets
@@ -142,6 +144,11 @@ fn newer(release: GitHubRelease, current: &Version) -> Option<Release> {
     let setup = format!("carrick-{version}-setup.exe");
     let installer = find(setup.clone()).zip(find(format!("{setup}.sig")));
     Some(Release { version, page: release.html_url, installer })
+}
+
+/// What a release offers, if it is newer than `current`.
+fn newer(release: GitHubRelease, current: &Version) -> Option<Release> {
+    offer(release).filter(|r| r.version > *current)
 }
 
 fn client(timeout: Duration) -> Result<reqwest::Client> {
@@ -157,24 +164,55 @@ fn client(timeout: Duration) -> Result<reqwest::Client> {
         .context("prepare the HTTP client")
 }
 
-/// Asks GitHub for the newest release; `None` when this program is as new.
-/// `CARRICK_UPDATE_URL` asks another place that answers the same way, to test
-/// an update before it is published; the signature is checked all the same.
-pub async fn check() -> Result<Option<Release>> {
-    let url = std::env::var("CARRICK_UPDATE_URL")
+/// Where a release is described: the newest one, or the one with `tag`.
+/// `CARRICK_UPDATE_URL` names another place that answers the same way, to
+/// test an update before it is published (its `…/latest` becomes
+/// `…/tags/<tag>`, and `…/latest.json` becomes `…/tags/<tag>.json`); the
+/// signature is checked all the same.
+fn release_url(tag: Option<&str>) -> String {
+    let latest = std::env::var("CARRICK_UPDATE_URL")
         .ok()
         .filter(|u| !u.is_empty())
         .unwrap_or_else(|| format!("https://api.github.com/repos/{REPOSITORY}/releases/latest"));
+    match tag {
+        None => latest,
+        Some(tag) => {
+            if let Some(base) = latest.strip_suffix("latest") {
+                format!("{base}tags/{tag}")
+            } else if let Some(base) = latest.strip_suffix("latest.json") {
+                format!("{base}tags/{tag}.json")
+            } else {
+                format!("{}/tags/{tag}", latest.trim_end_matches('/'))
+            }
+        }
+    }
+}
+
+async fn fetch(url: &str) -> Result<GitHubRelease> {
     let response = client(Duration::from_secs(60))?
-        .get(&url)
+        .get(url)
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
         .context("could not reach GitHub")?;
     ensure!(response.status().is_success(), "GitHub answered {}", response.status());
     let body = response.bytes().await.context("read GitHub's answer")?;
-    let release: GitHubRelease = serde_json::from_slice(&body).context("GitHub's answer is not a release")?;
-    Ok(newer(release, &current()))
+    serde_json::from_slice(&body).context("GitHub's answer is not a release")
+}
+
+/// Asks GitHub for the newest release; `None` when this program is as new.
+/// Only looks: nothing is downloaded.
+pub async fn check() -> Result<Option<Release>> {
+    Ok(newer(fetch(&release_url(None)).await?, &current()))
+}
+
+/// The release of this program's own version, to keep its installer.
+async fn this_release() -> Result<Release> {
+    let now = current();
+    let release = offer(fetch(&release_url(Some(&format!("v{now}")))).await?)
+        .with_context(|| format!("Carrick {now} has no published release"))?;
+    ensure!(release.version == now, "GitHub answered with another version");
+    Ok(release)
 }
 
 /// Downloads a release's installer and its signature, checks the signature,
@@ -206,6 +244,57 @@ pub async fn download(release: &Release, dir: &Path) -> Result<PathBuf> {
 /// Where downloaded updates go.
 pub fn download_dir(home: &Home) -> PathBuf {
     home.root().join("updates")
+}
+
+/// Where the installer of the version before the last update is kept.
+fn previous_dir(home: &Home) -> PathBuf {
+    home.root().join("updates").join("previous")
+}
+
+/// The version that can be gone back to, and its checked installer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Previous {
+    pub version: Version,
+    pub installer: PathBuf,
+}
+
+/// The kept installer of an older version, if there is one. One of this
+/// version or newer (after going back and updating again) does not count.
+pub fn previous(home: &Home) -> Option<Previous> {
+    let now = current();
+    std::fs::read_dir(previous_dir(home))
+        .ok()?
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            let name = path.file_name()?.to_str()?;
+            let version = Version::parse(name.strip_prefix("carrick-")?.strip_suffix("-setup.exe")?).ok()?;
+            (version < now).then_some(Previous { version, installer: path })
+        })
+        .max_by(|a, b| a.version.cmp(&b.version))
+}
+
+/// Downloads the signed installer of this program's own version from its
+/// release, checks it, and keeps it in place of any kept before, so the
+/// person can go back after updating. Done just before installing a newer one.
+pub async fn keep_previous(home: &Home) -> Result<Previous> {
+    let release = this_release().await?;
+    let installer = download(&release, &download_dir(home)).await?;
+    let dir = previous_dir(home);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).with_context(|| format!("empty {}", dir.display()))?;
+    }
+    std::fs::create_dir_all(&dir)?;
+    let kept = dir.join(installer.file_name().context("an installer has a name")?);
+    std::fs::rename(&installer, &kept).with_context(|| format!("keep {}", kept.display()))?;
+    Ok(Previous { version: release.version, installer: kept })
+}
+
+/// Installs the kept older version, as [`install`] does. Transfers and
+/// settings stay as they are.
+pub fn go_back(home: &Home, relaunch: bool) -> Result<Version> {
+    let previous = previous(home).context("no earlier version is kept on this computer")?;
+    install(&previous.installer, relaunch)?;
+    Ok(previous.version)
 }
 
 /// Whether any transfer is running on this computer, in this program or in
@@ -240,7 +329,8 @@ pub fn install(installer: &Path, relaunch: bool) -> Result<()> {
     Ok(())
 }
 
-/// Whether the update automatically setting is on; it is unless turned off.
+/// Whether the window looks for new versions (when it opens and once a day);
+/// it does unless turned off. Looking never downloads or installs anything.
 pub fn enabled(home: &Home) -> bool {
     std::fs::read_to_string(setting_file(home)).map(|s| s.trim() != "off").unwrap_or(true)
 }
@@ -311,6 +401,31 @@ mod tests {
     fn the_built_in_key_is_a_key() {
         let public: [u8; 32] = hex::decode(PUBLIC_KEY.trim()).unwrap().try_into().unwrap();
         VerifyingKey::from_bytes(&public).unwrap();
+    }
+
+    #[test]
+    fn a_release_is_described_at_its_tag_too() {
+        std::env::remove_var("CARRICK_UPDATE_URL");
+        assert_eq!(release_url(None), format!("https://api.github.com/repos/{REPOSITORY}/releases/latest"));
+        assert_eq!(release_url(Some("v0.3.3")), format!("https://api.github.com/repos/{REPOSITORY}/releases/tags/v0.3.3"));
+    }
+
+    #[test]
+    fn only_an_older_kept_installer_can_be_gone_back_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home::at(dir.path().to_path_buf()).unwrap();
+        assert!(previous(&home).is_none());
+        let kept = previous_dir(&home);
+        std::fs::create_dir_all(&kept).unwrap();
+        let older = Version::parse("0.1.0").unwrap();
+        std::fs::write(kept.join(format!("carrick-{older}-setup.exe")), b"x").unwrap();
+        std::fs::write(kept.join("something-else.exe"), b"x").unwrap();
+        assert_eq!(previous(&home).unwrap().version, older);
+        // After going back and updating again, the kept one is this version: not offered.
+        std::fs::remove_file(kept.join(format!("carrick-{older}-setup.exe"))).unwrap();
+        std::fs::write(kept.join(format!("carrick-{}-setup.exe", current())), b"x").unwrap();
+        assert!(previous(&home).is_none());
+        assert!(go_back(&home, false).is_err());
     }
 
     #[test]

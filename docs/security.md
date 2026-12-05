@@ -50,9 +50,14 @@ author's computer, outside this repository. What is signed is
 `carrick-update-v1`, the version and the BLAKE3 hash of the installer, so a
 signature holds only for that installer and that version, and an older
 signed installer cannot be offered as a newer one; only newer versions are
-taken at all. An installer that does not check out is not run, even if it
-comes from this repository's releases. Updating talks to GitHub once a day
-and can be turned off (`carrick update off`).
+offered. An installer that does not check out is not run, even if it comes
+from this repository's releases. Carrick only installs when the person
+chooses to: the window looks once a day and says when there is a new version,
+and nothing is downloaded until they press Update now (`carrick update off`
+stops the looking). Going back installs the one earlier version kept on the
+computer: the installer of the version that was left, downloaded from its own
+release and checked the same way before the update, and only when the person
+chooses Go back.
 
 Each side of a transfer also tells the other, inside the encrypted
 connection, whether its network lets UDP out and by which public addresses it

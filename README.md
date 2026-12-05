@@ -35,6 +35,7 @@ other computer you only type four words.
 [Download](#download) · [Features](#features) · [The window](#the-window) ·
 [The terminal](#the-terminal) · [Getting through networks](#getting-through-networks) ·
 [Updates](#updates) · [How it works](#how-it-works) · [Security](#security) ·
+[Privacy](#privacy) ·
 [Limits](#limits) · [Build from source](#build-from-source) ·
 [Testing](#testing) · [Contributors](#contributors) · [Credits](#credits) ·
 [License](#license)
@@ -58,8 +59,8 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
   place, and uninstalls cleanly. It is not code-signed, so Windows
   SmartScreen warns the first time.
 
-  From 0.3.0 on, Carrick keeps itself up to date on Windows
-  ([below](#updates)): install it once and newer versions come by themselves.
+  From 0.3.0 on, Carrick tells you on Windows when there is a newer version and
+  installs it when you choose ([below](#updates)).
 - **Ubuntu 24.04 and newer**: in a terminal,
 
   ```bash
@@ -109,8 +110,9 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
   go ahead; the one it passes pauses and carries on by itself after.
 - **No size, count or time limits.** Files are fingerprinted where they are,
   not copied first.
-- **Keeps itself up to date** on Windows, only with releases signed by the
-  author, and never in the middle of a transfer.
+- **Updates when you choose** on Windows: it tells you when there is a new
+  version, installs only releases signed by the author, never in the middle of
+  a transfer, and can go back to the version you had.
 
 ## The window
 
@@ -229,16 +231,20 @@ purpose: tens of KiB/s in our measurements. Two free ways around it:
 ## Updates
 
 On Windows, the window looks for a newer release on GitHub when it opens and
-then once a day. When there is one, it downloads the installer and checks
-that it was signed with the author's release key, whose public half is built
-into Carrick; an installer signed by anyone else is never run. Then it waits
-until no transfer is running on the computer, in the window or in a terminal,
-installs the update silently and opens again. Unfinished transfers carry on
-as always.
+then once a day. When there is one, a notice under the tabs says so, with
+**Update now** and **Later**; nothing is downloaded until you choose. Update
+now downloads the installer, checks that it was signed with the author's
+release key, whose public half is built into Carrick (an installer signed by
+anyone else is never run), waits until no transfer is running on the
+computer, in the window or in a terminal, installs it and opens again.
+Unfinished transfers carry on as always.
 
-**Update by itself**, under About, turns it off, and `carrick update` does the
-same by hand. On Linux, and for a copy installed for all users, Carrick only
-says that a new version is out.
+Before installing, Carrick keeps the installer of the version you had, checked
+the same way. **Go back**, under About, installs it again; transfers and
+settings stay as they are. `carrick update` updates from a terminal,
+`carrick update back` goes back, and **Look for new versions**, under About,
+or `carrick update off` stops the looking. On Linux, and for a copy installed
+for all users, Carrick only says that a new version is out.
 
 ## How it works
 
@@ -269,6 +275,29 @@ another. Whatever the source, every piece is verified against the same root.
 
 The details, and how to report a vulnerability, are in
 [docs/security.md](docs/security.md).
+
+## Privacy
+
+Carrick has no account and sends nothing about you to its author.
+
+- **On your computer** it keeps, in its data folder
+  (`%LOCALAPPDATA%\Carrick\data` on Windows, `~/.local/share/carrick` on
+  Linux, or `CARRICK_HOME`): a record of each transfer that is not finished or
+  was finished on it (names, sizes, the folder, and the code or ticket, so it
+  can continue after a restart), the last three finished transfers for the
+  history, the last five folders received into, light or dark, a log of how
+  the window draws, and the installers kept for updating and going back. Keep
+  that folder as private as the files you send: the code in a record lets
+  anyone receive them while the transfer is on offer.
+- **On the network** it talks to the other computer of a transfer, directly or
+  through a relay, encrypted end to end. To find each other and get past
+  routers it uses n0's public relays and lookup service, or yours; they see
+  addresses, times and amounts, never content
+  ([Security](#security)).
+- **GitHub**, on Windows, when the window opens and once a day, to ask for the
+  newest release, and to download an update and its signature only when you
+  choose Update now. Look for new versions, under About, turns that off.
+- Notifications are shown by your own system, on your computer.
 
 ## Limits
 

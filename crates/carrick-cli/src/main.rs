@@ -141,8 +141,9 @@ enum Command {
         action: AutostartAction,
     },
     /// Look for a newer Carrick on GitHub and install it (`now`), only look
-    /// (`check`), or turn updating by itself `on` or `off`. The window, while
-    /// open, looks once a day and updates when no transfer is running.
+    /// (`check`), go back to the version before the last update (`back`), or
+    /// turn the window's looking for new versions `on` or `off`. The window
+    /// only says when there is one; it installs nothing until you choose.
     Update {
         #[arg(value_enum, default_value = "now")]
         action: UpdateAction,
@@ -153,6 +154,7 @@ enum Command {
 enum UpdateAction {
     Now,
     Check,
+    Back,
     On,
     Off,
 }
@@ -324,12 +326,28 @@ async fn update_command(home: &Home, action: UpdateAction) -> Result<i32> {
     match action {
         UpdateAction::On => {
             update::set_enabled(home, true)?;
-            println!("On: the window looks for a new version once a day and installs it when no transfer is running.");
+            println!("On: the window looks for a new version when it opens and once a day, and says so. It installs nothing until you choose Update now.");
             return Ok(0);
         }
         UpdateAction::Off => {
             update::set_enabled(home, false)?;
-            println!("Off: Carrick will not update by itself. `carrick update` still does it by hand.");
+            println!("Off: the window will not look for new versions. `carrick update check` still looks, and `carrick update` updates.");
+            return Ok(0);
+        }
+        UpdateAction::Back => {
+            let Some(previous) = update::previous(home) else {
+                println!("No earlier version is kept on this computer: it is kept when Carrick updates.");
+                return Ok(0);
+            };
+            if !update::can_install() {
+                println!("This copy cannot install by itself; Carrick {} is at {}.", previous.version, previous.installer.display());
+                return Ok(0);
+            }
+            if update::transfers_running(home) {
+                bail!("a transfer is running on this computer; go back when it ends, or stop it first (it can be resumed)");
+            }
+            let version = update::go_back(home, false)?;
+            println!("Installing Carrick {version} in the background. It is ready in a few seconds.");
             return Ok(0);
         }
         UpdateAction::Check | UpdateAction::Now => {}
@@ -351,6 +369,10 @@ async fn update_command(home: &Home, action: UpdateAction) -> Result<i32> {
     }
     println!("Downloading and checking its signature…");
     let installer = update::download(&release, &update::download_dir(home)).await?;
+    match update::keep_previous(home).await {
+        Ok(kept) => println!("Keeping Carrick {}: `carrick update back` goes back to it.", kept.version),
+        Err(e) => println!("Going back to this version will not be possible: {e:#}"),
+    }
     update::install(&installer, false)?;
     println!("Installing Carrick {} in the background. It is ready in a few seconds.", release.version);
     Ok(0)

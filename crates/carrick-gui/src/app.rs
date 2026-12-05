@@ -21,7 +21,6 @@ use carrick_core::{
     send::{self, SendOptions},
 };
 
-use carrick_core::update;
 
 use crate::{
     job::Pace,
@@ -145,6 +144,8 @@ pub struct App {
     theme: Option<egui::ThemePreference>,
     /// Keeps Carrick up to date, when the settings allow it.
     pub updater: Option<Updater>,
+    /// "Go back" was pressed and waits to be confirmed.
+    confirm_back: bool,
 }
 
 /// How long closing waits for transfers to stop cleanly.
@@ -168,6 +169,7 @@ impl App {
         let updater = settings.updates.then(|| Updater::new(&settings.home));
         Self {
             updater,
+            confirm_back: false,
             settings,
             runtime: Some(runtime),
             screen: Screen::Send,
@@ -308,8 +310,12 @@ impl App {
                     self.screen = Screen::About;
                 }
                 let news = match self.updater.as_ref().map(Updater::state) {
-                    Some(UpdateState::Ready { version, .. }) => Some(format!("Carrick {version} is ready")),
-                    Some(UpdateState::Available { version, .. }) => Some(format!("Carrick {version} is out")),
+                    Some(UpdateState::Downloading { version } | UpdateState::Ready { version, .. }) => {
+                        Some(format!("Updating to {version}"))
+                    }
+                    Some(UpdateState::Available { version, .. }) if !self.updater.as_ref().is_some_and(|u| u.later) => {
+                        Some(format!("Carrick {version} is out"))
+                    }
                     _ => None,
                 };
                 if let Some(news) = news {
@@ -320,6 +326,7 @@ impl App {
             });
         });
         ui.separator();
+        self.update_notice(ui);
     }
 
     // ---------------------------------------------------------------- send
@@ -742,18 +749,45 @@ impl App {
         self.updates_section(ui);
     }
 
-    /// Updating by itself: the switch, where it stands, and looking now.
+    /// The notice under the tabs when a newer version is out: "Update now"
+    /// or "Later". Nothing is downloaded until the person chooses.
+    fn update_notice(&mut self, ui: &mut Ui) {
+        let runtime = self.runtime().clone();
+        let home = &self.settings.home;
+        let Some(updater) = &mut self.updater else { return };
+        let UpdateState::Available { version, page, installable } = updater.state() else { return };
+        if updater.later {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(format!("Carrick {version} is out.")).color(look::good(ui)));
+            if installable {
+                if look::primary(ui, true, "Update now").on_hover_text("Downloads it, checks its signature, and installs it when no transfer is running; the window opens again").clicked() {
+                    updater.update_now(&runtime, home, ui.ctx());
+                }
+            } else {
+                ui.hyperlink_to("Get it", &page);
+            }
+            if ui.button("Later").clicked() {
+                updater.later = true;
+            }
+        });
+        ui.add_space(4.0);
+    }
+
+    /// Updates: looking for new versions, where updating stands, "Update
+    /// now", "Look now" and "Go back".
     fn updates_section(&mut self, ui: &mut Ui) {
         let runtime = self.runtime().clone();
         let home = &self.settings.home;
-        let running = self.jobs.iter().any(Job::is_running);
+        let window_transfers = self.running();
         let Some(updater) = &mut self.updater else { return };
         ui.add_space(10.0);
         ui.label(RichText::new("Updates").strong());
         let mut on = updater.enabled;
         if ui
-            .checkbox(&mut on, "Update by itself")
-            .on_hover_text("Looks on GitHub when the window opens and then once a day; installs when no transfer is running, and opens again")
+            .checkbox(&mut on, "Look for new versions")
+            .on_hover_text("On GitHub, when the window opens and then once a day. Nothing is downloaded or installed until you choose Update now")
             .changed()
         {
             if let Err(e) = updater.set_enabled(home, on) {
@@ -770,21 +804,24 @@ impl App {
             UpdateState::UpToDate => {
                 ui.label(RichText::new("This is the newest version.").color(weak));
             }
-            UpdateState::Available { version, page } => {
+            UpdateState::Available { version, page, installable: true } => {
+                ui.label(format!("Carrick {version} is out. Update now downloads it, checks its signature and installs it when no transfer is running; the window opens again. You can go back to this version afterwards."));
+                ui.horizontal(|ui| {
+                    if look::primary(ui, true, "Update now").clicked() {
+                        updater.update_now(&runtime, home, ui.ctx());
+                    }
+                    ui.hyperlink_to("What is new", page);
+                });
+            }
+            UpdateState::Available { version, page, installable: false } => {
                 ui.label(format!("Carrick {version} is out. This copy cannot install it by itself: get it from its page."));
                 ui.hyperlink_to(page.trim_start_matches("https://"), page);
             }
             UpdateState::Downloading { version } => {
                 ui.label(RichText::new(format!("Downloading Carrick {version} and checking its signature…")).color(weak));
             }
-            UpdateState::Ready { version, installer } => {
+            UpdateState::Ready { version, .. } => {
                 ui.label(format!("Carrick {version} is downloaded and its signature checks out. It installs when no transfer is running on this computer, and the window opens again."));
-                if !running && !update::transfers_running(home) && ui.button(format!("Install {version} now")).clicked() {
-                    match update::install(installer, true) {
-                        Ok(()) => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
-                        Err(e) => self.problem = Some(format!("{e:#}")),
-                    }
-                }
             }
             UpdateState::Installing { version } => {
                 ui.label(format!("Installing Carrick {version}…"));
@@ -793,10 +830,45 @@ impl App {
                 ui.label(RichText::new(format!("Could not update: {why}")).color(look::caution(ui)));
             }
         }
+        if let (UpdateState::Ready { .. }, Some(why)) = (&state, updater.no_back()) {
+            ui.label(RichText::new(format!("Going back to this version will not be possible: {why}")).color(look::caution(ui)));
+        }
         if !matches!(state, UpdateState::Checking | UpdateState::Downloading { .. } | UpdateState::Ready { .. } | UpdateState::Installing { .. })
             && ui.button("Look now").clicked()
         {
-            updater.look(&runtime, home, ui.ctx());
+            updater.look(&runtime, ui.ctx());
+        }
+        // Going back to the version before the last update.
+        let busy = matches!(state, UpdateState::Downloading { .. } | UpdateState::Ready { .. } | UpdateState::Installing { .. });
+        if let (Some(previous), true, false) = (updater.previous(), updater.can_install(), busy) {
+            ui.add_space(6.0);
+            if !self.confirm_back {
+                if ui
+                    .button(format!("Go back to {}", previous.version))
+                    .on_hover_text("Installs the version you had before the last update; transfers and settings stay as they are")
+                    .clicked()
+                {
+                    self.confirm_back = true;
+                }
+            } else {
+                ui.label(format!(
+                    "Go back to Carrick {}? The window closes, that version is installed, and the window opens again. Transfers and settings stay as they are.",
+                    previous.version
+                ));
+                ui.horizontal(|ui| {
+                    if ui.button(format!("Go back to {}", previous.version)).clicked() {
+                        self.confirm_back = false;
+                        match updater.go_back(home, window_transfers) {
+                            Ok(true) => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
+                            Ok(false) => {}
+                            Err(e) => self.problem = Some(format!("{e:#}")),
+                        }
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.confirm_back = false;
+                    }
+                });
+            }
         }
     }
 

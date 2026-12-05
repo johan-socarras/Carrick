@@ -514,3 +514,42 @@ fn light_or_dark_is_remembered_and_about_shows_the_licence() {
         assert_eq!(opened, [url], "clicking {label}");
     }
 }
+#[test]
+fn a_new_version_is_only_announced_until_the_person_chooses() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("home");
+    let mut w = window(&path, offline());
+    // Looking by itself off, so the test asks no one; then as if one was found.
+    let home = Home::at(&path).unwrap();
+    carrick_core::update::set_enabled(&home, false).unwrap();
+    let mut updater = carrick_gui::updater::Updater::new(&home);
+    updater.pretend_found("9.9.9", true);
+    w.state_mut().updater = Some(updater);
+    settle(&mut w);
+
+    // The notice under the tabs: Update now or Later, and nothing downloaded.
+    assert!(shows(&w, "Carrick 9.9.9 is out."), "{:?}", painted(&w));
+    assert!(shows(&w, "Update now"));
+    assert!(!home.root().join("updates").exists(), "nothing is downloaded before the person chooses");
+    // About is long: a tall window shows all of it.
+    w.set_size(egui::vec2(640.0, 2400.0));
+    tab(&mut w, "About");
+    assert!(shows(&w, "Look for new versions"), "{:?}", painted(&w));
+    assert!(shows(&w, "Update now downloads it"), "{:?}", painted(&w));
+    // No earlier version is kept yet: no Go back.
+    assert!(!painted(&w).iter().any(|t| t.starts_with("Go back")));
+
+    // Later hides the notice; About still offers it.
+    button(&mut w, "Later");
+    let texts = painted(&w);
+    assert!(!texts.iter().any(|t| t == "Later" || t == "Carrick 9.9.9 is out" || t == "Carrick 9.9.9 is out."), "{texts:?}");
+    assert!(shows(&w, "Update now downloads it"));
+
+    // A copy that cannot install it shows where to get it instead.
+    let mut updater = carrick_gui::updater::Updater::new(&home);
+    updater.pretend_found("9.9.9", false);
+    w.state_mut().updater = Some(updater);
+    settle(&mut w);
+    assert!(shows(&w, "Get it"));
+    assert!(shows(&w, "This copy cannot install it by itself"));
+}
