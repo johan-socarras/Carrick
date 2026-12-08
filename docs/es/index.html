@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carrick: enviar archivos grandes de una computadora a otra, directo y cifrado (Windows y Linux)</title>
+  <meta name="description" content="App gratuita y libre que envía archivos y carpetas de cualquier tamaño directo de una computadora a otra, cifrados de extremo a extremo, y sigue sola tras un corte de conexión. Windows y Linux.">
+  <link rel="canonical" href="https://johan-socarras.github.io/Carrick/es/">
+  <link rel="alternate" hreflang="en" href="https://johan-socarras.github.io/Carrick/">
+  <link rel="alternate" hreflang="es" href="https://johan-socarras.github.io/Carrick/es/">
+  <link rel="alternate" hreflang="x-default" href="https://johan-socarras.github.io/Carrick/">
+  <link rel="icon" type="image/png" href="../icon.png">
+  <link rel="apple-touch-icon" href="../icon.png">
+  <meta name="theme-color" content="#1662d6">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Carrick">
+  <meta property="og:title" content="Carrick: enviar archivos grandes de una computadora a otra">
+  <meta property="og:description" content="Una app gratuita para Windows y Linux que envía archivos y carpetas directo a otra computadora, cifrados de extremo a extremo, y sigue sola tras un corte de conexión. Del otro lado solo escribes cuatro palabras.">
+  <meta property="og:url" content="https://johan-socarras.github.io/Carrick/es/">
+  <meta property="og:image" content="https://johan-socarras.github.io/Carrick/screenshots/hero.png">
+  <meta property="og:image:width" content="1308">
+  <meta property="og:image:height" content="524">
+  <meta property="og:image:alt" content="Carrick enviando fotos con un código de cuatro palabras, y el receptor preguntando qué hacer con un archivo que ya tiene">
+  <meta property="og:locale" content="es_ES">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="stylesheet" href="../style.css">
+  <script src="../copy.js" defer></script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Carrick",
+    "description": "Envía archivos y carpetas de una computadora a otra, estén donde estén: directo, cifrado de extremo a extremo, verificado pieza a pieza, y siguiendo solo tras un corte de conexión. Para Windows y Linux.",
+    "url": "https://johan-socarras.github.io/Carrick/es/",
+    "image": "https://johan-socarras.github.io/Carrick/screenshots/hero.png",
+    "screenshot": "https://johan-socarras.github.io/Carrick/screenshots/light-and-dark.png",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Windows 11, Ubuntu 24.04 o más nuevo",
+    "downloadUrl": "https://github.com/johan-socarras/Carrick/releases/latest",
+    "license": ["https://opensource.org/license/mit", "https://www.apache.org/licenses/LICENSE-2.0"],
+    "isAccessibleForFree": true,
+    "inLanguage": ["en", "es"],
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "Johan Socarras", "url": "https://github.com/johan-socarras" }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Saltar al contenido</a>
+
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="../icon.png" width="32" height="32" alt=""> Carrick</a>
+      <nav aria-label="Principal">
+        <ul>
+          <li><a href="#how">Cómo funciona</a></li>
+          <li><a href="#features">Funciones</a></li>
+          <li><a href="#download">Descargar</a></li>
+          <li><a href="#faq">Preguntas</a></li>
+          <li><a href="https://github.com/johan-socarras/Carrick">GitHub</a></li>
+          <li><a class="lang" href="../" hreflang="en" lang="en">English</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="hero">
+      <div class="wrap">
+        <h1>Envía archivos grandes de una computadora a otra</h1>
+        <p class="lead">Carrick es una app gratuita para Windows y Linux. Envía archivos y carpetas directo a la otra computadora, esté donde esté, cifrados de extremo a extremo y verificados pieza a pieza, y sigue sola tras un corte de conexión. En la otra computadora solo escribes cuatro palabras.</p>
+        <div class="cta">
+          <a class="btn" href="#download">Descargar Carrick</a>
+          <a class="btn ghost" href="https://github.com/johan-socarras/Carrick">Código fuente en GitHub</a>
+        </div>
+        <p class="small">Gratis y de código abierto (MIT o Apache 2.0). Sin cuenta, sin límite de tamaño y sin enviar nada sobre ti.</p>
+        <figure>
+          <img src="../screenshots/hero.png" width="1308" height="524" fetchpriority="high"
+               alt="A la izquierda, el emisor muestra el código de cuatro palabras para la otra computadora; a la derecha, un receptor pregunta qué hacer con un archivo que ya tiene">
+          <figcaption>La app está en inglés.</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <section aria-labelledby="why-title">
+      <div class="wrap">
+        <h2 id="why-title">¿Por qué no un servicio en la nube o una copia normal?</h2>
+        <p class="intro">Mover 100&nbsp;GB entre dos computadoras en sitios distintos suele significar una de dos cosas. Un servicio en la nube, con sus límites de tamaño y la espera de subirlo todo antes de que el otro lado pueda empezar a bajarlo. O una transferencia directa que alguien tiene que vigilar, porque un corte de conexión, una laptop que se suspende o un reinicio la dejan a medias. Carrick envía directo de una computadora a la otra, y la transferencia no necesita que nadie la vigile: los dos lados guardan su estado en el disco, así que tras un corte, una ventana cerrada o un reinicio sigue desde la última pieza verificada.</p>
+      </div>
+    </section>
+
+    <section id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <h2 id="how-title">Cómo funciona</h2>
+        <div class="cards">
+          <div class="card">
+            <h3>Un código de cuatro palabras</h3>
+            <p>Arrastra archivos o una carpeta al emisor y te muestra un código de cuatro palabras. Escríbelo en la otra computadora, elige una carpeta y empieza la copia. Sin el código, nadie puede encontrar la transferencia.</p>
+          </div>
+          <div class="card">
+            <h3>Directo cuando se puede</h3>
+            <p>Las dos computadoras se conectan de igual a igual, incluso detrás de routers normales de casa y de oficina. Solo cuando no hay camino directo pasa por un relay, que reenvía paquetes que no puede leer, y los dos lados dicen por qué.</p>
+          </div>
+          <div class="card">
+            <h3>Comprobado antes de guardarse</h3>
+            <p>Cada 16&nbsp;KiB se comprueba contra el hash BLAKE3 de la transferencia antes de escribirse, así que nunca se guarda una pieza dañada. Cada archivo aparece en su carpeta en cuanto está completo.</p>
+          </div>
+        </div>
+        <div class="pair">
+          <figure>
+            <img src="../screenshots/receive-progress.png" width="640" height="355" loading="lazy"
+                 alt="Una transferencia llegando: 30 por ciento de 521 MiB, a 152 MiB/s, directo de computadora a computadora">
+          </figure>
+          <figure>
+            <img src="../screenshots/transfers-sending.png" width="640" height="396" loading="lazy"
+                 alt="La vista del emisor: un receptor conectado directo, 152 MiB de 521 MiB">
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title">Funciones</h2>
+        <ul class="features">
+          <li>Llega hasta el final: el receptor se reconecta sin límite y solo pide lo que falta. Para cualquiera de los dos lados a medias y sigue desde la última pieza verificada.</li>
+          <li>Mantiene la computadora despierta mientras dura una transferencia, y una notificación del sistema avisa cuando termina.</li>
+          <li>Cifrado de extremo a extremo, con QUIC y TLS 1.3.</li>
+          <li>No repite lo que ya está: los archivos idénticos que el destino ya tiene no viajan, y para los que son distintos pregunta si reemplazarlos, saltarlos o quedarse con los dos.</li>
+          <li>Varios receptores a la vez, que además se pasan entre ellos los archivos terminados.</li>
+          <li>Los envíos esperan su turno, y <strong>Send this first</strong> deja pasar uno urgente.</li>
+          <li>Sin límites de tamaño, cantidad ni tiempo. Los archivos se procesan donde están, sin copiarlos antes.</li>
+          <li>Una ventana con Send, Receive y Transfers, en claro u oscuro, y un comando <code>carrick</code> para la terminal que hace las mismas transferencias.</li>
+          <li>En Windows, se actualiza solo cuando tú lo eliges, solo a versiones firmadas por el autor, nunca en medio de una transferencia, y puede volver a la versión que tenías.</li>
+        </ul>
+        <figure class="shot">
+          <img src="../screenshots/light-and-dark.png" width="1308" height="524" loading="lazy"
+               alt="La pantalla Send con su código, en claro y en oscuro">
+        </figure>
+      </div>
+    </section>
+
+    <section id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <h2 id="download-title">Descargar</h2>
+        <p class="intro">Cada comando descarga la <a href="https://github.com/johan-socarras/Carrick/releases/latest">última versión</a>, la comprueba con el SHA-256 que publica GitHub y la instala. Si lo vuelves a ejecutar, actualiza Carrick. Puedes <a href="https://github.com/johan-socarras/Carrick/blob/main/install.ps1">leer install.ps1</a> e <a href="https://github.com/johan-socarras/Carrick/blob/main/install.sh">install.sh</a> antes.</p>
+
+        <div class="os">
+          <h3>Windows 11, en PowerShell</h3>
+          <div class="code">
+            <pre><code id="cmd-win">irm https://raw.githubusercontent.com/johan-socarras/Carrick/main/install.ps1 | iex</code></pre>
+            <span class="copy">
+              <button type="button" class="copy-button" command="--copy" commandfor="cmd-win" aria-label="Copiar el comando de Windows" hidden>
+                <svg class="idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+                <svg class="done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+              </button>
+              <span class="tip" role="status"></span>
+            </span>
+          </div>
+          <p class="small">Se instala para el usuario actual, sin permisos de administrador, y añade Carrick al menú Inicio y <code>carrick</code> al PATH. El instalador no está firmado, así que la primera vez Windows SmartScreen puede avisar: elige <strong>Más información → Ejecutar de todas formas</strong>.</p>
+        </div>
+
+        <div class="os">
+          <h3>Ubuntu 24.04 o más nuevo, en una terminal</h3>
+          <div class="code">
+            <pre><code id="cmd-linux">curl -fsSL https://raw.githubusercontent.com/johan-socarras/Carrick/main/install.sh | bash</code></pre>
+            <span class="copy">
+              <button type="button" class="copy-button" command="--copy" commandfor="cmd-linux" aria-label="Copiar el comando de Ubuntu" hidden>
+                <svg class="idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+                <svg class="done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+              </button>
+              <span class="tip" role="status"></span>
+            </span>
+          </div>
+          <p class="small">Instala el <code>.deb</code> con apt y pide tu contraseña con sudo. En otras distribuciones se puede compilar Carrick desde el código.</p>
+        </div>
+
+        <p>¿Prefieres instalarlo a mano o compilarlo tú? El <a href="https://github.com/johan-socarras/Carrick#download">README</a> (en inglés) tiene todos los pasos, y los paquetes están en la <a href="https://github.com/johan-socarras/Carrick/releases/latest">página de versiones</a>.</p>
+      </div>
+    </section>
+
+    <section id="privacy" aria-labelledby="privacy-title">
+      <div class="wrap">
+        <h2 id="privacy-title">Privacidad</h2>
+        <p class="intro">Carrick no tiene cuenta y no le envía nada sobre ti a su autor. Tus archivos solo van a la otra computadora, cifrados de extremo a extremo. Los relays y el servicio de búsqueda que ayudan a que las dos computadoras se encuentren nunca ven el contenido; sí ven direcciones, horas y cantidades. En Windows, Carrick le pregunta a GitHub una vez al día si hay una versión nueva, y puedes desactivarlo.</p>
+      </div>
+    </section>
+
+    <section id="faq" aria-labelledby="faq-title">
+      <div class="wrap">
+        <h2 id="faq-title">Preguntas</h2>
+        <details>
+          <summary>¿Hay un límite de tamaño?</summary>
+          <p>No. Carrick no tiene límites de tamaño, cantidad ni tiempo, y no copia tus archivos a ningún sitio antes de enviarlos.</p>
+        </details>
+        <details>
+          <summary>¿Qué pasa si se corta la conexión o se reinicia una computadora?</summary>
+          <p>La transferencia sigue desde la última pieza verificada en cuanto los dos lados vuelven a estar en marcha. <code>carrick autostart on</code> hace que se reanude sola al iniciar sesión, así sobrevive a un reinicio.</p>
+        </details>
+        <details>
+          <summary>¿El relay u otra persona pueden ver mis archivos?</summary>
+          <p>No. Todo va cifrado de extremo a extremo, y sin el código nadie puede encontrar la transferencia. Quien tenga el código puede recibir los archivos, así que dáselo solo a quien le darías los archivos.</p>
+        </details>
+        <details>
+          <summary>¿Por qué va lento a través de un relay?</summary>
+          <p>Los relays públicos gratuitos tienen la velocidad limitada a propósito. Abrir un puerto en el router de cualquiera de los dos lados deja que el otro se conecte directo, y también puedes usar un relay propio. El <a href="https://github.com/johan-socarras/Carrick#getting-through-networks">README</a> explica las dos cosas.</p>
+        </details>
+        <details>
+          <summary>¿Funciona en Mac o en el celular?</summary>
+          <p>Carrick es para Windows y Linux. En macOS debería compilar, pero no está probado, y no hay versión para celular ni para la web.</p>
+        </details>
+        <details>
+          <summary>¿Es gratis?</summary>
+          <p>Sí. Carrick es gratis y de código abierto, con la licencia MIT o la Apache License 2.0, la que prefieras.</p>
+        </details>
+        <details>
+          <summary>¿Cómo lo desinstalo?</summary>
+          <p>En Windows, desde Aplicaciones instaladas en Configuración, como cualquier otro programa. En Ubuntu, con <code>sudo apt remove carrick</code>.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/johan-socarras/Carrick">GitHub</a></li>
+        <li><a href="https://github.com/johan-socarras/Carrick/releases">Versiones</a></li>
+        <li><a href="https://github.com/johan-socarras/Carrick/blob/main/CHANGELOG.md">Cambios</a></li>
+        <li><a href="https://github.com/johan-socarras/Carrick/blob/main/docs/security.md">Seguridad</a></li>
+        <li><a href="https://github.com/johan-socarras/Carrick/issues">Reportar un problema</a></li>
+        <li><a href="../" hreflang="en" lang="en">English</a></li>
+      </ul>
+      <p>Hecho por <a href="https://github.com/johan-socarras">johan-socarras</a> (idea, diseño, pruebas y dirección), con el código escrito por Claude, la IA de Anthropic.</p>
+      <p>Copyright © 2026 Johan Socarras. Carrick se distribuye con la <a href="https://github.com/johan-socarras/Carrick/blob/main/LICENSE-MIT">licencia MIT</a> o la <a href="https://github.com/johan-socarras/Carrick/blob/main/LICENSE-APACHE">Apache License 2.0</a>, la que prefieras, tal cual, sin garantía de ningún tipo.</p>
+    </div>
+  </footer>
+</body>
+</html>
