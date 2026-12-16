@@ -80,7 +80,7 @@ async fn start_sender(home: &Home, paths: Vec<PathBuf>, receivers: Option<u32>) 
         let home = home.clone();
         let stop = stop.clone();
         async move {
-            let opts = SendOptions { paths, ticket: true, receivers, net: offline(), turn: None };
+            let opts = SendOptions { paths, ticket: true, receivers, net: offline(), turn: None, adds: None };
             send::send(&home, opts, tx, stop).await
         }
     });
@@ -250,7 +250,7 @@ async fn a_send_waits_its_turn_and_can_give_way() {
     let queued = tokio::spawn({
         let home = sender_home.clone();
         let stop = stop_queued.clone();
-        let opts = SendOptions { paths: vec![source.clone()], ticket: true, receivers: None, net: offline(), turn: Some(waiting) };
+        let opts = SendOptions { paths: vec![source.clone()], ticket: true, receivers: None, net: offline(), turn: Some(waiting), adds: None };
         async move { send::send(&home, opts, tx, stop).await }
     });
     loop {
@@ -271,7 +271,7 @@ async fn a_send_waits_its_turn_and_can_give_way() {
     let (tx, mut rx) = events::channel();
     let sending = tokio::spawn({
         let home = sender_home.clone();
-        let opts = SendOptions { paths: vec![source], ticket: true, receivers: Some(1), net, turn: Some(turn) };
+        let opts = SendOptions { paths: vec![source], ticket: true, receivers: Some(1), net, turn: Some(turn), adds: None };
         async move { send::send(&home, opts, tx, CancellationToken::new()).await }
     });
     let ticket = loop {
@@ -447,6 +447,55 @@ async fn a_stopped_receive_continues_from_where_it_was() {
     assert_eq!(sent, SendOutcome::Completed { receivers: 1 });
 }
 
+/// Pausing on the receiving side is known on the sending side at once:
+/// the receiver says it paused, and where, and the sender stops counting.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_sender_learns_at_once_that_the_receiver_paused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source/video.bin");
+    fill(&source, 192 * 1024 * 1024, 8);
+    let sender_home = Home::at(tmp.path().join("home-a")).unwrap();
+    let receiver_home = Home::at(tmp.path().join("home-b")).unwrap();
+    let dest = tmp.path().join("dest");
+    let sending = start_sender(&sender_home, vec![source.clone()], Some(1)).await;
+
+    let (tx, mut rx) = events::channel();
+    let stop = CancellationToken::new();
+    let receiving = tokio::spawn({
+        let home = receiver_home.clone();
+        let stop = stop.clone();
+        let opts = ReceiveOptions { key: sending.ticket.clone(), dest: dest.clone(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline() };
+        async move { recv::receive(&home, opts, tx, stop).await }
+    });
+    while let Ok(Some(event)) = tokio::time::timeout(WAIT, rx.recv()).await {
+        if matches!(event, Event::Progress { have, .. } if have > 8 * 1024 * 1024) {
+            stop.cancel();
+            break;
+        }
+    }
+    let outcome = tokio::time::timeout(WAIT, receiving).await.unwrap().unwrap().unwrap();
+    if outcome != ReceiveOutcome::Stopped {
+        return; // Finished before the pause: nothing to tell.
+    }
+    let paused_at = std::time::Instant::now();
+    let told = loop {
+        let told = sending.seen.lock().unwrap().iter().find_map(|e| match e {
+            Event::ReceiverPaused { have, .. } => Some(*have),
+            _ => None,
+        });
+        if told.is_some() || paused_at.elapsed() > Duration::from_secs(5) {
+            break told;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let seen = sending.seen.lock().unwrap().clone();
+    let have = told.unwrap_or_else(|| panic!("the sender was not told of the pause in 5 s: {seen:?}"));
+    assert!(have >= 8 * 1024 * 1024, "paused at {have}");
+    assert!(seen.iter().any(|e| matches!(e, Event::ReceiverLeft { .. })), "the receiver did not leave: {seen:?}");
+    sending.stop.cancel();
+    let _ = tokio::time::timeout(WAIT, sending.task).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn finished_files_are_in_place_before_the_end_and_after_a_stop() {
     let tmp = tempfile::tempdir().unwrap();
@@ -613,4 +662,231 @@ async fn files_that_already_exist_can_be_replaced() {
     let (outcome, _) = receive_all(&receiver_home, &sending.ticket, &dest, true).await;
     assert!(matches!(outcome.unwrap(), ReceiveOutcome::Completed { files: 3, .. }));
     assert_eq!(snapshot(&folder), snapshot(&dest.join("fotos")));
+}
+
+/// A four-word code with no relay and no DNS to publish to: the receiver
+/// finds the sender by asking this network, as two computers at home with
+/// the Internet down would.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_code_works_on_the_same_network_without_the_internet() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let sender_home = Home::at(tmp.path().join("home-a")).unwrap();
+    let receiver_home = Home::at(tmp.path().join("home-b")).unwrap();
+    let (tx, mut rx) = events::channel();
+    let stop = CancellationToken::new();
+    let task = tokio::spawn({
+        let (home, stop) = (sender_home.clone(), stop.clone());
+        async move {
+            let opts = SendOptions { paths: vec![source], ticket: false, receivers: Some(1), net: offline(), turn: None, adds: None };
+            send::send(&home, opts, tx, stop).await
+        }
+    });
+    // The code is given at once, without waiting for a relay that is not there.
+    let started = std::time::Instant::now();
+    let code = loop {
+        match tokio::time::timeout(WAIT, rx.recv()).await.expect("sender got ready in time") {
+            Some(Event::Ready { code: Some(code), .. }) => break code,
+            Some(_) => continue,
+            None => panic!("the sender ended before it was ready: {:?}", task.await),
+        }
+    };
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "the code took {:?}", started.elapsed());
+    let _seen = collect(rx);
+
+    let dest = tmp.path().join("dest");
+    let (outcome, _) = receive_all(&receiver_home, &code, &dest, false).await;
+    outcome.expect("received with the code over this network");
+    assert_eq!(snapshot(&tmp.path().join("source")), snapshot(&dest));
+    stop.cancel();
+    let _ = task.await;
+}
+/// A send with a four-word code that can take more files, and its code.
+struct Growing {
+    code: String,
+    task: JoinHandle<anyhow::Result<SendOutcome>>,
+    stop: CancellationToken,
+    adds: send::Adds,
+    seen: Arc<Mutex<Vec<Event>>>,
+}
+
+async fn start_growing(home: &Home, paths: Vec<PathBuf>) -> Growing {
+    let (tx, mut rx) = events::channel();
+    let stop = CancellationToken::new();
+    let adds = send::Adds::new();
+    let task = tokio::spawn({
+        let (home, stop, adds) = (home.clone(), stop.clone(), adds.clone());
+        async move {
+            let opts = SendOptions { paths, ticket: false, receivers: None, net: offline(), turn: None, adds: Some(adds) };
+            send::send(&home, opts, tx, stop).await
+        }
+    });
+    let code = loop {
+        match tokio::time::timeout(WAIT, rx.recv()).await.expect("sender got ready in time") {
+            Some(Event::Ready { code: Some(code), .. }) => break code,
+            Some(_) => continue,
+            None => panic!("the sender ended before it was ready: {:?}", task.await),
+        }
+    };
+    Growing { code, task, stop, adds, seen: collect(rx) }
+}
+
+/// Waits until the sender says the files were added, or why not.
+async fn wait_grown(seen: &Arc<Mutex<Vec<Event>>>, files: u64) {
+    let started = std::time::Instant::now();
+    loop {
+        {
+            let seen = seen.lock().unwrap();
+            if let Some(Event::AddFailed { reason }) = seen.iter().find(|e| matches!(e, Event::AddFailed { .. })) {
+                panic!("adding failed: {reason}");
+            }
+            if seen.iter().any(|e| matches!(e, Event::Grew { files: f, .. } if *f == files)) {
+                return;
+            }
+        }
+        assert!(started.elapsed() < WAIT, "the send did not grow: {:?}", seen.lock().unwrap());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// What gets added to the sends below: a folder and a loose file.
+fn more(root: &Path) -> Vec<PathBuf> {
+    fill(&root.join("notes/a.bin"), 70_000, 21);
+    fill(&root.join("notes/b/c.bin"), 5_000, 22);
+    fill(&root.join("extra.bin"), 1024 * 1024 + 7, 23);
+    vec![root.join("notes"), root.join("extra.bin")]
+}
+
+/// Files added while a receiver is half way arrive too, with the same code:
+/// it keeps what it had, and the copy ends with everything.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn files_added_half_way_arrive_too() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source/video.bin");
+    fill(&source, 256 * 1024 * 1024, 30);
+    let added = more(&tmp.path().join("more"));
+    let sender_home = Home::at(tmp.path().join("home-a")).unwrap();
+    let receiver_home = Home::at(tmp.path().join("home-b")).unwrap();
+    let dest = tmp.path().join("dest");
+    let sending = start_growing(&sender_home, vec![source.clone()]).await;
+
+    let (tx, mut rx) = events::channel();
+    let receiving = tokio::spawn({
+        let home = receiver_home.clone();
+        let opts = ReceiveOptions { key: sending.code.clone(), dest: dest.clone(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline() };
+        async move { recv::receive(&home, opts, tx, CancellationToken::new()).await }
+    });
+    let mut told = Vec::new();
+    let mut asked = false;
+    while let Ok(Some(event)) = tokio::time::timeout(WAIT, rx.recv()).await {
+        if !asked && matches!(event, Event::Progress { have, .. } if have > 8 * 1024 * 1024) {
+            sending.adds.add(added.clone());
+            asked = true;
+        }
+        told.push(event);
+    }
+    let outcome = tokio::time::timeout(WAIT, receiving).await.unwrap().unwrap().unwrap();
+    assert!(matches!(outcome, ReceiveOutcome::Completed { files: 4, .. }), "{outcome:?}: {told:?}");
+    assert!(told.iter().any(|e| matches!(e, Event::Note(n) if n.contains("added files"))), "not told half way: {told:?}");
+    // What had arrived before was kept: after the note, the count goes on
+    // from where it was instead of starting again.
+    let note = told.iter().position(|e| matches!(e, Event::Note(n) if n.contains("added files"))).unwrap();
+    let before = told[..note].iter().filter_map(|e| if let Event::Progress { have, .. } = e { Some(*have) } else { None }).max().unwrap();
+    let after = told[note..].iter().find_map(|e| if let Event::Progress { have, .. } = e { Some(*have) } else { None }).unwrap();
+    assert!(after >= before, "started again from {after} after having {before}");
+    let mut expected = snapshot(&tmp.path().join("source"));
+    expected.extend(snapshot(&tmp.path().join("more")));
+    expected.sort();
+    assert_eq!(expected, snapshot(&dest));
+    let seen = sending.seen.lock().unwrap().clone();
+    assert!(seen.iter().any(|e| matches!(e, Event::Grew { added: 3, files: 4, .. })), "{seen:?}");
+    assert!(seen.iter().any(|e| matches!(e, Event::Adding { .. })), "{seen:?}");
+    sending.stop.cancel();
+    let _ = tokio::time::timeout(WAIT, sending.task).await;
+}
+
+/// Someone who already received everything gives the code again after
+/// files were added: only the new ones travel.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn after_adding_a_finished_receiver_gets_only_the_new_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let added = more(&tmp.path().join("more"));
+    let sender_home = Home::at(tmp.path().join("home-a")).unwrap();
+    let receiver_home = Home::at(tmp.path().join("home-b")).unwrap();
+    let dest = tmp.path().join("dest");
+    let sending = start_growing(&sender_home, vec![source.clone()]).await;
+    let (outcome, _) = receive_all(&receiver_home, &sending.code, &dest, false).await;
+    outcome.expect("first receive");
+
+    // Something already there under a new name is refused; nothing changes.
+    sending.adds.add(vec![source.clone()]);
+    let started = std::time::Instant::now();
+    while !sending.seen.lock().unwrap().iter().any(|e| matches!(e, Event::AddFailed { reason } if reason.contains("already in this send"))) {
+        assert!(started.elapsed() < WAIT, "{:?}", sending.seen.lock().unwrap());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // That refusal is seen; what follows is waited for anew.
+    sending.seen.lock().unwrap().clear();
+    sending.adds.add(added);
+    wait_grown(&sending.seen, 9).await;
+    let (outcome, told) = receive_all(&receiver_home, &sending.code, &dest, false).await;
+    outcome.expect("second receive");
+    let told = told.lock().unwrap().clone();
+    assert!(told.iter().any(|e| matches!(e, Event::AlreadyHave { files: 5, .. })), "the old files travelled again: {told:?}");
+    let mut expected = snapshot(&tmp.path().join("source"));
+    expected.extend(snapshot(&tmp.path().join("more")));
+    expected.sort();
+    assert_eq!(expected, snapshot(&dest), "nothing kept twice, nothing missing");
+    sending.stop.cancel();
+    let _ = tokio::time::timeout(WAIT, sending.task).await;
+}
+
+/// A send stopped before anyone took it (paused) takes more files, and is
+/// offered with them when resumed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_paused_send_takes_more_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let added = more(&tmp.path().join("more"));
+    let sender_home = Home::at(tmp.path().join("home-a")).unwrap();
+    let receiver_home = Home::at(tmp.path().join("home-b")).unwrap();
+    let sending = start_growing(&sender_home, vec![source.clone()]).await;
+    sending.stop.cancel();
+    let outcome = tokio::time::timeout(WAIT, sending.task).await.unwrap().unwrap().unwrap();
+    assert!(matches!(outcome, SendOutcome::Stopped { .. }), "{outcome:?}");
+    let record = sender_home.list().unwrap().into_iter().find(|r| r.role == Role::Send).expect("the send's record");
+
+    let (tx, rx) = events::channel();
+    let seen = collect(rx);
+    send::add_to_stopped(&sender_home, &record.id, added, tx).await.expect("added while paused");
+    assert!(seen.lock().unwrap().iter().any(|e| matches!(e, Event::Grew { files: 9, .. })), "{:?}", seen.lock().unwrap());
+    let record = sender_home.load(&record.id).unwrap().unwrap();
+    assert_eq!(record.files, 9);
+    assert_eq!(record.sources.len(), 3);
+
+    let (tx, mut rx) = events::channel();
+    let stop = CancellationToken::new();
+    let task = tokio::spawn({
+        let (home, stop) = (sender_home.clone(), stop.clone());
+        async move { send::resume_send(&home, record, None, None, tx, stop).await }
+    });
+    loop {
+        match tokio::time::timeout(WAIT, rx.recv()).await.expect("ready again") {
+            Some(Event::Ready { files: 9, .. }) => break,
+            Some(_) => continue,
+            None => panic!("the send ended: {:?}", task.await),
+        }
+    }
+    let _seen = collect(rx);
+    let dest = tmp.path().join("dest");
+    let (outcome, _) = receive_all(&receiver_home, &sending.code, &dest, false).await;
+    outcome.expect("received after resuming");
+    let mut expected = snapshot(&tmp.path().join("source"));
+    expected.extend(snapshot(&tmp.path().join("more")));
+    expected.sort();
+    assert_eq!(expected, snapshot(&dest));
+    stop.cancel();
+    let _ = tokio::time::timeout(WAIT, task).await;
 }

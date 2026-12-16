@@ -129,6 +129,17 @@ enum Command {
     /// Show the transfers this computer knows about.
     #[command(visible_alias = "ls")]
     List,
+    /// Add files or folders to a send that is stopped (interrupted, or
+    /// paused). It is offered with them on `carrick resume`, under the same
+    /// code; whoever already has the rest gets only the new ones. A send that
+    /// runs takes more from the window's Add files button.
+    Add {
+        /// Identifier shown by `carrick list`.
+        id: String,
+        /// Files and folders to add.
+        #[arg(required = true, value_name = "PATH")]
+        paths: Vec<PathBuf>,
+    },
     /// Forget a transfer. Received pieces that were not yet complete are deleted.
     Cancel {
         /// Identifier shown by `carrick list`.
@@ -218,13 +229,8 @@ fn main() {
     if let Some(addrs) = &cli.public_addr {
         std::env::set_var("CARRICK_PUBLIC_ADDR", addrs);
     }
-    let level = match cli.verbose {
-        0 => "error",
-        1 => "carrick_core=debug,warn",
-        _ => "debug",
-    };
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| level.into()))
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| log_filter(cli.verbose).into()))
         .with_writer(std::io::stderr)
         .init();
 
@@ -259,7 +265,7 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
             let stop = stop_on_ctrl_c();
             let (tx, rx) = events::channel();
             let ui = tokio::spawn(show(rx, plain, notify));
-            let outcome = send::send(&home, SendOptions { paths, ticket, receivers, net, turn: None }, tx, stop).await;
+            let outcome = send::send(&home, SendOptions { paths, ticket, receivers, net, turn: None, adds: None }, tx, stop).await;
             ui.await.ok();
             finish_send(outcome, notify)
         }
@@ -295,6 +301,25 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
         Command::Resume => resume(&home, plain, notify).await,
         Command::List => {
             list(&home)?;
+            Ok(0)
+        }
+        Command::Add { id, paths } => {
+            let (tx, mut rx) = carrick_core::events::channel();
+            let shown = tokio::spawn(async move {
+                while let Some(event) = rx.recv().await {
+                    match event {
+                        Event::Grew { added, files, total } => println!(
+                            "Added {added} item(s): {files} file(s), {} in all. `carrick resume` offers it with them, under the same code.",
+                            HumanBytes(total)
+                        ),
+                        Event::AddFailed { reason } => eprintln!("Not added: {reason}"),
+                        _ => {}
+                    }
+                }
+            });
+            let result = send::add_to_stopped(&home, &id, paths, tx).await;
+            let _ = shown.await;
+            result?;
             Ok(0)
         }
         Command::Cancel { id } => {
@@ -483,7 +508,7 @@ async fn resume(home: &Home, plain: bool, notify: bool) -> Result<i32> {
             let (tx, rx) = events::channel();
             let ui = tokio::spawn(show_labelled(rx, plain, notify, label.clone(), None));
             let code = match record.role {
-                Role::Send => finish_send(send::resume_send(&home, record, None, tx, stop).await, notify),
+                Role::Send => finish_send(send::resume_send(&home, record, None, None, tx, stop).await, notify),
                 Role::Receive => finish_receive(recv::resume_receive(&home, record, None, tx, stop).await, notify),
             };
             ui.await.ok();
@@ -794,7 +819,17 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
                     system::notify("Carrick: a receiver has everything", &format!("{sending} arrived complete at {receiver}"));
                 }
             }
+            Event::ReceiverPaused { receiver, have, total } => {
+                say(&bar, format!("  > {receiver} paused at {}% ({} of {}); it carries on when resumed there", have.saturating_mul(100) / total.max(1), HumanBytes(have), HumanBytes(total)))
+            }
             Event::ReceiverLeft { receiver } => say(&bar, format!("  > {receiver} disconnected")),
+            // A send from the terminal takes no more files while it runs
+            // (`carrick add` is for one that is stopped); said all the same.
+            Event::Adding { .. } => {}
+            Event::Grew { added, files, total } => {
+                say(&bar, format!("Added {added} item(s): now {files} file(s), {}", HumanBytes(total)))
+            }
+            Event::AddFailed { reason } => say(&bar, format!("Not added: {reason}")),
 
             Event::Connecting { attempt } => {
                 if attempt == 1 {
@@ -916,4 +951,65 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
         }
     }
     bar.finish_and_clear();
+}
+
+/// What the terminal shows of the log, by how many `-v` were given. With none,
+/// only errors, and not the one iroh's relay transport logs when it closes
+/// without ever reaching a relay ("relay_recv_channel closed", seen with no
+/// Internet on 2026-12-16): Carrick already says no relay is reachable.
+fn log_filter(verbose: u8) -> &'static str {
+    match verbose {
+        0 => "error,iroh::socket::transports::relay=off",
+        1 => "carrick_core=debug,warn",
+        _ => "debug",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::log_filter;
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    struct Captured(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Captured {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// What the terminal would show of a few log lines, with a filter.
+    fn shown(filter: &str) -> String {
+        let out = Captured::default();
+        let writer = out.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::new(filter))
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::error!(target: "iroh::socket::transports::relay", "relay_recv_channel closed");
+            tracing::error!(target: "iroh::socket", "something else went wrong");
+            tracing::error!(target: "carrick_core::send", "a real problem");
+            tracing::warn!(target: "carrick_core::send", "only a warning");
+        });
+        let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
+        text
+    }
+
+    #[test]
+    fn without_v_the_relay_closing_noise_is_not_shown() {
+        let plain = shown(log_filter(0));
+        assert!(!plain.contains("relay_recv_channel closed"), "{plain}");
+        assert!(plain.contains("something else went wrong"), "{plain}");
+        assert!(plain.contains("a real problem"), "{plain}");
+        assert!(!plain.contains("only a warning"), "{plain}");
+        // Asked for more, everything shows.
+        assert!(shown(log_filter(2)).contains("relay_recv_channel closed"));
+    }
 }

@@ -142,6 +142,11 @@ pub fn parse_public_addrs(s: &str, port: Option<u16>) -> Result<Vec<SocketAddr>>
 ///
 /// The returned address book is where addresses learned from a ticket or
 /// from the sender's list of receivers go, so they can be dialed by id.
+/// How long a connection, and each of its paths, goes without a word from
+/// the other side before it is given up (iroh's own limit for a path is
+/// 15 s, and a connection's 30 s).
+pub const GONE_AFTER: Duration = Duration::from_secs(10);
+
 pub async fn bind(secret: SecretKey, opts: &NetOptions) -> Result<(Endpoint, MemoryLookup)> {
     let book = MemoryLookup::new();
     if let Some(port) = opts.port.filter(|_| !opts.relay_only) {
@@ -160,10 +165,22 @@ pub async fn bind(secret: SecretKey, opts: &NetOptions) -> Result<(Endpoint, Mem
 }
 
 fn builder(secret: SecretKey, opts: &NetOptions, book: &MemoryLookup, port: Option<u16>) -> Result<iroh::endpoint::Builder> {
+    // A computer that vanishes (a power cut, a killed program) says no
+    // goodbye: the connection is given up after this long without a word
+    // from it. QUIC takes the shorter of both sides' limits, so this holds
+    // with older Carricks on the other side too. iroh sends a heartbeat every
+    // 5 s, so a quiet but healthy connection is not given up.
+    // Each path (direct, relay) has its own limit too, 15 s by default, and
+    // the connection only ends with its last path: both go down to this.
+    let idle = iroh::endpoint::QuicTransportConfig::builder()
+        .max_idle_timeout(Some(GONE_AFTER.try_into().expect("a valid idle timeout")))
+        .default_path_max_idle_timeout(GONE_AFTER)
+        .build();
     let mut builder = Endpoint::builder(presets::N0)
         .secret_key(secret)
         .alpns(vec![ALPN.to_vec()])
-        .address_lookup(book.clone());
+        .address_lookup(book.clone())
+        .transport_config(idle);
     builder = match &opts.relay {
         RelayChoice::Default => builder,
         RelayChoice::Disabled => builder.relay_mode(RelayMode::Disabled),

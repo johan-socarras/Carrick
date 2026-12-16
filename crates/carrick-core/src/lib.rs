@@ -8,6 +8,7 @@ pub mod access;
 pub mod events;
 pub mod gate;
 pub mod home;
+pub mod lan;
 pub mod manifest;
 pub mod net;
 pub mod proto;

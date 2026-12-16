@@ -5,6 +5,12 @@
 ; By default it installs for the current user only, with no administrator
 ; rights, and puts the folder on that user's PATH so `carrick` works in any
 ; terminal. An administrator can choose to install it for everyone instead.
+;
+; It also lets Carrick through Windows Firewall (firewall.ps1), asking once for
+; administrator rights when the rules are missing or something blocks Carrick:
+; without them, copies on the same network go through the relay. Saying no, or
+; having no administrator rights, leaves Carrick installed as before. Uninstalling
+; takes the rules away. /NOFIREWALL=1 skips both (the test scripts use it).
 
 #ifndef Version
   #define Version "0.0.0"
@@ -35,7 +41,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
 Source: "{#BinDir}\carrick.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -45,6 +51,7 @@ Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinDir}\THIRD-PARTY-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "firewall.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Carrick"; Filename: "{app}\carrick-gui.exe"; IconFilename: "{app}\carrick.ico"
@@ -119,12 +126,54 @@ begin
   RegWriteExpandStringValue(PathRoot, PathKey, 'Path', Path);
 end;
 
+// Windows Firewall, through firewall.ps1 (see the top of this file).
+function SkipFirewall: Boolean;
+begin
+  Result := ExpandConstant('{param:NOFIREWALL|0}') = '1';
+end;
+
+// Runs firewall.ps1 with an action; Elevate asks for administrator rights
+// (the Windows prompt) when setup does not have them. The exit code, or -1
+// when it could not run or the person said no.
+function Firewall(Action: String; Elevate: Boolean): Integer;
+var
+  Shell, Params: String;
+  Code: Integer;
+begin
+  Shell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "'
+    + ExpandConstant('{app}\firewall.ps1') + '" -Action ' + Action + ' -Dir "' + ExpandConstant('{app}') + '"';
+  Result := -1;
+  if Elevate and not IsAdmin then begin
+    if ShellExec('runas', Shell, Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then Result := 0;
+  end else begin
+    if Exec(Shell, Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then Result := Code;
+  end;
+  Log(Format('Firewall %s: %d (code %d)', [Action, Result, Code]));
+end;
+
+procedure LetThroughFirewall;
+begin
+  if SkipFirewall then exit;
+  if Firewall('Check', False) = 0 then exit;
+  Firewall('Allow', True);
+  // Elevated, the exit code does not come back: look again.
+  if Firewall('Check', False) <> 0 then
+    Log('Carrick is not let through Windows Firewall: copies on the same network may go through the relay.');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssPostInstall then AddToPath(ExpandConstant('{app}'));
+  if CurStep = ssPostInstall then begin
+    AddToPath(ExpandConstant('{app}'));
+    LetThroughFirewall;
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  // Before the files go: firewall.ps1 is one of them.
+  if (CurUninstallStep = usUninstall) and not SkipFirewall and (Firewall('Has', False) = 0) then
+    Firewall('Remove', True);
   if CurUninstallStep = usPostUninstall then RemoveFromPath(ExpandConstant('{app}'));
 end;

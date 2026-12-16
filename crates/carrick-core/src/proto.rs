@@ -135,6 +135,10 @@ pub enum ClientMsg {
     Progress { have: u64, total: u64, done: bool },
     /// Where this receiver can be reached by other receivers.
     Reachable(Peer),
+    /// The person paused the receive here; it leaves right after and comes
+    /// back when resumed. Last, so the variants before keep their numbers:
+    /// a sender that does not know it stops reading and sees it leave.
+    Paused { have: u64, total: u64 },
 }
 
 /// Messages from the accepting side after the handshake.
@@ -142,6 +146,11 @@ pub enum ClientMsg {
 pub enum ServerMsg {
     /// The current list of other receivers.
     Peers(Vec<Peer>),
+    /// The sender added files: the transfer's root is now this one, whose
+    /// list starts with the old list unchanged. Since 0.4.0; last, so the
+    /// variants before keep their numbers. A receiver that does not know it
+    /// stops reading these messages and finishes what it had.
+    Grew { root: [u8; 32] },
 }
 
 /// The proof a dialing endpoint presents: a keyed BLAKE3 MAC over both

@@ -20,19 +20,26 @@ hand.
   gives way to another and comes back while its receiver carries on; a send
   someone has in full ends when stopped; a transfer cannot run twice on one
   computer; the history keeps the last three; and, on Windows, a hidden
-  `desktop.ini` arrives hidden.
+  `desktop.ini` arrives hidden. A send grows: files added while a receiver
+  is half way arrive too, without it starting again; someone who already had
+  everything gets only the new ones with the code again; a paused send takes
+  more and is offered with them when resumed; and something already in the
+  send is refused.
 - **The window** (`crates/carrick-gui/tests/window.rs`): the window is driven
   from code through its accessibility tree, with [egui_kittest], without being
   shown. Two windows in one process send a folder to each other through their
   buttons, and it arrives identical, with an empty file, an empty folder and
-  a non-ASCII name: drop a folder, ask for a long code, *Start sending*, *Copy*
-  and *Copy command*; paste, choose a folder, *Start receiving*. Stopped, the
+  a non-ASCII name: drop a folder, *Start sending*, *Copy* the four words
+  and *Copy command*; type them, choose a folder, *Start receiving*: with no
+  Internet, the receiving window finds the sender by asking the network. Stopped, the
   send ends and both sides find it under *Show history*. Other tests cover
   *Stop* and *Continue* of a send nobody has yet, a second send that waits in
   line and goes first, a receive run by a terminal on the same computer, the
   recent folders of *Save to*, a long name that must not push the buttons
   out, *Forget*, the question about existing files, the light and dark modes,
-  and the links in About.
+  the links in About, and *+ Add files…* on a send's card, through Carrick's
+  browser while it is offered and again while it is paused, after which
+  another window receives everything with the same code.
 
 Two tests are ignored by default:
 
@@ -66,6 +73,13 @@ adapter (wgpu takes a software one when there is one).
   routers remap ports per destination. With those strict routers, one port
   opened on the sender's router (`--port`, `--public-addr`) made the transfer
   go directly, also with no relay at all and only a ticket copied across.
+- **The Windows installer and the firewall.** `packaging/windows/firewall.ps1`
+  was run against a made-up folder: with a blocking rule like the one Windows
+  writes when its question is cancelled, it took that rule away, kept the one
+  Windows wrote to allow Carrick, added its own two (inbound, UDP, any network)
+  once however many times it ran, and took only its own away on uninstall. The
+  installer then asked once for administrator rights on a Windows 11 machine,
+  added the rules, and asked nothing when installed again.
 - **The relay container** (`relay/`) was built and run with Docker Compose,
   with its own certificate authority, and a transfer forced through it
   arrived identical.
@@ -104,5 +118,7 @@ adapter (wgpu takes a software one when there is one).
   router sat behind another NAT). NAT-PMP and PCP.
 - The window under Wayland itself (it opens through XWayland), and macOS.
 - The relay container's Let's Encrypt mode.
+- Saying no to the installer's administrator question, and a firewall rule set
+  by group policy (the installer cannot take that one away).
 
 [egui_kittest]: https://github.com/emilk/egui/tree/main/crates/egui_kittest

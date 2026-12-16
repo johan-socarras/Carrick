@@ -59,6 +59,15 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
   place, and uninstalls cleanly. It is not code-signed, so Windows
   SmartScreen warns the first time.
 
+  It also asks once for administrator rights, to let Carrick through Windows
+  Firewall: it takes away rules that block Carrick's two programs (Windows
+  writes one when its own firewall question is cancelled) and lets them take
+  UDP in on any kind of network. Without that, copies between computers on the
+  same network can go through the relay, slowly. Carrick only talks to whoever
+  has the code, so this lets no one else in. Saying no, or having no
+  administrator rights, leaves Carrick installed as before; updates ask again
+  only if the rules are gone, and uninstalling takes them away.
+
   From 0.3.0 on, Carrick tells you on Windows when there is a newer version and
   installs it when you choose ([below](#updates)).
 - **Ubuntu 24.04 and newer**: in a terminal,
@@ -105,6 +114,11 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
   or keep both.
 - **Several receivers at once**, which also pass finished files to one
   another, so the sender does not have to upload everything to everyone.
+- **A send can grow.** Forgot something? **+ Add files…** on the send's card
+  adds files or folders to it while it is offered, or paused, under the same
+  code. Whoever is copying gets them too without starting again, and whoever
+  already has everything gets only the new ones by entering the code again.
+  Only adding: nothing can be taken out of a send already offered.
 - **Sends wait in line.** A second send waits for the first instead of
   sharing the connection with it, and **Send this first** lets an urgent one
   go ahead; the one it passes pauses and carries on by itself after.
@@ -116,37 +130,49 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
 
 ## The window
 
-`carrick-gui` has three screens, **Send**, **Receive** and **Transfers**, plus
-**About**. Drop files or a folder, and it shows the code in large type, with
-**Copy** for the code and **Copy command** for the whole `carrick receive …`
-line, for a terminal on the other computer. On the other computer, type the
-code, choose a folder, and follow the transfer: the speed now and on average,
-the time left and the time taken, and whether it goes directly or through a
-relay.
+`carrick-gui` is one screen in two columns. On the left, **Send** and
+**Receive**: drop files or a folder, or pick them with **Choose in PC…**, a
+browser of its own where files and folders are ticked together (the system's
+dialogs choose one or the other); or type the four words and choose a folder.
+On the right, **Now** follows every transfer live, beside where it was
+started. A send shows its code in large type, with **Copy** for the code and
+**Copy command** for the whole `carrick receive …` line, for a terminal on the
+other computer; a receive shows the speed now and on average, the time left
+and the time taken, and whether it goes directly or through a relay. Each
+card has **Pause**, **Resume** and **Cancel**, and a send has
+**+ Add files…**.
 
 <p align="center">
-  <img src="docs/screenshots/receive-progress.png" width="49%" alt="A transfer arriving: 30 percent of 521 MiB, at 151 MiB/s, directly, computer to computer">
-  <img src="docs/screenshots/transfers-sending.png" width="49%" alt="The sender's view: one receiver connected directly, 152 MiB of 521 MiB">
+  <img src="docs/screenshots/receive-progress.png" width="49%" alt="A transfer arriving: 157 MiB of 521 MiB, 30 percent, directly, computer to computer, with Pause and Cancel">
+  <img src="docs/screenshots/transfers-sending.png" width="49%" alt="The sender's view: its code, and one receiver connected directly, 159 MiB of 521 MiB at 159 MiB/s">
 </p>
 
-**Transfers** shows what is being copied now. A send started while another is
-on offer waits in line, and **Send this first** lets it go ahead. Transfers
-that a terminal runs on the same computer show up too, with their progress,
-instead of being offered to continue:
+A send started while another is on offer waits in line, and **Send this
+first** lets it go ahead. Transfers that a terminal runs on the same computer
+show up too, with their progress, instead of being offered to continue:
 
 <p align="center">
-  <img src="docs/screenshots/transfers-line.png" width="49%" alt="Two sends: one on offer, and the other paused while it goes first, with Send this first and Stop">
+  <img src="docs/screenshots/transfers-line.png" width="49%" alt="Two sends: one in line with Send this first, and one on offer, each with its code, Add files, Pause and Cancel">
   <img src="docs/screenshots/transfers-terminal.png" width="49%" alt="A receive running in a terminal on this computer: 3 GiB of 9 GiB, 40 minutes left, directly">
 </p>
 
-What ended goes to **Show history**, which keeps the last three: how large,
-when, how long it took, the average speed and the route. Below what is being
-copied, **Unfinished** lists what was stopped half way, to continue it or
-forget it. On the Receive screen, **Save to** opens with the folder used last
-time, and its arrow offers the last five:
+What was cut short, by a power cut or a restart, waits under **Interrupted**,
+and Carrick says so when it opens, with **Resume all**. Closing the window
+while something runs asks first: keep going in the background, with Carrick's
+icon next to the clock, or pause and close. In **Settings**, Carrick can start
+with Windows and resume what was interrupted by itself:
 
 <p align="center">
-  <img src="docs/screenshots/transfers-history.png" width="49%" alt="The history: a send of 6 files and 521 MiB that took 9 seconds at 116 MiB/s on average, directly, and that 2 receivers got in full">
+  <img src="docs/screenshots/choose-in-pc.png" width="49%" alt="Choose in PC: Carrick's own browser, with a folder and a file ticked together">
+  <img src="docs/screenshots/close-question.png" width="49%" alt="Closing with two sends on offer: keep offering, stop offering and close, or do not close">
+</p>
+
+**History** keeps the last three transfers that ended: how large, when, how
+long it took, the average speed and the route. On the Receive side, **Save
+to** opens with the folder used last time, and its arrow offers the last five:
+
+<p align="center">
+  <img src="docs/screenshots/transfers-history.png" width="49%" alt="The history: a send of 6 files and 521 MiB that took 17 seconds at 61.3 MiB/s on average, directly, and that 2 receivers got in full">
   <img src="docs/screenshots/receive-recent.png" width="49%" alt="Save to with its list of recent folders open, each with a cross to take it off the list">
 </p>
 
@@ -188,6 +214,7 @@ carrick send <PATH>...           offer files or folders, print the code
 carrick receive <CODE> [-o DIR]  receive into DIR (default: current folder)
 carrick resume                   continue everything unfinished on this computer
 carrick list                     show known transfers, and which are running
+carrick add <ID> <PATH>...       add to a stopped send; `resume` offers it with them
 carrick cancel <ID>              forget a transfer
 carrick autostart on|off|status  run `resume` at sign-in, to survive a reboot
 carrick update [check|on|off]    install a newer version now, only look, or
@@ -196,7 +223,7 @@ carrick update [check|on|off]    install a newer version now, only look, or
 
 | Option | What it does |
 |---|---|
-| `send --ticket` | Give a long ticket instead of a code (the window calls it a long code). A ticket needs no lookup service, so it also works on a network without Internet. |
+| `send --ticket` | Give a long ticket instead of a code. A ticket carries addresses and needs no lookup at all, for a sender reached from outside through a forwarded port. On one network, with or without the Internet, a code is enough. |
 | `send --receivers N` | Stop once N receivers have everything. By default the transfer stays on offer until you stop it. |
 | `receive --overwrite`, `--skip-existing`, `--keep-both` | What to do with destination files that differ from the incoming ones: replace them, leave them (and not fetch them), or save the incoming one beside as `name (2).ext`. Without any, Carrick asks, or keeps both if nobody is at the terminal. |
 | `receive --seed` | After finishing, keep passing files to other receivers. |
@@ -256,10 +283,14 @@ byte.
 The **code** is four words from the [EFF large word list], about 52 bits. Run
 through Argon2id it gives the sender's network identity for this transfer and
 the key receivers must prove they hold. The receiver derives the same values,
-finds the sender through iroh's DNS lookup, and proves the key; only then does
+finds the sender through iroh's DNS lookup and, at the same time, by asking
+its own network (a UDP question to a multicast group and the broadcast
+address, port 47819), and proves the key; only then does
 the sender answer requests for data. A **ticket** carries the sender's
 identity, a random 256-bit key, the root hash and the sender's addresses
-instead: longer, but it needs no lookup service.
+instead: longer, but it needs no lookup service. Thanks to the question to the
+network, a code works too between computers on the same network without the
+Internet, so the window only gives codes.
 
 Receivers run the same gate over their own store, which is how they serve one
 another. Whatever the source, every piece is verified against the same root.

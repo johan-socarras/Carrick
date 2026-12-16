@@ -5,9 +5,11 @@
 //! cannot do.
 
 pub mod app;
+pub mod browser;
 pub mod fmt;
 pub mod job;
 mod look;
+pub mod prefs;
 pub mod updater;
 
 pub use app::{App, Screen, Settings};

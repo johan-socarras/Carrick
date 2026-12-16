@@ -46,7 +46,19 @@ pub enum Event {
     ReceiverRelayWhy { receiver: String, why: String },
     ReceiverProgress { receiver: String, have: u64, total: u64 },
     ReceiverDone { receiver: String },
+    /// The receiver paused on its side, holding `have` of `total`; it
+    /// leaves now and comes back when resumed there.
+    ReceiverPaused { receiver: String, have: u64, total: u64 },
     ReceiverLeft { receiver: String },
+    /// Files are being added to the send (see `send::Adds`): fingerprinting
+    /// them, `done` of `total` bytes. It stays offered meanwhile.
+    Adding { done: u64, total: u64 },
+    /// Files were added: the send now holds `files` files, `total` bytes,
+    /// `added` of them (files and empty folders) new. Receivers connected are
+    /// told and carry on with them; nobody has everything any more.
+    Grew { added: u64, files: u64, total: u64 },
+    /// What was to be added was not; the send goes on as it was.
+    AddFailed { reason: String },
 
     // ---- receiving ----
     Connecting { attempt: u32 },

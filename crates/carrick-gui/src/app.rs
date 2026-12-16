@@ -1,9 +1,11 @@
-//! The window: three screens over the core.
+//! The window: one main screen over the core, and History and About.
 //!
-//! - **Send**: choose or drop files or a folder, then show the code.
-//! - **Receive**: enter the code, choose a folder, follow the progress.
-//! - **Transfers**: what runs in this window, and what was left unfinished
-//!   on this computer, to continue it.
+//! The main screen has two columns. On the left, where a transfer starts:
+//! **Send** (choose or drop files or a folder) or **Receive** (the code and
+//! a folder). On the right, every transfer, live, beside where it started:
+//! what is being copied now (a send shows its code there), what was left
+//! unfinished on this computer, and what finished in this window. A narrow
+//! window puts the right column under the left one.
 
 use std::{
     path::{Path, PathBuf},
@@ -13,7 +15,7 @@ use std::{
 
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, TextEdit, Ui, ViewportCommand};
 use carrick_core::{
-    events::Route,
+    events::{self, Event, Route},
     home::{now_secs, Existing, Home, Record, Role, State},
     net::NetOptions,
     recv::{self, ReceiveOptions},
@@ -23,6 +25,8 @@ use carrick_core::{
 
 
 use crate::{
+    prefs::{self, Prefs},
+    browser::{Browser, Outcome},
     job::Pace,
     fmt,
     job::{Finish, Job, JobView, Kind, Phase},
@@ -44,6 +48,12 @@ pub struct Settings {
     /// Whether this window keeps Carrick up to date (see `updater`). Off in
     /// tests, and with `CARRICK_NO_UPDATE`.
     pub updates: bool,
+    /// Whether Settings may change what the system starts at login. Off in
+    /// tests, so they never touch the computer's own settings.
+    pub system: bool,
+    /// Started by the system at login (`--background`): the window opens
+    /// minimized, because something interrupted waits.
+    pub background: bool,
 }
 
 impl Settings {
@@ -66,28 +76,47 @@ impl Settings {
             default_dest,
             threads: threads.max(2),
             updates: std::env::var_os("CARRICK_NO_UPDATE").is_none(),
+            system: true,
+            background: std::env::args_os().any(|a| a == crate::prefs::BACKGROUND),
         })
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
-    Send,
-    Receive,
-    Transfers,
+    /// Start on the left, follow on the right.
+    Home,
+    History,
+    Settings,
     About,
 }
 
-/// The send screen: what is chosen, and the send it started.
+/// What the left column of the main screen starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Send,
+    Receive,
+}
+
+/// The send form: what is chosen, and the send it started last.
 pub struct SendForm {
     pub paths: Vec<PathBuf>,
-    /// Give a ticket instead of a four-word code.
+    /// Give a long ticket instead of a four-word code. The window no longer
+    /// offers it (the words work without the Internet too); tests still use it.
     pub ticket: bool,
+    /// The send started last, followed on the right.
     pub current: Option<Arc<Mutex<JobView>>>,
-    copied: Option<Instant>,
-    /// When the command for a terminal was copied.
-    copied_command: Option<Instant>,
 }
+
+/// Below this width the two columns go one under the other.
+const TWO_COLUMNS: f32 = 760.0;
+/// The share of the window the left column takes, where transfers start:
+/// a bit more than half, so its form breathes. It never changes with what
+/// it shows, so nothing in it can push the line between the columns.
+const LEFT_SHARE: f32 = 0.54;
+/// The narrowest and widest the left column gets.
+const LEFT_MIN: f32 = 340.0;
+const LEFT_MAX: f32 = 640.0;
 
 /// The receive screen: what was entered, and the receive it started.
 pub struct ReceiveForm {
@@ -105,8 +134,6 @@ pub const RECENT_FOLDERS: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Picking {
-    Files,
-    Folder,
     Destination,
 }
 
@@ -120,6 +147,7 @@ pub struct App {
     settings: Settings,
     runtime: Option<tokio::runtime::Runtime>,
     pub screen: Screen,
+    pub mode: Mode,
     pub send: SendForm,
     pub receive: ReceiveForm,
     /// Transfers started in this window, newest first.
@@ -132,11 +160,32 @@ pub struct App {
     /// The last transfers that ended well, newest first, and whether they
     /// are on screen.
     pub history: Vec<Finished>,
-    pub show_history: bool,
     scanned: Option<Instant>,
+    /// The send whose code or command was copied, which of the two, and when.
+    copied: Option<(Arc<Mutex<JobView>>, Copied, Instant)>,
+    /// The transfer whose Cancel waits to be confirmed.
+    confirm_cancel: Option<Arc<Mutex<JobView>>>,
+    /// How many transfers were found interrupted when the window opened,
+    /// until the person answers the notice about them; None once answered.
+    pub interrupted: Option<usize>,
+    /// Whether the records on disk were read once since the window opened.
+    looked: bool,
+    /// The window was closed with transfers running: the question is open.
+    pub asking_to_close: bool,
+    /// What the person chose under Settings.
+    pub prefs: Prefs,
+    /// Whether the system starts Carrick at login; read when Settings opens.
+    starts_with_system: Option<bool>,
+    /// Started at login: minimized once, on the first frame.
+    minimized: bool,
     /// Something the window itself could not do.
     pub problem: Option<String>,
     dialog: Option<Dialog>,
+    /// "Choose in PC", while it is open, and the folder it showed last.
+    pub browser: Option<Browser>,
+    browsed: Option<PathBuf>,
+    /// The send the browser adds to, when it was opened from a card.
+    adding_to: Option<Arc<Mutex<JobView>>>,
     closing: Option<Instant>,
     /// The unfinished transfer whose Forget is waiting to be confirmed.
     forgetting: Option<String>,
@@ -146,6 +195,17 @@ pub struct App {
     pub updater: Option<Updater>,
     /// "Go back" was pressed and waits to be confirmed.
     confirm_back: bool,
+    /// The folder "Open in Explorer" showed last.
+    pub opened: Option<PathBuf>,
+    /// Whether that button opens the system's file manager; tests turn it
+    /// off so nothing opens on the screen.
+    pub open_folders: bool,
+    /// Carrick has an icon next to the clock: the window can hide while
+    /// transfers carry on, and the icon brings it back. Set by the program
+    /// when the system took the icon; without one the window minimizes.
+    pub tray: bool,
+    /// The window is hidden, with only the icon next to the clock left.
+    pub hidden: bool,
 }
 
 /// How long closing waits for transfers to stop cleanly.
@@ -167,22 +227,38 @@ impl App {
             .map(|d| d.display().to_string())
             .unwrap_or_default();
         let updater = settings.updates.then(|| Updater::new(&settings.home));
+        let prefs = Prefs::read(&settings.home);
         Self {
             updater,
             confirm_back: false,
+            opened: None,
+            open_folders: true,
+            tray: false,
+            hidden: false,
             settings,
             runtime: Some(runtime),
-            screen: Screen::Send,
-            send: SendForm { paths: Vec::new(), ticket: false, current: None, copied: None, copied_command: None },
+            screen: Screen::Home,
+            mode: Mode::Send,
+            send: SendForm { paths: Vec::new(), ticket: false, current: None },
             receive: ReceiveForm { code: String::new(), dest, existing: Existing::Ask, current: None, recent },
             jobs: Vec::new(),
             unfinished: Vec::new(),
             elsewhere: Vec::new(),
             history: Vec::new(),
-            show_history: false,
             scanned: None,
+            copied: None,
+            confirm_cancel: None,
+            interrupted: None,
+            looked: false,
+            asking_to_close: false,
+            prefs,
+            starts_with_system: None,
+            minimized: false,
             problem: None,
             dialog: None,
+            browser: None,
+            browsed: None,
+            adding_to: None,
             closing: None,
             forgetting: None,
             theme: None,
@@ -221,14 +297,26 @@ impl App {
             }
         }
         self.line_up();
+        self.tidy();
+        self.open_what_arrived();
+        if self.settings.background && !self.minimized {
+            // Started at login because something was interrupted: out of the way.
+            self.minimized = true;
+            self.out_of_the_way(&ctx);
+        }
+        if !self.looked {
+            self.scan();
+            self.after_first_look(&ctx);
+        }
         self.poll_dialog();
         let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         if !dropped.is_empty() {
             self.choose(dropped);
-            self.screen = Screen::Send;
+            self.screen = Screen::Home;
+            self.mode = Mode::Send;
         }
-        if self.screen == Screen::Transfers {
+        if self.screen == Screen::Home {
             // What runs elsewhere moves on its own; look again more often.
             let every = if self.elsewhere.is_empty() { Duration::from_secs(2) } else { Duration::from_secs(1) };
             if self.scanned.is_none_or(|at| at.elapsed() > every) {
@@ -242,18 +330,34 @@ impl App {
         egui::Panel::top("tabs")
             .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 18, right: 18, top: 8, bottom: 0 }))
             .show(ui, |ui| self.tabs(ui));
-        egui::CentralPanel::default().show(ui, |ui| {
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                column(ui, |ui| match self.screen {
-                    Screen::Send => self.send_screen(ui, hovering),
-                    Screen::Receive => self.receive_screen(ui),
-                    Screen::Transfers => self.transfers_screen(ui),
-                    Screen::About => self.about_screen(ui),
-                });
-            });
+        egui::CentralPanel::default().show(ui, |ui| match self.screen {
+            Screen::Home => self.home_screen(ui, hovering),
+            Screen::History => {
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| column(ui, |ui| self.history_screen(ui)));
+            }
+            Screen::Settings => {
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| column(ui, |ui| self.settings_screen(ui)));
+            }
+            Screen::About => {
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| column(ui, |ui| self.about_screen(ui)));
+            }
         });
-        if hovering && self.screen != Screen::Send {
+        if hovering && !(self.screen == Screen::Home && self.mode == Mode::Send) {
             look::drop_cover(&ctx);
+        }
+        if let Some(browser) = &mut self.browser {
+            let outcome = browser.show(&ctx);
+            if outcome != Outcome::Open {
+                self.browsed = Some(browser.cwd().to_path_buf());
+                self.browser = None;
+                let adding_to = self.adding_to.take();
+                if let Outcome::Add(paths) = outcome {
+                    match adding_to {
+                        Some(view) => self.add_to(&ctx, &view, paths),
+                        None => self.choose(paths),
+                    }
+                }
+            }
         }
         if self.running() > 0 || self.closing.is_some() {
             // Speeds, times left and countdowns move even without events.
@@ -261,15 +365,82 @@ impl App {
         }
     }
 
-    /// Closing stops running transfers first, so they are left resumable.
+    /// Whether transfers started now tell about their ending in a notification.
+    fn notifies(&self) -> bool {
+        self.settings.notify && self.prefs.notify
+    }
+
+    /// What was found interrupted when the window opened: resumed at once if
+    /// the person chose so, and told about in a notification when the window
+    /// opened by itself at login.
+    fn after_first_look(&mut self, ctx: &egui::Context) {
+        let count = self.unfinished.len();
+        if count == 0 {
+            return;
+        }
+        let names: Vec<String> = self.unfinished.iter().map(|r| r.name.clone()).filter(|n| !n.is_empty()).collect();
+        let list = if names.is_empty() { String::new() } else { format!(": {}", names.join(", ")) };
+        if self.prefs.resume_by_itself {
+            self.interrupted = None;
+            for record in std::mem::take(&mut self.unfinished) {
+                self.resume(ctx, record);
+            }
+            if self.notifies() {
+                let what = if count == 1 { "1 interrupted transfer resumed".to_string() } else { format!("{count} interrupted transfers resumed") };
+                carrick_core::system::notify(&format!("Carrick: {what}"), &format!("They carry on where they were{list}."));
+            }
+        } else if self.settings.background && self.notifies() {
+            let what = if count == 1 { "1 transfer was interrupted".to_string() } else { format!("{count} transfers were interrupted") };
+            carrick_core::system::notify(&format!("Carrick: {what}"), &format!("Open Carrick to resume{list}."));
+        }
+    }
+
+    /// Opens the folder of each receive that just finished, if the person chose so.
+    fn open_what_arrived(&mut self) {
+        if !self.prefs.open_when_received {
+            return;
+        }
+        let mut open = Vec::new();
+        for job in &self.jobs {
+            let mut view = job.view.lock().expect("view");
+            if view.kind == Kind::Receive && view.phase == Phase::Done && !view.opened {
+                view.opened = true;
+                if let Some(dest) = view.dest.clone() {
+                    open.push(dest);
+                }
+            }
+        }
+        for dest in open {
+            self.opened = Some(dest.clone());
+            if self.open_folders {
+                if let Err(e) = open_in_system(&dest) {
+                    self.problem = Some(format!("Could not open {}: {e}", dest.display()));
+                }
+            }
+        }
+    }
+
+    /// Closing with something copying asks first: pause everything and close
+    /// (it is left resumable), or keep copying with the window minimized.
     fn handle_close(&mut self, ctx: &egui::Context) {
         let running = self.running() > 0;
         if ctx.input(|i| i.viewport().close_requested()) && running {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             if self.closing.is_none() {
-                self.jobs.iter().filter(|j| j.is_running()).for_each(Job::stop);
-                self.closing = Some(Instant::now());
+                if self.prefs.ask_before_closing {
+                    self.asking_to_close = true;
+                } else {
+                    // Not asked: the safe answer, everything paused and resumable.
+                    self.jobs.iter().filter(|j| j.is_running()).for_each(Job::stop);
+                    self.closing = Some(Instant::now());
+                }
             }
+        }
+        if !running {
+            self.asking_to_close = false;
+        }
+        if self.asking_to_close {
+            self.close_question(ctx);
         }
         if let Some(since) = self.closing {
             if !running || since.elapsed() > CLOSE_LIMIT {
@@ -278,21 +449,99 @@ impl App {
         }
     }
 
+    /// The question when the window is closed while transfers run. Copies
+    /// (something on its way) and sends only on offer (nobody copying them)
+    /// are told apart: closing pauses a copy, but only ends an offer.
+    fn close_question(&mut self, ctx: &egui::Context) {
+        let mut copying = Vec::new();
+        let mut offers = Vec::new();
+        for job in self.jobs.iter().filter(|j| j.is_running()) {
+            let view = job.view.lock().expect("view");
+            if view.only_on_offer() {
+                offers.push(view.name.clone());
+            } else {
+                copying.push(match view.fraction() {
+                    Some(f) if view.kind == Kind::Receive => format!("{} ({}%)", view.name, (f * 100.0).floor()),
+                    _ => view.name.clone(),
+                });
+            }
+        }
+        let wording = CloseWording::for_counts(copying.len(), offers.len(), self.tray);
+        let names: Vec<String> = copying.into_iter().chain(offers).collect();
+        let mut answer = None;
+        egui::Modal::new(egui::Id::unique("carrick-close")).show(ctx, |ui| egui::Frame::new().inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+            ui.set_width(440.0);
+            ui.heading(&wording.heading);
+            ui.add_space(4.0);
+            ui.label(names.join(", "));
+            ui.add_space(4.0);
+            ui.label(RichText::new(&wording.note).color(look::weak(ui)));
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                if look::brand(ui, wording.keep).on_hover_text(wording.keep_how).clicked() {
+                    answer = Some(CloseAnswer::Minimize);
+                }
+                if ui.button(wording.close).clicked() {
+                    answer = Some(CloseAnswer::PauseAndClose);
+                }
+                if ui.button("Don't close").clicked() {
+                    answer = Some(CloseAnswer::Stay);
+                }
+            });
+        }));
+        let Some(answer) = answer else { return };
+        self.asking_to_close = false;
+        match answer {
+            CloseAnswer::Minimize => self.out_of_the_way(ctx),
+            CloseAnswer::PauseAndClose => self.quit(ctx),
+            CloseAnswer::Stay => {}
+        }
+    }
+
+    /// Out of the way while transfers carry on: hidden with the icon next to
+    /// the clock, or minimized to the taskbar when there is no icon.
+    fn out_of_the_way(&mut self, ctx: &egui::Context) {
+        if self.tray {
+            self.hidden = true;
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        } else {
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+        }
+    }
+
+    /// The icon next to the clock was clicked: the window comes back, in front.
+    pub fn bring_back(&mut self, ctx: &egui::Context) {
+        self.hidden = false;
+        ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(ViewportCommand::Focus);
+    }
+
+    /// Closes Carrick for good: what runs pauses first, resumable next time,
+    /// and the window closes once it has (or after `CLOSE_LIMIT`).
+    pub fn quit(&mut self, ctx: &egui::Context) {
+        if self.running() == 0 {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+            return;
+        }
+        self.jobs.iter().filter(|j| j.is_running()).for_each(Job::stop);
+        self.closing = Some(Instant::now());
+    }
+
     fn tabs(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             // No name here: the title bar of the window already says it. The
             // knot of the icon instead.
+            // The knot goes back to the main screen from History or About.
             look::knot(ui);
             ui.add_space(6.0);
-            let running = self.running();
-            for (screen, label) in [(Screen::Send, "Send"), (Screen::Receive, "Receive"), (Screen::Transfers, "Transfers")] {
-                let text = if screen == Screen::Transfers && running > 0 { format!("{label} ({running})") } else { label.to_string() };
-                if look::tab(ui, self.screen == screen, label, &text).clicked() {
-                    self.screen = screen;
-                    if screen == Screen::Transfers {
-                        self.scanned = None;
-                    }
-                }
+            if look::tab(ui, self.screen == Screen::Home, "Transfers", "Transfers").clicked() {
+                self.screen = Screen::Home;
+                self.scanned = None;
+            }
+            if look::tab(ui, self.screen == Screen::History, "History", "History").clicked() {
+                self.screen = Screen::History;
+                self.history = self.settings.home.history();
             }
             // On the right: light, dark or system, and About.
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -308,6 +557,10 @@ impl App {
                 ui.add_space(10.0);
                 if look::tab(ui, self.screen == Screen::About, "About", "About").clicked() {
                     self.screen = Screen::About;
+                }
+                if look::tab(ui, self.screen == Screen::Settings, "Settings", "Settings").clicked() {
+                    self.screen = Screen::Settings;
+                    self.starts_with_system = None;
                 }
                 let news = match self.updater.as_ref().map(Updater::state) {
                     Some(UpdateState::Downloading { version } | UpdateState::Ready { version, .. }) => {
@@ -331,13 +584,8 @@ impl App {
 
     // ---------------------------------------------------------------- send
 
-    /// Adds files or folders to send. Choosing while a send is on screen
-    /// starts a new one; the old one carries on under Transfers.
+    /// Adds files or folders to send.
     pub fn choose(&mut self, paths: Vec<PathBuf>) {
-        if self.send.current.is_some() {
-            self.send.current = None;
-            self.send.paths.clear();
-        }
         for path in paths {
             if !self.send.paths.contains(&path) {
                 self.send.paths.push(path);
@@ -345,45 +593,77 @@ impl App {
         }
     }
 
-    fn send_screen(&mut self, ui: &mut Ui, hovering: bool) {
-        if let Some(current) = self.send.current.clone() {
-            let view = current.lock().expect("view").clone();
-            self.code_box(ui, &view);
-            ui.add_space(10.0);
-            if let Some(action) = job_card(ui, &view, false) {
-                self.act(action, &current);
-            }
-            ui.add_space(10.0);
-            if ui.button("Send something else").clicked() {
-                self.send.current = None;
-                self.send.paths.clear();
-            }
+    /// The main screen: where transfers start, and every transfer beside it.
+    fn home_screen(&mut self, ui: &mut Ui, hovering: bool) {
+        let width = ui.available_width();
+        if width < TWO_COLUMNS {
+            // Narrow: one column, the transfers under the form.
+            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                column(ui, |ui| {
+                    self.start_column(ui, hovering);
+                    ui.add_space(16.0);
+                    ui.separator();
+                    ui.add_space(8.0);
+                    self.transfers_column(ui);
+                });
+            });
             return;
         }
+        let height = ui.available_height();
+        let left = (width * LEFT_SHARE).clamp(LEFT_MIN, LEFT_MAX);
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(egui::vec2(left, height), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(left);
+                ScrollArea::vertical().id_salt("start").auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 14, top: 14, bottom: 14 }).show(ui, |ui| {
+                        ui.set_width(left - 32.0);
+                        self.start_column(ui, hovering);
+                    });
+                });
+            });
+            ui.separator();
+            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), height), Layout::top_down(Align::Min), |ui| {
+                ScrollArea::vertical().id_salt("transfers").auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 18, top: 14, bottom: 14 }).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        self.transfers_column(ui);
+                    });
+                });
+            });
+        });
+    }
 
-        ui.heading("Send files");
-        ui.add_space(4.0);
-        let mut pick = None;
+    /// The left column: Send or Receive, and its form.
+    fn start_column(&mut self, ui: &mut Ui, hovering: bool) {
+        ui.horizontal(|ui| {
+            for (mode, label) in [(Mode::Send, "Send"), (Mode::Receive, "Receive")] {
+                if look::tab(ui, self.mode == mode, label, label).clicked() {
+                    self.mode = mode;
+                }
+            }
+        });
+        ui.add_space(10.0);
+        match self.mode {
+            Mode::Send => self.send_form(ui, hovering),
+            Mode::Receive => self.receive_form(ui),
+        }
+    }
+
+    fn send_form(&mut self, ui: &mut Ui, hovering: bool) {
+        let mut browse = false;
         look::drop_zone(ui, hovering, |ui| {
             ui.label(RichText::new("Drop files or a folder here").size(18.0));
             ui.add_space(6.0);
             ui.label(RichText::new("or").color(look::weak(ui)));
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                // Centre the two buttons in the zone.
-                let width = 2.0 * 150.0 + ui.spacing().item_spacing.x;
-                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
-                let busy = self.dialog.is_some();
-                if ui.add_enabled(!busy, egui::Button::new("Choose files…").min_size(egui::vec2(150.0, 32.0))).clicked() {
-                    pick = Some(Picking::Files);
-                }
-                if ui.add_enabled(!busy, egui::Button::new("Choose folder…").min_size(egui::vec2(150.0, 32.0))).clicked() {
-                    pick = Some(Picking::Folder);
-                }
-            });
+            // One button for files and folders alike: Carrick's own browser.
+            let busy = self.dialog.is_some() || self.browser.is_some();
+            if ui.add_enabled(!busy, egui::Button::new("Choose in PC…").min_size(egui::vec2(200.0, 34.0))).clicked() {
+                browse = true;
+            }
         });
-        if let Some(what) = pick {
-            self.pick(ui.ctx(), what);
+        if browse {
+            self.browser = Some(Browser::new(self.browsed.clone()));
         }
 
         if !self.send.paths.is_empty() {
@@ -408,83 +688,14 @@ impl App {
             }
         }
 
-        ui.add_space(8.0);
-        ui.checkbox(&mut self.send.ticket, "No Internet? Use a long code instead of four words");
-        ui.label(
-            RichText::new("Works when both computers are on the same network. The long code has to be copied and pasted; it cannot be read out.")
-                .small()
-                .color(look::weak(ui)),
-        );
-        ui.add_space(8.0);
-        if look::primary(ui, !self.send.paths.is_empty(), "Start sending").clicked() {
+        // No choice between a code and a long ticket any more: the four
+        // words also work between computers on the same network without the
+        // Internet (see `carrick_core::lan`). The terminal keeps `--ticket`.
+        ui.add_space(12.0);
+        let missing = self.send.paths.is_empty().then_some("Choose files or a folder to send first.");
+        if look::primary_needing(ui, missing, "Start sending") {
             self.start_send(ui.ctx());
         }
-    }
-
-    /// The code in large type, with a button to copy it.
-    fn code_box(&mut self, ui: &mut Ui, view: &JobView) {
-        let key = view.code.clone().map(|c| (c, true)).or_else(|| view.ticket.clone().map(|t| (t, false)));
-        let Some((key, is_code)) = key else {
-            if view.phase == Phase::Queued {
-                ui.heading(format!("{} is in line", view.name));
-                ui.label("It goes on offer when the send before it is done. The long code appears then: it carries addresses only known at that moment.");
-            } else if !view.phase.is_over() {
-                ui.heading("Preparing the files");
-                ui.label("The code appears when they are ready.");
-            }
-            return;
-        };
-        if view.phase == Phase::Queued {
-            ui.heading(format!("{} is in line", view.name));
-            ui.label(RichText::new("It goes on offer when the send before it is done. The code already works: the other computer waits until then and starts by itself.").color(look::weak(ui)));
-        } else {
-            ui.heading(format!("Ready to send {}", view.name));
-        }
-        ui.add_space(4.0);
-        look::card(ui, |ui| {
-            ui.label(if is_code {
-                "On the other computer, open Carrick, choose Receive and enter this code:"
-            } else {
-                "On the other computer, open Carrick, choose Receive and paste this long code:"
-            });
-            ui.add_space(6.0);
-            let color = look::code_color(ui);
-            look::code_frame(ui, |ui| {
-                if is_code {
-                    // As large as fits on one line: the longest codes have 39 letters.
-                    let size = (ui.available_width() / (key.chars().count() as f32 * 0.61)).clamp(14.0, 28.0);
-                    ui.add(egui::Label::new(RichText::new(&key).monospace().size(size).strong().color(color)).wrap());
-                } else {
-                    ui.add(egui::Label::new(RichText::new(&key).monospace().size(12.0).color(color)).wrap());
-                }
-            });
-            ui.add_space(6.0);
-            // The code, or the whole command for a terminal (PowerShell or any other).
-            let command = format!("carrick receive {key}");
-            ui.horizontal(|ui| {
-                if look::brand(ui, "Copy").clicked() {
-                    ui.ctx().copy_text(key.clone());
-                    self.send.copied = Some(Instant::now());
-                    self.send.copied_command = None;
-                }
-                if ui.button("Copy command").on_hover_text("Copies the command to receive this in a terminal").clicked() {
-                    ui.ctx().copy_text(command.clone());
-                    self.send.copied_command = Some(Instant::now());
-                    self.send.copied = None;
-                }
-                let recent = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < Duration::from_secs(2));
-                if recent(self.send.copied) {
-                    ui.label(RichText::new("Copied").color(look::good(ui)));
-                    ui.ctx().request_repaint_after(Duration::from_millis(300));
-                } else if recent(self.send.copied_command) {
-                    ui.label(RichText::new("Command copied").color(look::good(ui)));
-                    ui.ctx().request_repaint_after(Duration::from_millis(300));
-                }
-            });
-            ui.add_space(4.0);
-            let line = if is_code { format!("In a terminal: {command}") } else { "In a terminal: carrick receive and the long code".to_string() };
-            ui.add(egui::Label::new(RichText::new(line).small().color(look::weak(ui))).truncate());
-        });
     }
 
     fn start_send(&mut self, ctx: &egui::Context) {
@@ -494,26 +705,29 @@ impl App {
         let net = self.settings.net.clone();
         let absolute: Vec<PathBuf> = paths.iter().map(|p| std::path::absolute(p).unwrap_or_else(|_| p.clone())).collect();
         let (go, turn) = tokio::sync::watch::channel(self.line_is_free());
+        let adds = send::Adds::new();
+        let more = adds.clone();
         let mut job = Job::start(
             self.runtime(),
             ctx,
             JobView::new(Kind::Send),
-            self.settings.notify,
+            self.notifies(),
             move |record, view| {
                 view.id.as_deref() == Some(record.id.as_str())
                     || (record.role == Role::Send && record.root.is_none() && record.sources == absolute)
             },
             move |events, stop| async move {
-                let opts = SendOptions { paths, ticket, receivers: None, net, turn: Some(turn) };
+                let opts = SendOptions { paths, ticket, receivers: None, net, turn: Some(turn), adds: Some(more) };
                 send::send(&home, opts, events, stop).await.map(Finish::Sent)
             },
         );
         job.turn = Some(go);
+        job.adds = Some(adds);
         job.place = self.next_place();
         self.send.current = Some(job.view.clone());
-        self.send.copied = None;
-        self.send.copied_command = None;
         self.jobs.insert(0, job);
+        // It is followed on the right, with its code: the form is ready for another.
+        self.send.paths.clear();
     }
 
     // ------------------------------------------------------- line of sends
@@ -563,22 +777,8 @@ impl App {
 
     // ------------------------------------------------------------- receive
 
-    fn receive_screen(&mut self, ui: &mut Ui) {
-        if let Some(current) = self.receive.current.clone() {
-            let view = current.lock().expect("view").clone();
-            if let Some(action) = job_card(ui, &view, false) {
-                self.act(action, &current);
-            }
-            ui.add_space(10.0);
-            if ui.button("Receive something else").clicked() {
-                self.receive.current = None;
-                self.receive.code.clear();
-            }
-            return;
-        }
-
-        ui.heading("Receive files");
-        ui.add_space(4.0);
+    /// Always the form: a receive, once started, is followed on the right.
+    fn receive_form(&mut self, ui: &mut Ui) {
         let label = ui.label(RichText::new("Code").strong());
         ui.add(
             TextEdit::singleline(&mut self.receive.code)
@@ -592,9 +792,11 @@ impl App {
         let mut chosen = None;
         let mut drop_folder = None;
         ui.horizontal(|ui| {
-            let button_width = 110.0;
+            let button_width = 84.0;
             let menu_width = 34.0;
-            let width = ui.available_width() - button_width - menu_width - 2.0 * ui.spacing().item_spacing.x;
+            // The text box draws its margin outside the width it is given.
+            let margin = 8.0;
+            let width = ui.available_width() - button_width - menu_width - margin - 2.0 * ui.spacing().item_spacing.x;
             ui.add(TextEdit::singleline(&mut self.receive.dest).desired_width(width)).labelled_by(label.id);
             // The folders used lately, to pick one without looking for it.
             let recent = &self.receive.recent;
@@ -658,8 +860,14 @@ impl App {
                 .color(look::weak(ui)),
         );
         ui.add_space(8.0);
-        let ready = !self.receive.code.trim().is_empty() && !self.receive.dest.trim().is_empty();
-        if look::primary(ui, ready, "Start receiving").clicked() {
+        let missing = if self.receive.code.trim().is_empty() {
+            Some("Type the code from the other computer first.")
+        } else if self.receive.dest.trim().is_empty() {
+            Some("Choose where to save first.")
+        } else {
+            None
+        };
+        if look::primary_needing(ui, missing, "Start receiving") {
             self.start_receive(ui.ctx());
         }
     }
@@ -683,7 +891,7 @@ impl App {
             self.runtime(),
             ctx,
             view,
-            self.settings.notify,
+            self.notifies(),
             move |record, _| record.role == Role::Receive && record.key.as_deref() == Some(mine.as_str()),
             move |events, stop| async move {
                 let opts = ReceiveOptions { key, dest, existing, answers: Some(answers), seed: false, net };
@@ -694,6 +902,8 @@ impl App {
         job.answer = Some(ask);
         self.receive.current = Some(job.view.clone());
         self.jobs.insert(0, job);
+        // It is followed on the right: the form is ready for another code.
+        self.receive.code.clear();
     }
 
 
@@ -883,7 +1093,8 @@ impl App {
                 let (elsewhere, unfinished): (Vec<Record>, Vec<Record>) = records
                     .into_iter()
                     .filter(|r| r.state == State::Active)
-                    .filter(|r| !self.jobs.iter().any(|j| j.is_running() && j.owns(r)))
+                    // Paused in this window: shown with its own card, not twice.
+                    .filter(|r| !self.jobs.iter().any(|j| j.owns(r)))
                     .rev()
                     .partition(|r| home.is_running(&r.id));
                 self.elsewhere = elsewhere
@@ -893,6 +1104,12 @@ impl App {
                         (r, progress)
                     })
                     .collect();
+                // The first look, when the window opens: what a power cut or
+                // a closed window left half way is told about at once.
+                if !self.looked && !unfinished.is_empty() {
+                    self.interrupted = Some(unfinished.len());
+                }
+                self.looked = true;
                 self.unfinished = unfinished;
                 self.problem = None;
             }
@@ -902,42 +1119,101 @@ impl App {
         self.scanned = Some(Instant::now());
     }
 
-    fn transfers_screen(&mut self, ui: &mut Ui) {
+    /// What was copied lately from this send's card, to say so beside its buttons.
+    fn copied_from(&self, view: &Arc<Mutex<JobView>>) -> Option<Copied> {
+        self.copied
+            .as_ref()
+            .filter(|(v, _, at)| Arc::ptr_eq(v, view) && at.elapsed() < Duration::from_secs(2))
+            .map(|(_, what, _)| *what)
+    }
+
+    /// The right column: every transfer, live. A notice about what was cut
+    /// short before the window opened; what is being copied or paused now;
+    /// what was left interrupted on this computer; what finished here.
+    fn transfers_column(&mut self, ui: &mut Ui) {
         if let Some(problem) = &self.problem {
             ui.colored_label(look::bad(ui), problem);
         }
-        // Only what is being copied now: what ended goes to the history.
-        let running: Vec<&Job> = self.jobs.iter().filter(|j| j.is_running()).collect();
-        let mut action = None;
-        if running.is_empty() && self.elsewhere.is_empty() {
-            ui.heading("Transfers");
-            ui.add_space(4.0);
-            ui.label("Nothing is being copied right now.");
-        } else {
-            ui.heading("In progress");
-            ui.add_space(4.0);
-            for job in running {
-                let view = job.view.lock().expect("view").clone();
-                if let Some(pressed) = job_card(ui, &view, false) {
-                    action = Some((pressed, job.view.clone()));
+        let ctx = ui.ctx().clone();
+
+        // A power cut or a window closed half way: said at once, not left to
+        // be found. Until answered, or until there is nothing left to resume.
+        if self.unfinished.is_empty() {
+            self.interrupted = None;
+        }
+        if self.interrupted.is_some() {
+            let count = self.unfinished.len();
+            let mut answer = None;
+            look::notice(ui, |ui| {
+                ui.label(
+                    RichText::new(if count == 1 { "1 transfer was interrupted".to_string() } else { format!("{count} transfers were interrupted") })
+                        .strong()
+                        .size(15.0),
+                );
+                ui.label("Carrick or the computer closed while they were running. What arrived is kept.");
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if look::brand(ui, "Resume all").clicked() {
+                        answer = Some(true);
+                    }
+                    if ui.button("Not now").clicked() {
+                        answer = Some(false);
+                    }
+                });
+            });
+            ui.add_space(10.0);
+            match answer {
+                Some(true) => {
+                    self.interrupted = None;
+                    for record in std::mem::take(&mut self.unfinished) {
+                        self.resume(&ctx, record);
+                    }
                 }
-                ui.add_space(6.0);
-            }
-            for (record, progress) in &self.elsewhere {
-                elsewhere_card(ui, record, progress.as_ref());
-                ui.add_space(6.0);
+                Some(false) => self.interrupted = None,
+                None => {}
             }
         }
-        if let Some((action, view)) = action {
-            self.act(action, &view);
+
+        // Now: running, and paused here (they carry on from their card).
+        let now: Vec<&Job> = self
+            .jobs
+            .iter()
+            .filter(|j| j.is_running() || j.view.lock().expect("view").phase == Phase::Stopped)
+            .collect();
+        let mut action = None;
+        ui.horizontal(|ui| {
+            ui.heading("Now");
+            let count = now.len() + self.elsewhere.len();
+            if count > 0 {
+                ui.label(RichText::new(if count == 1 { "1 transfer".to_string() } else { format!("{count} transfers") }).color(look::weak(ui)));
+            }
+        });
+        ui.add_space(4.0);
+        if now.is_empty() && self.elsewhere.is_empty() {
+            ui.label(RichText::new("Nothing is being copied right now. What you send or receive appears here, as it goes.").color(look::weak(ui)));
+        }
+        for job in now {
+            let view = job.view.lock().expect("view").clone();
+            let confirming = self.confirm_cancel.as_ref().is_some_and(|c| Arc::ptr_eq(c, &job.view));
+            if let Some(pressed) = job_card(ui, &view, false, self.copied_from(&job.view), confirming) {
+                action = Some((pressed, job.view.clone()));
+            }
+            ui.add_space(6.0);
+        }
+        for (record, progress) in &self.elsewhere {
+            elsewhere_card(ui, record, progress.as_ref());
+            ui.add_space(6.0);
+        }
+        if let Some((action, view)) = action.take() {
+            self.act(&ctx, action, &view);
         }
 
         let mut resume = None;
         let mut forget = None;
         if !self.unfinished.is_empty() {
-            ui.add_space(8.0);
-            ui.heading("Unfinished");
-            ui.label(RichText::new("Stopped before the end on this computer. Continue picks up where it was.").color(look::weak(ui)));
+            ui.add_space(12.0);
+            ui.heading("Interrupted");
+            ui.label(RichText::new("Stopped before the end, when Carrick or the computer closed. Resume carries on where it was.").color(look::weak(ui)));
             ui.add_space(4.0);
             for record in &self.unfinished {
                 let asking = self.forgetting.as_deref() == Some(record.id.as_str());
@@ -945,52 +1221,52 @@ impl App {
                     // Buttons first, from the right, so long names are cut
                     // short with "…" instead of pushing the card wider.
                     ui.horizontal(|ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if asking {
-                            if ui.button("Keep").clicked() {
-                                self.forgetting = None;
-                            }
-                            if ui.button(RichText::new("Forget").color(look::bad(ui))).clicked() {
-                                forget = Some(record.id.clone());
-                            }
-                        } else {
-                            if ui.button("Forget").on_hover_text("Take it off this list").clicked() {
-                                self.forgetting = Some(record.id.clone());
-                            }
-                            if ui.button("Continue").clicked() {
-                                resume = Some(record.clone());
-                            }
-                        }
-                        ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                            let what = match record.role {
-                                Role::Send => "Sending",
-                                Role::Receive => "Receiving",
-                            };
-                            let name = if record.name.is_empty() { "(not listed yet)" } else { &record.name };
-                            ui.add(egui::Label::new(RichText::new(format!("{what} {name}")).strong()).truncate());
-                            let mut line = Vec::new();
-                            if record.total_bytes > 0 {
-                                line.push(format!("{}, {}", fmt::files(record.files), fmt::bytes(record.total_bytes)));
-                            }
-                            match record.role {
-                                Role::Send => line.push(match &record.code {
-                                    Some(code) => format!("code {code}"),
-                                    None => "with a long code".to_string(),
-                                }),
-                                Role::Receive => {
-                                    if let Some(dest) = &record.dest {
-                                        line.push(format!("into {}", dest.display()));
-                                    }
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if asking {
+                                if ui.button(RichText::new("Cancel it").color(look::bad(ui))).clicked() {
+                                    forget = Some(record.id.clone());
+                                }
+                                if ui.button("Keep it").clicked() {
+                                    self.forgetting = None;
+                                }
+                            } else {
+                                if ui.button(RichText::new("Cancel").color(look::bad(ui))).on_hover_text("Stop it for good").clicked() {
+                                    self.forgetting = Some(record.id.clone());
+                                }
+                                if look::brand(ui, "▶ Resume").clicked() {
+                                    resume = Some(record.clone());
                                 }
                             }
-                            ui.add(egui::Label::new(RichText::new(line.join(" · ")).small().color(look::weak(ui))).truncate());
+                            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                                let what = match record.role {
+                                    Role::Send => "Sending",
+                                    Role::Receive => "Receiving",
+                                };
+                                let name = if record.name.is_empty() { "(not listed yet)" } else { &record.name };
+                                ui.add(egui::Label::new(RichText::new(format!("{what} {name}")).strong()).truncate());
+                                let mut line = Vec::new();
+                                if record.total_bytes > 0 {
+                                    line.push(format!("{}, {}", fmt::files(record.files), fmt::bytes(record.total_bytes)));
+                                }
+                                match record.role {
+                                    Role::Send => line.push(match &record.code {
+                                        Some(code) => format!("code {code}"),
+                                        None => "with a long code".to_string(),
+                                    }),
+                                    Role::Receive => {
+                                        if let Some(dest) = &record.dest {
+                                            line.push(format!("into {}", dest.display()));
+                                        }
+                                    }
+                                }
+                                ui.add(egui::Label::new(RichText::new(line.join(" · ")).small().color(look::weak(ui))).truncate());
+                            });
                         });
-                    });
                     });
                     if asking {
                         let text = match record.role {
-                            Role::Receive => "Forget it? Pieces that had not become whole files are deleted; the files already in the destination stay.",
-                            Role::Send => "Forget it? It can no longer be continued; your files are not touched.",
+                            Role::Receive => "Cancel it? What has not become whole files is deleted; the files already saved stay.",
+                            Role::Send => "Cancel it? It can no longer be resumed; your files are not touched.",
                         };
                         ui.label(RichText::new(text).color(look::caution(ui)));
                     }
@@ -1000,32 +1276,100 @@ impl App {
         }
         if let Some(record) = resume {
             self.forgetting = None;
-            self.resume(ui.ctx(), record);
+            self.resume(&ctx, record);
         }
         if let Some(id) = forget {
             self.forgetting = None;
             if let Err(e) = self.settings.home.forget(&id) {
-                self.problem = Some(format!("Could not forget that transfer: {e:#}"));
+                self.problem = Some(format!("Could not cancel that transfer: {e:#}"));
             }
             self.scan();
         }
 
-        ui.add_space(10.0);
-        let label = if self.show_history { "Hide history" } else { "Show history" };
-        if ui.button(label).on_hover_text("The last three transfers that ended well on this computer").clicked() {
-            self.show_history = !self.show_history;
-            self.history = self.settings.home.history();
-        }
-        if self.show_history {
+        // What ended in this window stays here, with its buttons, until it is
+        // removed: "Open in Explorer" is needed right when a receive ends.
+        // Paused ones stay under Now, with Resume.
+        let ended: Vec<&Job> = self
+            .jobs
+            .iter()
+            .filter(|j| !j.is_running() && !matches!(j.view.lock().expect("view").phase, Phase::Stopped))
+            .collect();
+        let mut clear = false;
+        if !ended.is_empty() {
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.heading("Finished");
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    clear = ui.button("Clear").on_hover_text("Takes them off this list; History keeps them").clicked();
+                });
+            });
             ui.add_space(4.0);
-            if self.history.is_empty() {
-                ui.label(RichText::new("No transfer has ended on this computer yet.").color(look::weak(ui)));
-            }
-            let now = now_secs();
-            for finished in &self.history {
-                history_card(ui, finished, now);
+            for job in ended {
+                let view = job.view.lock().expect("view").clone();
+                if let Some(pressed) = job_card(ui, &view, true, None, false) {
+                    action = Some((pressed, job.view.clone()));
+                }
                 ui.add_space(6.0);
             }
+        }
+        if let Some((action, view)) = action {
+            self.act(&ctx, action, &view);
+        }
+        if clear {
+            self.jobs.retain(|j| j.is_running() || matches!(j.view.lock().expect("view").phase, Phase::Stopped));
+        }
+    }
+
+    /// What the person can choose: starting with the computer, resuming by
+    /// itself, notifications, opening what arrived, and the question on closing.
+    fn settings_screen(&mut self, ui: &mut Ui) {
+        ui.heading("Settings");
+        ui.add_space(8.0);
+        let before = self.prefs;
+
+        // Starting with the computer is what the system says, not a saved choice.
+        if self.settings.system {
+            let mut on = *self.starts_with_system.get_or_insert_with(prefs::starts_with_system);
+            if ui.checkbox(&mut on, prefs::start_label()).changed() {
+                match prefs::set_start_with_system(on) {
+                    Ok(()) => self.starts_with_system = Some(on),
+                    Err(e) => self.problem = Some(format!("Could not change how Carrick starts: {e}")),
+                }
+            }
+            setting_note(ui, "Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.");
+        }
+        ui.checkbox(&mut self.prefs.resume_by_itself, "Resume interrupted transfers by themselves");
+        setting_note(ui, "Off: Carrick asks you when it opens.");
+        ui.checkbox(&mut self.prefs.notify, "Notify me when a transfer ends, fails or needs an answer");
+        setting_note(ui, "A notification of the system, also while the window is minimized.");
+        ui.checkbox(&mut self.prefs.open_when_received, "Open the folder when a receive finishes");
+        setting_note(ui, &format!("Without pressing {OPEN_FOLDER}."));
+        ui.checkbox(&mut self.prefs.ask_before_closing, "Ask before closing while something is copying");
+        setting_note(ui, "Off: closing pauses what is copying, and it can be resumed the next time.");
+
+        if self.prefs != before {
+            if let Err(e) = self.prefs.write(&self.settings.home) {
+                self.problem = Some(format!("Could not save the settings: {e}"));
+            }
+        }
+        if let Some(problem) = &self.problem {
+            ui.add_space(8.0);
+            ui.colored_label(look::bad(ui), problem);
+        }
+    }
+
+    /// The transfers that ended well on this computer, newest first.
+    fn history_screen(&mut self, ui: &mut Ui) {
+        ui.heading("History");
+        ui.label(RichText::new("The last transfers that ended well on this computer.").color(look::weak(ui)));
+        ui.add_space(8.0);
+        if self.history.is_empty() {
+            ui.label(RichText::new("No transfer has ended on this computer yet.").color(look::weak(ui)));
+        }
+        let now = now_secs();
+        for finished in &self.history {
+            history_card(ui, finished, now);
+            ui.add_space(6.0);
         }
     }
 
@@ -1036,15 +1380,17 @@ impl App {
         let home = self.settings.home.clone();
         let (ask, answers) = recv::answers();
         let (go, turn) = tokio::sync::watch::channel(self.line_is_free());
+        let adds = send::Adds::new();
+        let more = adds.clone();
         let mut job = Job::start(
             self.runtime(),
             ctx,
             JobView::from_record(&record),
-            self.settings.notify,
+            self.notifies(),
             move |r, _| r.id == id,
             move |events, stop| async move {
                 match role {
-                    Role::Send => send::resume_send(&home, record, Some(turn), events, stop).await.map(Finish::Sent),
+                    Role::Send => send::resume_send(&home, record, Some(turn), Some(more), events, stop).await.map(Finish::Sent),
                     Role::Receive => recv::resume_receive(&home, record, Some(answers), events, stop).await.map(Finish::Received),
                 }
             },
@@ -1052,6 +1398,7 @@ impl App {
         job.answer = Some(ask);
         if role == Role::Send {
             job.turn = Some(go);
+            job.adds = Some(adds);
             job.place = self.next_place();
         }
         self.jobs.insert(0, job);
@@ -1059,17 +1406,86 @@ impl App {
     }
 
     /// Does what a button of a transfer card asks.
-    fn act(&mut self, action: CardAction, view: &Arc<Mutex<JobView>>) {
+    fn act(&mut self, ctx: &egui::Context, action: CardAction, view: &Arc<Mutex<JobView>>) {
         match action {
             CardAction::First => self.first(view),
-            CardAction::Stop => self.stop(view),
+            CardAction::Stop | CardAction::Pause => self.stop(view),
+            CardAction::Resume => self.resume_paused(ctx, view),
+            CardAction::Cancel => self.confirm_cancel = Some(view.clone()),
+            CardAction::Keep => self.confirm_cancel = None,
+            CardAction::CancelConfirmed => {
+                self.confirm_cancel = None;
+                // Its record goes with it, so it has to be known first.
+                self.record_id(view);
+                if let Some(job) = self.jobs.iter().find(|j| Arc::ptr_eq(&j.view, view)) {
+                    job.cancel();
+                }
+                self.tidy();
+            }
             CardAction::Remove => self.jobs.retain(|j| !Arc::ptr_eq(&j.view, view)),
+            CardAction::Add => {
+                let name = view.lock().expect("view").name.clone();
+                self.adding_to = Some(view.clone());
+                self.browser = Some(Browser::new(self.browsed.clone()).titled(format!("Add to {name} — Carrick")));
+            }
+            CardAction::OpenFolder => {
+                let dest = view.lock().expect("view").dest.clone();
+                if let Some(dest) = dest {
+                    self.opened = Some(dest.clone());
+                    if self.open_folders {
+                        if let Err(e) = open_in_system(&dest) {
+                            self.problem = Some(format!("Could not open {}: {e}", dest.display()));
+                        }
+                    }
+                }
+            }
             CardAction::Answer(choice) => {
                 if let Some(job) = self.jobs.iter().find(|j| Arc::ptr_eq(&j.view, view)) {
                     job.answer(choice);
                 }
             }
+            CardAction::Copied(what) => self.copied = Some((view.clone(), what, Instant::now())),
         }
+    }
+
+    /// Adds files and folders to a send of this window: through the send
+    /// itself while it runs, or to its record while it is paused, so that it
+    /// is offered with them when resumed.
+    pub fn add_to(&mut self, ctx: &egui::Context, view: &Arc<Mutex<JobView>>, paths: Vec<PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
+        let Some(job) = self.jobs.iter().find(|j| Arc::ptr_eq(&j.view, view)) else { return };
+        if job.is_running() {
+            if let Some(adds) = &job.adds {
+                view.lock().expect("view").added = None;
+                adds.add(paths);
+            }
+            return;
+        }
+        let Some(id) = self.record_id(view) else {
+            self.problem = Some("Files cannot be added to that send: its record is gone.".into());
+            return;
+        };
+        let home = self.settings.home.clone();
+        let shown = view.clone();
+        let repaint = ctx.clone();
+        shown.lock().expect("view").added = None;
+        self.runtime().spawn(async move {
+            let (tx, mut rx) = events::channel();
+            let work = send::add_to_stopped(&home, &id, paths, tx);
+            let listen = async {
+                while let Some(event) = rx.recv().await {
+                    shown.lock().expect("view").apply(event, Instant::now());
+                    repaint.request_repaint();
+                }
+            };
+            let (result, ()) = tokio::join!(work, listen);
+            if let Err(e) = result {
+                shown.lock().expect("view").apply(Event::AddFailed { reason: format!("{e:#}") }, Instant::now());
+            }
+            repaint.request_repaint();
+        });
     }
 
     fn stop(&mut self, view: &Arc<Mutex<JobView>>) {
@@ -1077,6 +1493,87 @@ impl App {
             job.stop();
         }
         self.scanned = None;
+    }
+
+    /// The record of a transfer of this window. A send learns its id from
+    /// the core; a receive started from the form does not, so it is found
+    /// among the records on disk, and remembered.
+    fn record_id(&mut self, view: &Arc<Mutex<JobView>>) -> Option<String> {
+        if let Some(id) = view.lock().expect("view").id.clone() {
+            return Some(id);
+        }
+        let job = self.jobs.iter().find(|j| Arc::ptr_eq(&j.view, view))?;
+        let records = match self.settings.home.list() {
+            Ok(records) => records,
+            Err(e) => {
+                self.problem = Some(format!("Could not read the list of transfers: {e:#}"));
+                return None;
+            }
+        };
+        let id = records.into_iter().find(|r| job.owns(r))?.id;
+        view.lock().expect("view").id = Some(id.clone());
+        Some(id)
+    }
+
+    /// Carries on with a paused transfer from its record, in the same place
+    /// of the list.
+    fn resume_paused(&mut self, ctx: &egui::Context, view: &Arc<Mutex<JobView>>) {
+        let Some(id) = self.record_id(view) else {
+            self.problem = Some("That transfer can no longer be resumed: its record is gone.".into());
+            return;
+        };
+        let record = match self.settings.home.load(&id) {
+            Ok(Some(record)) => record,
+            Ok(None) => {
+                self.problem = Some("That transfer can no longer be resumed: its record is gone.".into());
+                return;
+            }
+            Err(e) => {
+                self.problem = Some(format!("Could not read that transfer: {e:#}"));
+                return;
+            }
+        };
+        let place = self.jobs.iter().position(|j| Arc::ptr_eq(&j.view, view));
+        self.jobs.retain(|j| !Arc::ptr_eq(&j.view, view));
+        self.resume(ctx, record);
+        // `resume` puts it first; back where it was.
+        if let Some(place) = place.filter(|p| *p > 0 && *p < self.jobs.len()) {
+            let job = self.jobs.remove(0);
+            self.jobs.insert(place, job);
+        }
+        let new = self.jobs.iter().find(|j| j.view.lock().expect("view").id.as_deref() == Some(id.as_str())).map(|j| j.view.clone());
+        for current in [&mut self.send.current, &mut self.receive.current] {
+            if current.as_ref().is_some_and(|c| Arc::ptr_eq(c, view)) {
+                *current = new.clone();
+            }
+        }
+    }
+
+    /// Forgets the transfers whose Cancel was confirmed once they have
+    /// stopped: their records and loose pieces go, and so do their cards.
+    fn tidy(&mut self) {
+        let mut gone = false;
+        let home = self.settings.home.clone();
+        let mut problem = None;
+        self.jobs.retain(|j| {
+            let view = j.view.lock().expect("view");
+            if !(view.cancelled && view.phase.is_over()) {
+                return true;
+            }
+            if let Some(id) = &view.id {
+                if let Err(e) = home.forget(id) {
+                    problem = Some(format!("Could not cancel that transfer: {e:#}"));
+                }
+            }
+            gone = true;
+            false
+        });
+        if gone {
+            self.scanned = None;
+        }
+        if problem.is_some() {
+            self.problem = problem;
+        }
     }
 
     // ------------------------------------------------------------- dialogs
@@ -1087,7 +1584,6 @@ impl App {
         }
         let start = match what {
             Picking::Destination => Some(PathBuf::from(self.receive.dest.trim())).filter(|p| p.is_dir()),
-            _ => None,
         };
         let (tx, rx) = mpsc::channel();
         let repaint = ctx.clone();
@@ -1097,8 +1593,6 @@ impl App {
                 dialog = dialog.set_directory(dir);
             }
             let picked = match what {
-                Picking::Files => dialog.set_title("Choose files to send").pick_files(),
-                Picking::Folder => dialog.set_title("Choose a folder to send").pick_folder().map(|p| vec![p]),
                 Picking::Destination => dialog.set_title("Choose where to save").pick_folder().map(|p| vec![p]),
             };
             let _ = tx.send(picked.unwrap_or_default());
@@ -1120,7 +1614,6 @@ impl App {
             return;
         }
         match what {
-            Picking::Files | Picking::Folder => self.choose(picked),
             Picking::Destination => self.receive.dest = picked[0].display().to_string(),
         }
     }
@@ -1231,6 +1724,15 @@ fn write_theme(home: &carrick_core::home::Home, theme: egui::ThemePreference) {
     let _ = std::fs::write(theme_file(home), word);
 }
 
+/// The line under a choice in Settings that says what it does.
+fn setting_note(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(26.0);
+        ui.add(egui::Label::new(RichText::new(text).small().color(look::weak(ui))).wrap());
+    });
+    ui.add_space(8.0);
+}
+
 /// The centred column every screen sits in.
 fn column(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     let width = ui.available_width();
@@ -1250,7 +1752,27 @@ fn column(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 /// What a button on a transfer card asks for.
 #[cfg(test)]
 mod tests {
-    use super::same_folder;
+    use super::{same_folder, CloseWording};
+
+    /// The question on closing tells copies from sends only on offer.
+    #[test]
+    fn closing_tells_copies_from_offers() {
+        let offer = CloseWording::for_counts(0, 1, true);
+        assert_eq!(offer.heading, "1 send is still on offer");
+        assert!(offer.note.starts_with("Whoever has the code can still take it"));
+        assert_eq!((offer.keep, offer.close), ("Keep offering in the background", "Stop offering and close"));
+        assert_eq!(CloseWording::for_counts(0, 2, false).heading, "2 sends are still on offer");
+        assert_eq!(CloseWording::for_counts(0, 2, false).keep, "Keep offering, minimized");
+
+        let copy = CloseWording::for_counts(1, 0, true);
+        assert_eq!(copy.heading, "1 transfer is still running");
+        assert_eq!((copy.keep, copy.close), ("Keep copying in the background", "Pause and close"));
+
+        let both = CloseWording::for_counts(1, 1, false);
+        assert_eq!(both.heading, "1 transfer is copying and 1 send is on offer");
+        assert_eq!((both.keep, both.close), ("Keep copying, minimized", "Pause and close"));
+        assert_eq!(CloseWording::for_counts(2, 3, true).heading, "2 transfers are copying and 3 sends are on offer");
+    }
 
     #[test]
     fn a_folder_is_the_same_with_or_without_a_final_separator() {
@@ -1265,12 +1787,94 @@ mod tests {
 pub enum CardAction {
     /// Send this before the others in line.
     First,
+    /// End a send someone already has in full: it is done.
     Stop,
+    /// Stop it for now; what arrived is kept, and Resume carries on.
+    Pause,
+    /// Carry on with a paused transfer.
+    Resume,
+    /// Ask whether to cancel it; then cancel it, or keep it.
+    Cancel,
+    CancelConfirmed,
+    Keep,
     /// Take a finished transfer off the list of this window.
     Remove,
     /// The answer about files that already exist.
     Answer(Existing),
+    /// Show the folder a finished receive saved into.
+    OpenFolder,
+    /// The code of a send, or the command with it, went to the clipboard.
+    Copied(Copied),
+    /// Choose files to add to a send.
+    Add,
 }
+
+/// The answers to the question on closing with transfers running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CloseAnswer {
+    Minimize,
+    PauseAndClose,
+    Stay,
+}
+
+/// The words of the question on closing, after what runs: copies, sends
+/// only on offer, or both.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CloseWording {
+    heading: String,
+    note: String,
+    keep: &'static str,
+    keep_how: &'static str,
+    close: &'static str,
+}
+
+impl CloseWording {
+    fn for_counts(copying: usize, offers: usize, tray: bool) -> Self {
+        let copies = |n: usize| if n == 1 { "1 transfer is".to_string() } else { format!("{n} transfers are") };
+        let sends = |n: usize| if n == 1 { "1 send is".to_string() } else { format!("{n} sends are") };
+        let (keep_copying, keep_copying_how) = if tray {
+            ("Keep copying in the background", "The window hides and the transfers carry on. Carrick's icon stays next to the clock: click it to see them again.")
+        } else {
+            ("Keep copying, minimized", "The window goes to the taskbar and the transfers carry on")
+        };
+        if copying == 0 {
+            let note = if offers == 1 {
+                "Whoever has the code can still take it while Carrick is open. If you close, the offer stops; you can offer it again later with the same code."
+            } else {
+                "Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes."
+            };
+            let (keep, keep_how) = if tray {
+                ("Keep offering in the background", "The window hides and the offer stays open. Carrick's icon stays next to the clock: click it to see it again.")
+            } else {
+                ("Keep offering, minimized", "The window goes to the taskbar and the offer stays open")
+            };
+            return Self { heading: format!("{} still on offer", sends(offers)), note: note.into(), keep, keep_how, close: "Stop offering and close" };
+        }
+        let (heading, note) = if offers == 0 {
+            (format!("{} still running", copies(copying)), "If you close Carrick they pause, and you can resume them the next time you open it.")
+        } else {
+            (
+                format!("{} copying and {} on offer", copies(copying), sends(offers)),
+                "If you close Carrick the copies pause and the offers stop; you can resume them the next time you open it.",
+            )
+        };
+        Self { heading, note: note.into(), keep: keep_copying, keep_how: keep_copying_how, close: "Pause and close" }
+    }
+}
+
+/// What the copy buttons of a send put on the clipboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Copied {
+    Code,
+    Command,
+}
+
+/// The button that shows where a receive saved its files, named as the
+/// system calls the program it opens.
+#[cfg(windows)]
+pub const OPEN_FOLDER: &str = "Open in Explorer";
+#[cfg(not(windows))]
+pub const OPEN_FOLDER: &str = "Open folder";
 
 /// A send someone already has in full: it stays on offer for latecomers
 /// but no longer holds up the sends behind it.
@@ -1288,9 +1892,61 @@ fn existing_label(choice: Existing) -> &'static str {
     }
 }
 
-/// One transfer: where it stands, its bar, its route and its receivers.
-/// `removable` puts "Remove from list" on a finished one.
-fn job_card(ui: &mut Ui, view: &JobView, removable: bool) -> Option<CardAction> {
+/// The code of a send in large type, with buttons to copy it or the whole
+/// command for a terminal. `copied` says which was copied a moment ago.
+fn code_in_card(ui: &mut Ui, view: &JobView, copied: Option<Copied>) -> Option<Copied> {
+    let key = view.code.clone().map(|c| (c, true)).or_else(|| view.ticket.clone().map(|t| (t, false)));
+    // No code yet: the line under it says why (preparing, or in line).
+    let (key, is_code) = key?;
+    let mut pressed = None;
+    look::code_frame(ui, |ui| {
+        ui.label(
+            RichText::new(if is_code {
+                "On the other computer, open Carrick, choose Receive and enter this code:"
+            } else {
+                "On the other computer, open Carrick, choose Receive and paste this long code:"
+            })
+            .small()
+            .color(look::weak(ui)),
+        );
+        let color = look::code_color(ui);
+        if is_code {
+            // As large as fits on one line: the longest codes have 39 letters.
+            let size = (ui.available_width() / (key.chars().count() as f32 * 0.61)).clamp(14.0, 26.0);
+            ui.add(egui::Label::new(RichText::new(&key).monospace().size(size).strong().color(color)).wrap());
+        } else {
+            ui.add(egui::Label::new(RichText::new(&key).monospace().size(12.0).color(color)).wrap());
+        }
+        ui.add_space(4.0);
+        let command = format!("carrick receive {key}");
+        ui.horizontal(|ui| {
+            if look::brand(ui, "Copy").clicked() {
+                ui.ctx().copy_text(key.clone());
+                pressed = Some(Copied::Code);
+            }
+            if ui.button("Copy command").on_hover_text(if is_code { command.clone() } else { "carrick receive and the long code".into() }).clicked() {
+                ui.ctx().copy_text(command.clone());
+                pressed = Some(Copied::Command);
+            }
+            match pressed.or(copied) {
+                Some(Copied::Code) => ui.label(RichText::new("Copied").color(look::good(ui))),
+                Some(Copied::Command) => ui.label(RichText::new("Command copied").color(look::good(ui))),
+                None => return,
+            };
+            ui.ctx().request_repaint_after(Duration::from_millis(300));
+        });
+    });
+    pressed
+}
+
+/// One transfer: where it stands, its bar, its route and its receivers; a
+/// send waiting for someone also shows its code. `removable` puts "Remove
+/// from list" on a finished one.
+/// The button on a send's card that adds more to it, and what it does.
+pub const ADD_FILES: &str = "+ Add files…";
+const ADD_FILES_HOW: &str = "Adds more files or folders to this send, after what it has. The code stays the same: whoever is copying gets them too, and whoever already has everything gets only the new ones by entering the code again.";
+
+fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>, confirming: bool) -> Option<CardAction> {
     look::card(ui, |ui| {
         // The size first, from the right; the title takes what is left and
         // is cut short with "…" rather than push the card wider.
@@ -1305,6 +1961,14 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool) -> Option<CardAction> 
                 });
             });
         });
+        // A send on offer shows its code here, beside where it was started,
+        // for as long as someone else may still come for it.
+        if view.kind == Kind::Send && !view.phase.is_over() {
+            ui.add_space(4.0);
+            if let Some(what) = code_in_card(ui, view, copied) {
+                return Some(CardAction::Copied(what));
+            }
+        }
         if let Some((files, bytes, examples)) = &view.asking {
             let mut answer = None;
             look::card(ui, |ui| {
@@ -1332,6 +1996,19 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool) -> Option<CardAction> 
             }
         }
         status(ui, view);
+        if let Some((done, total)) = view.adding {
+            ui.label(RichText::new(format!("Adding files: preparing {} of {}…", fmt::bytes(done), fmt::bytes(total))).color(look::weak(ui)));
+            look::progress(ui, fmt::fraction(done, total), 6.0, false);
+        }
+        match &view.added {
+            Some(Ok(text)) => {
+                ui.label(RichText::new(text).color(look::good(ui)));
+            }
+            Some(Err(text)) => {
+                ui.add(egui::Label::new(RichText::new(text).color(look::caution(ui))).wrap());
+            }
+            None => {}
+        }
         if let Some(fraction) = view.fraction() {
             look::progress(ui, fraction, 14.0, true);
         }
@@ -1353,6 +2030,8 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool) -> Option<CardAction> 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if r.done {
                             ui.label(RichText::new("has everything").color(look::good(ui)));
+                        } else if r.paused {
+                            ui.label(RichText::new(paused_there(r.have, r.total)).color(look::caution(ui)));
                         } else if !r.connected {
                             ui.label(RichText::new("disconnected").color(look::weak(ui)));
                         } else {
@@ -1365,7 +2044,10 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool) -> Option<CardAction> 
                 }
                 let pace = view.receiver_pace.get(&r.id);
                 let now = Instant::now();
-                if r.connected && !r.done {
+                if r.paused && !r.done {
+                    // Frozen where the receiver paused it.
+                    look::progress(ui, fmt::fraction(r.have, r.total), 8.0, false);
+                } else if r.connected && !r.done {
                     look::progress(ui, fmt::fraction(r.have, r.total), 8.0, false);
                     if let Some(left) = pace.and_then(|p| p.left(r.have, r.total, now)) {
                         ui.label(RichText::new(format!("{} left", fmt::eta(left))).color(look::weak(ui)));
@@ -1395,6 +2077,26 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool) -> Option<CardAction> 
             }
         }
         ui.add_space(2.0);
+        if confirming {
+            // Cancel asks first: it cannot be undone.
+            let text = match view.kind {
+                Kind::Receive => "Cancel it? What has not become whole files is deleted; the files already saved stay.",
+                Kind::Send => "Cancel it? Nobody can receive it with this code any more; your files are not touched.",
+            };
+            ui.label(RichText::new(text).color(look::caution(ui)));
+            return ui
+                .horizontal(|ui| {
+                    let mut pressed = None;
+                    if ui.button("Keep it").clicked() {
+                        pressed = Some(CardAction::Keep);
+                    }
+                    if ui.button(RichText::new("Cancel it").color(look::bad(ui))).clicked() {
+                        pressed = Some(CardAction::CancelConfirmed);
+                    }
+                    pressed
+                })
+                .inner;
+        }
         if !view.phase.is_over() {
             ui.horizontal(|ui| {
                 let mut pressed = None;
@@ -1403,16 +2105,53 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool) -> Option<CardAction> 
                 {
                     pressed = Some(CardAction::First);
                 }
-                if ui.add_enabled(!view.stopping, egui::Button::new("Stop")).clicked() {
-                    pressed = Some(CardAction::Stop);
+                if view.can_grow() && ui.button(ADD_FILES).on_hover_text(ADD_FILES_HOW).clicked() {
+                    pressed = Some(CardAction::Add);
+                }
+                ui.add_enabled_ui(!view.stopping, |ui| {
+                    if ui.button("⏸ Pause").on_hover_text("Stops it for now: what arrived is kept, and Resume carries on").clicked() {
+                        pressed = Some(CardAction::Pause);
+                    }
+                    if served(view) {
+                        // Someone has it all: ending it now loses nothing.
+                        if ui.button("Stop offering").on_hover_text("Someone already has everything; nobody else can come for it after").clicked() {
+                            pressed = Some(CardAction::Stop);
+                        }
+                    } else if ui.button(RichText::new("Cancel").color(look::bad(ui))).clicked() {
+                        pressed = Some(CardAction::Cancel);
+                    }
+                });
+                pressed
+            })
+            .inner
+        } else if view.phase == Phase::Stopped {
+            ui.horizontal(|ui| {
+                let mut pressed = None;
+                if look::brand(ui, "▶ Resume").clicked() {
+                    pressed = Some(CardAction::Resume);
+                }
+                if view.can_grow() && ui.button(ADD_FILES).on_hover_text(ADD_FILES_HOW).clicked() {
+                    pressed = Some(CardAction::Add);
+                }
+                if ui.button(RichText::new("Cancel").color(look::bad(ui))).clicked() {
+                    pressed = Some(CardAction::Cancel);
                 }
                 pressed
             })
             .inner
-        } else if removable {
-            ui.button("Remove from list").clicked().then_some(CardAction::Remove)
         } else {
-            None
+            ui.horizontal(|ui| {
+                let mut pressed = None;
+                let saved = view.kind == Kind::Receive && view.phase == Phase::Done && view.dest.is_some();
+                if saved && ui.button(OPEN_FOLDER).on_hover_text("Opens the folder the files were saved in").clicked() {
+                    pressed = Some(CardAction::OpenFolder);
+                }
+                if removable && ui.button("Remove from list").clicked() {
+                    pressed = Some(CardAction::Remove);
+                }
+                pressed
+            })
+            .inner
         }
     })
 }
@@ -1440,10 +2179,17 @@ fn status(ui: &mut Ui, view: &JobView) {
             ui.label(RichText::new("Paused: another send goes first. It carries on by itself after; its receivers wait.").color(look::caution(ui)));
         }
         Phase::Offering => {
-            let waiting = view.receivers.iter().all(|r| !r.connected || r.done);
+            let waiting = view.receivers.iter().all(|r| !r.connected || r.done || r.paused);
+            let paused: Vec<_> = view.receivers.iter().filter(|r| r.paused && !r.done).collect();
             if view.receivers.is_empty() {
                 let key = if view.code.is_some() { "the code" } else { "the long code" };
                 ui.label(format!("Waiting for someone to enter {key}. Keep Carrick open until they have everything."));
+            } else if waiting && !paused.is_empty() {
+                let what = match paused.as_slice() {
+                    [r] => format!("The receiver paused the copy on their side at {}%.", percent(r.have, r.total)),
+                    many => format!("{} receivers paused the copy on their side.", many.len()),
+                };
+                ui.label(RichText::new(format!("⏸ {what} It carries on when they resume it there; keep Carrick open.")).color(look::caution(ui)));
             } else if waiting {
                 let done = view.receivers.iter().filter(|r| r.done).count();
                 let who = match (done, view.receivers.len()) {
@@ -1452,7 +2198,7 @@ fn status(ui: &mut Ui, view: &JobView) {
                 };
                 ui.label(format!("{who} Still on offer until you stop it."));
             } else {
-                let busy = view.receivers.iter().filter(|r| r.connected && !r.done).count();
+                let busy = view.receivers.iter().filter(|r| r.connected && !r.done && !r.paused).count();
                 ui.label(if busy == 1 { "Sending to 1 receiver".to_string() } else { format!("Sending to {busy} receivers") });
             }
         }
@@ -1498,8 +2244,12 @@ fn status(ui: &mut Ui, view: &JobView) {
         },
         Phase::Stopped => {
             let text = match view.kind {
-                Kind::Send => "Stopped. It can be offered again from Unfinished, under Transfers.",
-                Kind::Receive => "Stopped. What arrived is kept: continue it from Unfinished, under Transfers.",
+                Kind::Send => "⏸ Paused. Resume offers it again with the same code; the receivers wait.".to_string(),
+                Kind::Receive if view.total > 0 => format!(
+                    "⏸ Paused at {}%. What arrived is kept; Resume carries on from there.",
+                    (fmt::fraction(view.have, view.total) * 100.0).floor()
+                ),
+                Kind::Receive => "⏸ Paused. What arrived is kept; Resume carries on from there.".to_string(),
             };
             ui.label(RichText::new(text).color(look::caution(ui)));
         }
@@ -1611,7 +2361,7 @@ fn elsewhere_card(ui: &mut Ui, record: &Record, progress: Option<&Progress>) {
                 ui.label("Paused while another send goes first.");
             }
             Stage::Offering => {
-                let busy = p.receivers.iter().filter(|r| r.connected && !r.done).count();
+                let busy = p.receivers.iter().filter(|r| r.connected && !r.done && !r.paused).count();
                 let done = p.receivers.iter().filter(|r| r.done).count();
                 ui.label(match (busy, done) {
                     (0, 0) => "Waiting for someone to enter the code.".to_string(),
@@ -1670,6 +2420,8 @@ fn elsewhere_card(ui: &mut Ui, record: &Record, progress: Option<&Progress>) {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if r.done {
                         ui.label(RichText::new("has everything").color(look::good(ui)));
+                    } else if r.paused {
+                        ui.label(RichText::new(paused_there(r.have, r.total)).color(look::caution(ui)));
                     } else if !r.connected {
                         ui.label(RichText::new("disconnected").color(look::weak(ui)));
                     } else {
@@ -1712,7 +2464,8 @@ fn pace_line(ui: &mut Ui, pace: &Pace, at: Instant) {
         parts.push(format!("average {}/s", fmt::bytes(speed as u64)));
     }
     if let Some(taken) = pace.taken(at) {
-        parts.push(format!("{} so far", fmt::eta(taken)));
+        // "So far" only while it runs: an ended copy took that long.
+        parts.push(if pace.ended() { format!("took {}", fmt::eta(taken)) } else { format!("{} so far", fmt::eta(taken)) });
     }
     if parts.is_empty() {
         return;
@@ -1740,4 +2493,14 @@ fn route_line(ui: &mut Ui, route: Route, why: Option<&str>) {
     if let (Route::Relay, Some(why)) = (route, why) {
         ui.add(egui::Label::new(RichText::new(why).small().color(look::weak(ui))).wrap());
     }
+}
+
+/// How far along, in whole percent.
+fn percent(have: u64, total: u64) -> u64 {
+    if total == 0 { 0 } else { have.saturating_mul(100) / total }
+}
+
+/// What a sender shows for a receiver that paused on its side.
+fn paused_there(have: u64, total: u64) -> String {
+    format!("⏸ paused there at {}%", percent(have, total))
 }

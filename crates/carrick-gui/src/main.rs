@@ -26,6 +26,8 @@ use std::{
 use carrick_gui::{App, Settings};
 use eframe::{egui, egui_wgpu, wgpu};
 
+mod tray;
+
 /// Where the window notes how it draws, and why it could not.
 static LOG: OnceLock<PathBuf> = OnceLock::new();
 /// The way of drawing this process uses.
@@ -44,11 +46,24 @@ struct Window {
     app: App,
     frames: u32,
     remember: Option<PathBuf>,
+    /// The icon next to the clock, if the system took one.
+    tray: Option<tray::Tray>,
 }
 
 impl eframe::App for Window {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if let Some(tray) = &mut self.tray {
+            for asked in tray.asked() {
+                match asked {
+                    tray::Asked::Show => self.app.bring_back(ui.ctx()),
+                    tray::Asked::Quit => self.app.quit(ui.ctx()),
+                }
+            }
+        }
         self.app.show(ui);
+        if let Some(tray) = &mut self.tray {
+            tray.set_running(self.app.running());
+        }
         // After a few frames the window has drawn: note the way that works,
         // so the first process knows, and starts with it next time.
         self.frames += 1;
@@ -69,6 +84,11 @@ fn main() {
         Ok(settings) => settings,
         Err(e) => fail(&format!("Carrick cannot start: {e:#}"), None),
     };
+    // Started by the system at login: it only opens when a restart or a
+    // power cut left something to resume. Otherwise it is not in the way.
+    if settings.background && !carrick_gui::prefs::anything_interrupted(&settings.home) {
+        return;
+    }
     // The blob store builds its own runtime; this keeps it small too.
     if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
         std::env::set_var("TOKIO_WORKER_THREADS", settings.threads.to_string());
@@ -175,7 +195,8 @@ fn run(settings: Settings, mode: &str, remember: Option<PathBuf>) -> eframe::Res
         viewport: egui::ViewportBuilder::default()
             .with_title("Carrick")
             .with_app_id("carrick")
-            .with_inner_size([640.0, 720.0])
+            // Wide enough for both columns: start on the left, follow on the right.
+            .with_inner_size([1000.0, 700.0])
             .with_min_inner_size([480.0, 520.0])
             .with_drag_and_drop(true)
             .with_icon(icon()),
@@ -191,7 +212,19 @@ fn run(settings: Settings, mode: &str, remember: Option<PathBuf>) -> eframe::Res
         options,
         Box::new(|cc| {
             carrick_gui::install(&cc.egui_ctx);
-            Ok(Box::new(Window { app: App::new(settings), frames: 0, remember }))
+            let mut app = App::new(settings);
+            // Made here, on the thread of the window's event loop, as Windows wants.
+            let tray = match tray::start(&cc.egui_ctx, icon().rgba, ICON_SIZE) {
+                Ok(tray) => Some(tray),
+                Err(e) => {
+                    if let Some(log) = LOG.get() {
+                        write_log(log, &format!("no icon next to the clock: {e}"));
+                    }
+                    None
+                }
+            };
+            app.tray = tray.is_some();
+            Ok(Box::new(Window { app, frames: 0, remember, tray }))
         }),
     )
 }
@@ -257,8 +290,10 @@ fn fail(text: &str, log: Option<&PathBuf>) -> ! {
 }
 /// The window icon: two arrows tied in one knot, 64 x 64, made from
 /// packaging/icon-source.png by packaging/icon.py.
+const ICON_SIZE: u32 = 64;
+
 fn icon() -> egui::IconData {
-    const N: u32 = 64;
+    const N: u32 = ICON_SIZE;
     let rgba = include_bytes!("icon-64.rgba").to_vec();
     debug_assert_eq!(rgba.len(), (N * N * 4) as usize);
     egui::IconData { rgba, width: N, height: N }

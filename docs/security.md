@@ -22,6 +22,12 @@ What Carrick protects, how, and what it leaves to you.
   are downloaded; names are checked so nothing can be written outside the
   destination folder; and on Windows, names the system reserves (`CON`,
   `NUL`, `COM1`…) are saved with a `_` after them.
+- **A send that grows cannot change what it already offered.** When files
+  are added, the sender makes a new root whose list starts with the old one,
+  unchanged. A receiver that already knows the transfer takes the new root
+  only after checking that: the same files, in the same order, with the same
+  hashes, come first. Anything else under the same code is refused, as
+  before. A ticket names its root, so a send with a ticket cannot grow.
 
 ## The code
 
@@ -30,6 +36,22 @@ through Argon2id (64 MiB) it gives a seed, and from the seed come the
 sender's network identity for this transfer and the key receivers must prove
 they hold. The receiver derives the same values, finds the sender by that
 identity through iroh's DNS lookup service, and proves the key.
+
+The receiver also asks its own network for that identity: a UDP message to a
+multicast group of the local range (239.255.76.43, port 47819) and to the
+broadcast address, which routers do not pass on. The sender with that
+identity answers with its addresses. The identity is a public key and is
+not secret; the connection that follows is checked against it and still has
+to prove the key, so a forged answer can only point at an address that fails.
+What others on the same network learn is that a Carrick transfer is being
+looked for, and the sender's local addresses.
+
+On Windows the installer lets Carrick's two programs take UDP in through
+Windows Firewall, on any kind of network, after asking for administrator
+rights. That opens nothing new to strangers: what arrives must still be a
+connection that proves the transfer's key, and anything else is dropped. The
+rules name only Carrick's programs in the folder it was installed to, and go
+away when Carrick is uninstalled.
 
 Guessing a code blind takes on the order of 2^52 Argon2id computations, each
 of them slow on purpose.

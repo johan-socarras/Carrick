@@ -73,6 +73,9 @@ pub struct ReceiverProgress {
     pub connected: bool,
     #[serde(default)]
     pub direct: Option<bool>,
+    /// It paused on its side, at have, and comes back when resumed there.
+    #[serde(default)]
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -350,6 +353,7 @@ impl Tally {
             done: false,
             connected: true,
             direct: None,
+            paused: false,
         })
     }
 
@@ -369,7 +373,17 @@ impl Tally {
                 self.total = *total;
                 self.have = 0;
             }
-            Event::ReceiverJoined { receiver } => self.receiver(receiver).connected = true,
+            Event::ReceiverJoined { receiver } => {
+                let r = self.receiver(receiver);
+                r.connected = true;
+                r.paused = false;
+            }
+            Event::ReceiverPaused { receiver, have, total } => {
+                let r = self.receiver(receiver);
+                r.have = *have;
+                r.total = *total;
+                r.paused = true;
+            }
             Event::ReceiverRoute { receiver, route } => self.receiver(receiver).direct = Some(*route == Route::Direct),
             Event::ReceiverProgress { receiver, have, total } => {
                 let r = self.receiver(receiver);
@@ -413,6 +427,17 @@ impl Tally {
             // Still looking, now for the fastest path.
             Event::FindingPath { .. } => self.stage = Stage::Looking,
             Event::AlreadyHave { .. } | Event::Note(_) | Event::RelayWhy { .. } | Event::ReceiverRelayWhy { .. } => {}
+            // Fingerprinting what is added does not change the stage: the
+            // send stays offered meanwhile.
+            Event::Adding { .. } | Event::AddFailed { .. } => {}
+            Event::Grew { files, total, .. } => {
+                self.files = *files;
+                self.total = *total;
+                for r in self.receivers.values_mut() {
+                    r.done = false;
+                }
+                self.ended = None;
+            }
             Event::AlreadyExist { .. } => self.stage = Stage::Asking,
             Event::Progress { have, total } => {
                 self.stage = Stage::Receiving;

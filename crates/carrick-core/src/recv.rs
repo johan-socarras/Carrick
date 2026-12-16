@@ -48,6 +48,7 @@ use crate::{
     events::{emit, Event, EventTx},
     gate::Gate,
     home::{decode_key, now_secs, Existing, Home, Record, Role, State},
+    lan,
     manifest::{local_path, FileEntry, Manifest},
     net::{self, NetOptions, NetSummary, NetWatch, RelayChoice},
     proto::{self, ClientMsg, Hello, Peer, Reply, ReplyV1, ServerMsg, Welcome, ALPN},
@@ -117,6 +118,8 @@ enum Stop {
     Fatal(anyhow::Error),
     /// Worth another attempt.
     Retry(anyhow::Error),
+    /// The sender added files: start again at once, with the longer list.
+    Grew,
 }
 
 fn retry(e: impl Into<anyhow::Error>) -> Stop {
@@ -216,6 +219,25 @@ pub async fn resume_receive(home: &Home, record: Record, answers: Option<Answers
 /// The other receivers of this transfer that can be asked for pieces.
 type Peers = Arc<Mutex<BTreeSet<EndpointId>>>;
 
+/// How long a pause waits for the sender to hear about it.
+const PAUSE_TELL: Duration = Duration::from_secs(2);
+
+/// A flag that is up while this lives.
+struct Flag(Arc<AtomicBool>);
+
+impl Flag {
+    fn raise(flag: &Arc<AtomicBool>) -> Self {
+        flag.store(true, Ordering::Relaxed);
+        Self(flag.clone())
+    }
+}
+
+impl Drop for Flag {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Relaxed);
+    }
+}
+
 struct Session<'a> {
     home: &'a Home,
     record: Record,
@@ -233,6 +255,11 @@ struct Session<'a> {
     events: EventTx,
     /// Set whenever verified bytes arrive; read by the retry loop.
     progressed: Arc<AtomicBool>,
+    /// Pressed to pause; the copy tells the sender before it stops.
+    stop: CancellationToken,
+    /// Up while the copy runs and can tell the sender of a pause: the retry
+    /// loop then waits for it instead of cutting it short.
+    telling: Arc<AtomicBool>,
     /// Destination files already known to match the transfer, by index.
     at_dest: HashSet<usize>,
     /// Files this transfer has put in their place, by index (also kept in
@@ -252,6 +279,8 @@ struct Session<'a> {
     helpers: HashSet<EndpointId>,
     /// Serves our store to other receivers once the root is known.
     router: Option<Router>,
+    /// The gate of that router, to tell it when the transfer grows.
+    gate: Option<Gate>,
     downloader: Option<Downloader>,
 }
 
@@ -276,8 +305,18 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
         emit(&events, Event::Note(note));
     }
     let net_watch = net::watch_exits(&endpoint, &net_opts);
-    // A ticket carries the sender's addresses; a code relies on lookup.
+    // A ticket carries the sender's addresses; a code relies on lookup: n0's
+    // DNS over the Internet, and asking this network (see `lan`), first for a
+    // moment so the first try already knows a sender in the same place.
     book.add_endpoint_info(access.endpoint_addr());
+    let _lan = if access.addrs.is_empty() {
+        if let Err(e) = lan::find(&endpoint, &book, access.sender, Duration::from_millis(1500)).await {
+            tracing::debug!("asking this network for the sender: {e:#}");
+        }
+        Some(lan::keep_finding(endpoint.clone(), book.clone(), access.sender))
+    } else {
+        None
+    };
 
     let record_saved: HashSet<usize> = record.saved.iter().map(|i| *i as usize).collect();
     let mut session = Session {
@@ -293,6 +332,8 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
         dest,
         events: events.clone(),
         progressed: Arc::new(AtomicBool::new(false)),
+        stop: stop.clone(),
+        telling: Arc::new(AtomicBool::new(false)),
         at_dest: HashSet::new(),
         saved: record_saved,
         saved_written: std::time::Instant::now(),
@@ -303,22 +344,37 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
         peers: Arc::new(Mutex::new(BTreeSet::new())),
         helpers: HashSet::new(),
         router: None,
+        gate: None,
         downloader: None,
     };
 
     let mut attempt = 0u32;
     let mut step = 0usize;
     let mut idle_attempts = 0u32;
+    let telling = session.telling.clone();
     let result = loop {
         attempt += 1;
         emit(&events, Event::Connecting { attempt });
         let res = tokio::select! {
             res = session.attempt() => res,
-            _ = stop.cancelled() => break Ok(ReceiveOutcome::Stopped),
+            // While the copy runs it stops by itself, after telling the
+            // sender; this only cuts it short if that takes too long.
+            _ = async {
+                stop.cancelled().await;
+                if telling.load(Ordering::Relaxed) {
+                    tokio::time::sleep(PAUSE_TELL + Duration::from_secs(2)).await;
+                }
+            } => break Ok(ReceiveOutcome::Stopped),
         };
         match res {
             Ok(outcome) => break Ok(outcome),
             Err(Stop::Fatal(e)) => break Err(e),
+            Err(Stop::Grew) => {
+                // Connections in the pool were let in for the old root.
+                session.downloader = None;
+                session.scanned = false;
+                continue;
+            }
             Err(Stop::Retry(e)) => {
                 if session.progressed.swap(false, Ordering::Relaxed) {
                     step = 0;
@@ -434,19 +490,17 @@ impl Session<'_> {
             }
         }
         let root_hex = root.to_hex().to_string();
-        match &self.record.root {
-            Some(known) if *known != root_hex => {
-                return Err(fatal(anyhow!(
-                    "the sender now offers different content under this code; run `carrick cancel {}` and receive again",
-                    self.record.id
-                )));
-            }
-            Some(_) => {}
+        // A different root under the same code is accepted only if the sender
+        // added files after the ones we know (checked once its list is here).
+        let grown_from = match &self.record.root {
+            Some(known) if *known != root_hex => Some(known.parse::<Hash>().map_err(|_| fatal(anyhow!("damaged root in transfer record")))?),
+            Some(_) => None,
             None => {
-                self.record.root = Some(root_hex);
+                self.record.root = Some(root_hex.clone());
                 self.home.save(&mut self.record).map_err(fatal)?;
+                None
             }
-        }
+        };
 
         let _route = {
             let events = self.events.clone();
@@ -480,17 +534,21 @@ impl Session<'_> {
                 self.events.clone(),
                 self.net_watch.subscribe(),
             );
-            self.router = Some(Router::builder(self.endpoint.clone()).accept(ALPN, gate).spawn());
+            self.router = Some(Router::builder(self.endpoint.clone()).accept(ALPN, gate.clone()).spawn());
+            self.gate = Some(gate);
         }
         set_peers(&self.peers, &self.book, &self.endpoint.id(), &welcome.peers);
         net::wait_online(&self.endpoint, &self.net, Duration::from_secs(3)).await;
         let me = Peer::from_addr(&self.endpoint.addr());
         proto::write_frame(&mut send, &ClientMsg::Reachable(me)).await.map_err(retry)?;
+        // The sender tells on the same stream when it adds files.
+        let (grew_tx, mut grew_rx) = watch::channel(welcome.root);
         let _peer_updates = AbortOnDropHandle::new(tokio::spawn(read_peer_updates(
             recv,
             self.peers.clone(),
             self.book.clone(),
             self.endpoint.id(),
+            grew_tx,
         )));
 
         // The list of hashes and the manifest come first. A sender is not
@@ -508,6 +566,24 @@ impl Session<'_> {
             .build(root);
         self.fetch(&conn, head).await?;
         let (hashes, manifest) = load_listing(&self.store, root).await.map_err(fatal)?;
+        if let Some(old_root) = grown_from {
+            // The old list is still in the store, unless it never arrived; then
+            // nothing here was built on it.
+            if let Ok((old_hashes, old)) = load_listing(&self.store, old_root).await {
+                if !extends(&old_hashes, &old, &hashes, &manifest) {
+                    return Err(fatal(anyhow!(
+                        "the sender now offers different content under this code; run `carrick cancel {}` and receive again",
+                        self.record.id
+                    )));
+                }
+            }
+            self.record.root = Some(root_hex);
+            self.home.save(&mut self.record).map_err(fatal)?;
+            if let Some(gate) = &self.gate {
+                gate.set_root(welcome.root);
+            }
+            emit(&self.events, Event::Note("The sender added files; they come too.".into()));
+        }
         let total = manifest.total_bytes();
         if self.record.name != manifest.name || self.record.total_bytes != total {
             self.record.name = manifest.name.clone();
@@ -543,17 +619,47 @@ impl Session<'_> {
         }
 
         // Tell the sender how far along we are, on the control stream.
-        let (progress_tx, progress_rx) = watch::channel((have, total, false));
+        let (progress_tx, progress_rx) = watch::channel((have, total, Report::Going));
         let reporter = AbortOnDropHandle::new(tokio::spawn(report_progress(send, progress_rx)));
         emit(&self.events, Event::Progress { have, total });
 
-        self.download(root, &hashes, &manifest, have, total, &progress_tx).await?;
+        // A pause while the copy runs is told to the sender before leaving;
+        // the retry loop gives it that moment (see `telling`).
+        let stop = self.stop.clone();
+        let _telling = Flag::raise(&self.telling);
+        let grew = async {
+            loop {
+                if grew_rx.changed().await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+                if *grew_rx.borrow_and_update() != welcome.root {
+                    return;
+                }
+            }
+        };
+        tokio::select! {
+            res = self.download(root, &hashes, &manifest, have, total, &progress_tx) => res?,
+            _ = grew => {
+                // What arrived stays in the store; the next attempt fetches the
+                // longer list and goes on from there.
+                conn.close(4u32.into(), b"grew");
+                return Err(Stop::Grew);
+            }
+            _ = stop.cancelled() => {
+                let have = progress_tx.borrow().0;
+                let _ = progress_tx.send((have, total, Report::Paused));
+                let _ = tokio::time::timeout(PAUSE_TELL, reporter).await;
+                conn.close(3u32.into(), b"paused");
+                return Ok(ReceiveOutcome::Stopped);
+            }
+        }
+        drop(_telling);
         emit(&self.events, Event::Progress { have: total, total });
 
         self.export(&hashes, &manifest).await.map_err(fatal)?;
 
         // Let the sender know before leaving.
-        let _ = progress_tx.send((total, total, true));
+        let _ = progress_tx.send((total, total, Report::Done));
         let _ = tokio::time::timeout(Duration::from_secs(5), reporter).await;
         conn.close(0u32.into(), b"done");
 
@@ -636,6 +742,7 @@ impl Session<'_> {
                 Ok((_send, _recv, welcome)) if welcome.root == root => Ok(()),
                 Ok(_) => Err(std::io::Error::other("the other side holds a different transfer")),
                 Err(Stop::Fatal(e)) | Err(Stop::Retry(e)) => Err(std::io::Error::other(format!("{e:#}"))),
+                Err(Stop::Grew) => Err(std::io::Error::other("the transfer grew")),
             }
         });
         let downloader = Downloader::builder(&self.store, &self.endpoint)
@@ -648,7 +755,7 @@ impl Session<'_> {
 
     /// Fetches every missing file, from other receivers where they have it
     /// and from the sender otherwise.
-    async fn download(&mut self, root: Hash, hashes: &[Hash], manifest: &Manifest, have0: u64, total: u64, progress: &watch::Sender<(u64, u64, bool)>) -> Result<(), Stop> {
+    async fn download(&mut self, root: Hash, hashes: &[Hash], manifest: &Manifest, have0: u64, total: u64, progress: &watch::Sender<(u64, u64, Report)>) -> Result<(), Stop> {
         let mut wanted = Vec::new();
         // Complete in the store but maybe not yet in the destination, e.g.
         // after a restart: they go to their place before anything else.
@@ -717,7 +824,7 @@ impl Session<'_> {
                 Some(DownloadProgressItem::Progress(sum)) => {
                     self.progressed.store(true, Ordering::Relaxed);
                     let have = have0.saturating_sub(started_local).saturating_add(sum).min(total);
-                    let _ = progress.send((have, total, false));
+                    let _ = progress.send((have, total, Report::Going));
                     emit(&self.events, Event::Progress { have, total });
                 }
                 Some(DownloadProgressItem::ProviderFailed { id, .. }) => {
@@ -988,27 +1095,73 @@ fn set_peers(peers: &Peers, book: &MemoryLookup, me: &EndpointId, list: &[Peer])
 }
 
 /// Follows the sender's updates of who else is receiving.
-async fn read_peer_updates(mut recv: RecvStream, peers: Peers, book: MemoryLookup, me: EndpointId) {
-    while let Ok(ServerMsg::Peers(list)) = proto::read_frame::<ServerMsg>(&mut recv).await {
-        set_peers(&peers, &book, &me, &list);
+async fn read_peer_updates(mut recv: RecvStream, peers: Peers, book: MemoryLookup, me: EndpointId, grew: watch::Sender<[u8; 32]>) {
+    while let Ok(msg) = proto::read_frame::<ServerMsg>(&mut recv).await {
+        match msg {
+            ServerMsg::Peers(list) => set_peers(&peers, &book, &me, &list),
+            ServerMsg::Grew { root } => {
+                grew.send_replace(root);
+            }
+        }
     }
 }
 
-/// Sends progress to the sender whenever it changes, at most once a second.
-async fn report_progress(mut send: SendStream, mut rx: watch::Receiver<(u64, u64, bool)>) {
+/// Whether a grown transfer keeps the old one as it was: the same files, in
+/// the same order and with the same content, first. Anything else is a
+/// different transfer, and what was received of the old one does not count.
+fn extends(old_hashes: &[Hash], old: &Manifest, hashes: &[Hash], manifest: &Manifest) -> bool {
+    let n = old.files.len();
+    manifest.files.len() >= n
+        && manifest.files[..n] == old.files[..]
+        && hashes.len() > n
+        && old_hashes.len() == n + 1
+        && hashes[1..=n] == old_hashes[1..]
+        && manifest.empty_dirs.starts_with(&old.empty_dirs)
+        && manifest.name == old.name
+}
+
+/// Where a receive stands, as told to the sender.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Report {
+    Going,
+    Done,
+    /// Paused here: said before leaving, so the sender knows it was not a
+    /// cut, and where it stopped.
+    Paused,
+}
+
+/// Sends progress to the sender whenever it changes, at most once a second;
+/// the end and a pause go at once.
+async fn report_progress(mut send: SendStream, mut rx: watch::Receiver<(u64, u64, Report)>) {
     loop {
-        let (have, total, done) = *rx.borrow_and_update();
-        if proto::write_frame(&mut send, &ClientMsg::Progress { have, total, done }).await.is_err() {
+        let (have, total, report) = *rx.borrow_and_update();
+        let msg = match report {
+            Report::Paused => ClientMsg::Paused { have, total },
+            _ => ClientMsg::Progress { have, total, done: report == Report::Done },
+        };
+        if proto::write_frame(&mut send, &msg).await.is_err() {
             return;
         }
-        if done {
+        if report != Report::Going {
             let _ = send.finish();
             let _ = tokio::time::timeout(Duration::from_secs(3), send.stopped()).await;
             return;
         }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        if rx.changed().await.is_err() {
-            return;
+        // The next change: progress waits for its second to pass, a pause
+        // or the end goes at once.
+        let next = tokio::time::Instant::now() + Duration::from_secs(1);
+        let mut changed = false;
+        loop {
+            let waited = tokio::select! {
+                res = rx.changed() => Some(res.is_ok()),
+                _ = tokio::time::sleep_until(next), if changed => None,
+            };
+            match waited {
+                Some(false) => return,
+                Some(true) if rx.borrow().2 != Report::Going => break,
+                Some(true) => changed = true,
+                None => break,
+            }
         }
     }
 }

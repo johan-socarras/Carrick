@@ -5,6 +5,64 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [0.4.0] - 2026-12-16
+
+### Changed
+
+- The window was rethought from how it is used. It is one screen, wider
+  (1000 by 700): on the left, **Send** and **Receive** with their form, which
+  empties once a transfer starts; on the right, **Now**, **Interrupted** and
+  **Finished**, live, so a transfer is followed beside where it was started.
+  The code of a send is in its card. **History**, **Settings** and **About**
+  are tabs at the top. Narrower than 760 pixels, it takes one column.
+- One button, **Choose in PC…**, instead of Choose files and Choose folder. It
+  opens Carrick's own browser, in a window of its own, where files and folders
+  are ticked together, and kept ticked from one folder to another, with a
+  search box like the system's.
+- The four words also work on a network without the Internet: the receiver
+  asks its own network for the sender as well as the lookup service. The
+  "No Internet? Use a long code" box is gone; the long ticket stays in the
+  terminal (`--ticket`).
+- A receiver that disappears half way (a power cut, a killed program) is
+  noticed in about 15 seconds instead of 35, and the sender's card stops its
+  clock and no longer shows a route to it.
+- The installer has the desktop shortcut ticked by default.
+- Without `-v`, the terminal no longer shows iroh's
+  "relay_recv_channel closed" when there is no Internet.
+
+### Added
+
+- **Pause**, **Resume** and **Cancel** on each transfer's card. Cancel asks
+  first. A receiver that pauses tells the sender, whose card says where it
+  stopped; a send someone already has in full offers **Stop offering**.
+- When Carrick opens after a transfer was cut (a power cut, a restart), it
+  says so, with **Resume all**.
+- Closing the window while something runs asks: keep copying in the
+  background, pause and close, or do not close. It tells copies apart from
+  sends that are only on offer, which nobody is copying.
+- An icon next to the clock while the window is open: keeping on copying in
+  the background hides the window there, and a click brings it back. On Linux
+  through D-Bus (KDE, or GNOME with the AppIndicator extension).
+- **Settings**: start with Windows (or at login on Linux), resume interrupted
+  transfers by themselves, notifications, open the folder when something
+  arrives, and ask before closing.
+- **Open in Explorer** (**Open folder** on Linux) on a finished receive.
+- Pressing **Start sending** or **Start receiving** with something missing
+  says what, beside the button.
+- Files and folders can be added to a send that is already offered, or
+  paused, under the same code: **+ Add files…** on its card, or
+  `carrick add <ID> <PATH>...` for a stopped send. Receivers copying it get
+  them too without starting again, and whoever already has everything gets
+  only the new ones by entering the code again. Receivers of an older
+  version finish what they had and do not get the new files. A send with a
+  long ticket cannot grow.
+- The Windows installer lets Carrick through Windows Firewall. When the rules
+  are missing or something blocks Carrick, it asks once for administrator
+  rights, takes away the rules that block Carrick's two programs and lets them
+  take UDP in on any kind of network, so copies on the same network go direct
+  instead of through the relay. Saying no leaves Carrick installed as before.
+  Uninstalling takes the rules away.
+
 ## [0.3.4] - 2026-12-04
 
 ### Changed
@@ -249,6 +307,7 @@ The first version.
 - Installers for Windows (per user, without administrator rights) and a
   `.deb` for Ubuntu and Debian, with the licences of every crate inside.
 
+[0.4.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.0
 [0.3.4]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.4
 [0.3.3]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.3
 [0.3.2]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.2

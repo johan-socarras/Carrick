@@ -39,10 +39,12 @@ fn drawable(home: &Path, theme: egui::Theme) -> Window {
         default_dest: None,
         threads: 2,
         updates: false,
+        system: false,
+        background: false,
     };
     Harness::builder()
         // The harness keeps 8 points around the window; they are cut below.
-        .with_size(egui::vec2(640.0 + 16.0, 720.0 + 16.0))
+        .with_size(egui::vec2(1000.0 + 16.0, 700.0 + 16.0))
         .with_theme(theme)
         .with_context_setup(carrick_gui::install)
         .wgpu()
@@ -110,7 +112,7 @@ fn every_screen_to_an_image() {
     settle(&mut b);
 
     // What was chosen first goes by ticket, and is caught half way.
-    tick(&mut a, "No Internet? Use a long code instead of four words");
+    a.state_mut().send.ticket = true;
     button(&mut a, "Start sending");
     wait(&mut a, "the ticket", |app| sending(app).ticket.is_some());
     shoot(&mut a, "07-send-ticket");
@@ -156,20 +158,21 @@ fn every_screen_to_an_image() {
     shoot(&mut q, "17-about");
     q.get_by_label(&egui::ThemePreference::Dark.icon().to_string()).click_accesskit();
     shoot(&mut q, "18-about-dark");
+    tab(&mut q, "Settings");
+    shoot(&mut q, "18b-settings-dark");
 
     // Someone has it all: stopped, the send ends and goes to the history.
-    button(&mut a, "Stop");
+    button(&mut a, "Stop offering");
     wait(&mut a, "the send to stop", |app| sending(app).phase.is_over());
     a.state_mut().scan();
-    button(&mut a, "Show history");
+    tab(&mut a, "History");
     shoot(&mut a, "12-transfers-history");
     tab(&mut r, "Transfers");
-    button(&mut r, "Show history");
+    tab(&mut r, "History");
     shoot(&mut r, "13-transfers-receiver-history");
 
     // A second send while one is on offer waits in line; then it goes first.
     tab(&mut c, "Send");
-    button(&mut c, "Send something else");
     drop_on(&mut c, &[video.clone()]);
     button(&mut c, "Start sending");
     wait(&mut c, "the second send to be in line", |app| sending(app).phase == Phase::Queued);
@@ -182,6 +185,11 @@ fn every_screen_to_an_image() {
         phase(0) == Phase::Offering && phase(1) == Phase::Paused
     });
     shoot(&mut c, "21-transfers-first");
+    // Closing while they run asks first.
+    c.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+    c.step();
+    shoot(&mut c, "21b-close-question");
+    button(&mut c, "Don't close");
 
     // A receive that a terminal runs, seen from the window.
     let t_home = tmp.path().join("home-t");
@@ -249,4 +257,42 @@ fn terminal_receive(home: &Home, dest: &Path) -> carrick_core::running::Claim {
         },
     );
     held
+}
+
+
+/// "Choose in PC", with a folder and a file ticked, on made-up folders.
+#[test]
+#[ignore]
+fn choose_in_pc_to_an_image() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Desktop");
+    std::fs::create_dir_all(root.join("Store reports")).unwrap();
+    std::fs::create_dir_all(root.join("Scans")).unwrap();
+    std::fs::write(root.join("Store reports/week 49.pdf"), vec![0; 1_200_000]).unwrap();
+    std::fs::write(root.join("Inventory December.xlsx"), vec![0; 420_000]).unwrap();
+    std::fs::write(root.join("Notes.txt"), b"notes").unwrap();
+    for theme in [egui::Theme::Dark, egui::Theme::Light] {
+        let mut w = drawable(&tmp.path().join(format!("home-{theme:?}")), theme);
+        w.state_mut().browser = Some(carrick_gui::browser::Browser::new(Some(root.clone())));
+        settle(&mut w);
+        let ctx = w.ctx.clone();
+        let browser = w.state_mut().browser.as_mut().unwrap();
+        browser.set_picked(&root.join("Store reports"), true, true, &ctx);
+        browser.set_picked(&root.join("Inventory December.xlsx"), false, true, &ctx);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        shoot(&mut w, &format!("20-choose-in-pc-{theme:?}").to_lowercase());
+    }
+}
+
+/// The red note beside "Start sending" pressed with nothing chosen.
+#[test]
+#[ignore]
+fn empty_start_note_to_an_image() {
+    let tmp = tempfile::tempdir().unwrap();
+    for theme in [egui::Theme::Dark, egui::Theme::Light] {
+        let mut w = drawable(&tmp.path().join(format!("home-{theme:?}")), theme);
+        settle(&mut w);
+        w.get_by_label("Start sending").click();
+        shoot(&mut w, &format!("21-start-note-{theme:?}").to_lowercase());
+    }
 }

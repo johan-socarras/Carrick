@@ -217,6 +217,40 @@ pub fn primary(ui: &mut Ui, enabled: bool, text: &str) -> Response {
     gradient_button(ui, enabled, RichText::new(text).strong().size(16.0), vec2(170.0, 38.0))
 }
 
+/// How long the red note beside a main button stays.
+const NOTE_SECONDS: f64 = 4.0;
+
+/// The main button of a screen, for what may still lack something. While
+/// `missing` says what, the button looks disabled; pressing it anyway shows
+/// that in red beside it for a few seconds, so nobody is left wondering why
+/// nothing happens. True when pressed with nothing missing.
+pub fn primary_needing(ui: &mut Ui, missing: Option<&str>, text: &str) -> bool {
+    let id = egui::Id::unique(("carrick-primary-note", text));
+    ui.horizontal(|ui| {
+        let response = primary(ui, missing.is_none(), text);
+        let now = ui.input(|i| i.time);
+        let Some(what) = missing else {
+            ui.data_mut(|d| d.remove::<f64>(id));
+            return response.clicked();
+        };
+        // A disabled button reports no clicks: look at the pointer instead.
+        let pressed = ui.input(|i| {
+            i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| response.rect.contains(p))
+        });
+        if pressed {
+            ui.data_mut(|d| d.insert_temp(id, now + NOTE_SECONDS));
+        }
+        if let Some(until) = ui.data(|d| d.get_temp::<f64>(id)).filter(|until| now < *until) {
+            // Wrapped in the room left beside the button, so it never
+            // widens the column it is in.
+            ui.add(egui::Label::new(RichText::new(format!("⚠ {what}")).color(ui.visuals().error_fg_color)).wrap());
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(until - now));
+        }
+        false
+    })
+    .inner
+}
+
 /// The area files can be dropped on, with what is inside it.
 pub fn drop_zone<R>(ui: &mut Ui, hovering: bool, add: impl FnOnce(&mut Ui) -> R) -> R {
     let stroke_color = if hovering { accent(ui) } else { ui.visuals().widgets.noninteractive.bg_stroke.color };
@@ -248,6 +282,26 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner_margin(egui::Margin::same(14))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+/// A notice that waits for an answer: amber, above everything else.
+pub fn notice<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let (fill, stroke, text) = if ui.visuals().dark_mode {
+        (Color32::from_rgb(0x3a, 0x2e, 0x10), Color32::from_rgb(0x6b, 0x54, 0x15), Color32::from_rgb(0xfd, 0xe6, 0x8a))
+    } else {
+        (Color32::from_rgb(0xff, 0xf6, 0xd8), Color32::from_rgb(0xe9, 0xc4, 0x5a), Color32::from_rgb(0x5c, 0x40, 0x00))
+    };
+    egui::Frame::new()
+        .fill(fill)
+        .stroke(Stroke::new(1.0, stroke))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::same(14))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.visuals_mut().override_text_color = Some(text);
             add(ui)
         })
         .inner

@@ -40,11 +40,18 @@ pub fn window(home: &Path, net: NetOptions) -> Window {
         default_dest: None,
         threads: 2,
         updates: false,
+        system: false,
+        background: false,
     };
     Harness::builder()
-        .with_size(egui::vec2(640.0, 760.0))
+        .with_size(egui::vec2(1000.0, 760.0))
         .with_context_setup(carrick_gui::install)
-        .build_ui_state(|ui, app: &mut App| app.show(ui), App::new(settings))
+        .build_ui_state(|ui, app: &mut App| app.show(ui), {
+            // "Open in Explorer" only says what it would open: nothing on the screen.
+            let mut app = App::new(settings);
+            app.open_folders = false;
+            app
+        })
 }
 
 pub fn settle(w: &mut Window) {

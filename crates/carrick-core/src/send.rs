@@ -10,18 +10,20 @@ use iroh::protocol::Router;
 use iroh_blobs::{
     api::{
         blobs::{AddBytesOptions, AddPathOptions, AddProgressItem, ImportMode},
-        Store,
+        Store, TempTag,
     },
     hashseq::HashSeq,
     store::fs::FsStore,
     BlobFormat, Hash, HashAndFormat,
 };
 use n0_future::{BufferedStreamExt, StreamExt};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use walkdir::WalkDir;
 
 use crate::{
     access::{Code, SenderKeys, Ticket},
+    lan,
     events::{emit, Event, EventTx, Turn},
     gate::Gate,
     home::{decode_key, now_secs, Home, Record, Role, State},
@@ -48,6 +50,59 @@ pub struct SendOptions {
     /// When to be on the network, for a send that waits in line behind
     /// others. `None`: at once, and all the time.
     pub turn: Option<Turn>,
+    /// Where more files to add come from while it is offered. `None`: it
+    /// keeps what it was given.
+    pub adds: Option<Adds>,
+}
+
+/// Files to add to a send while it runs: whoever shows the send keeps one
+/// end and gives the other to [`send`] or [`resume_send`]. What comes of each
+/// addition is told as [`Event::Adding`], [`Event::Grew`] or
+/// [`Event::AddFailed`].
+#[derive(Clone)]
+pub struct Adds {
+    tx: mpsc::UnboundedSender<Vec<PathBuf>>,
+    rx: std::sync::Arc<std::sync::Mutex<Option<mpsc::UnboundedReceiver<Vec<PathBuf>>>>>,
+}
+
+impl Adds {
+    pub fn new() -> Self {
+        let (tx, rx) = mpsc::unbounded_channel();
+        Self { tx, rx: std::sync::Arc::new(std::sync::Mutex::new(Some(rx))) }
+    }
+
+    /// Adds these files and folders to the send, after what it holds.
+    pub fn add(&self, paths: Vec<PathBuf>) {
+        let _ = self.tx.send(paths);
+    }
+
+    fn take(&self) -> Option<mpsc::UnboundedReceiver<Vec<PathBuf>>> {
+        self.rx.lock().expect("adds").take()
+    }
+}
+
+impl Default for Adds {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::fmt::Debug for Adds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Adds")
+    }
+}
+
+/// The next files to add; never, when nobody can add any.
+async fn next_add(rx: &mut Option<mpsc::UnboundedReceiver<Vec<PathBuf>>>) -> Vec<PathBuf> {
+    if let Some(paths) = match rx {
+        Some(rx) => rx.recv().await,
+        None => None,
+    } {
+        return paths;
+    }
+    *rx = None;
+    std::future::pending().await
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,10 +205,12 @@ fn planned(path: &Path, parent: &Path, meta: &std::fs::Metadata) -> Result<Plann
     })
 }
 
-/// Fingerprints every file in place and stores the transfer's root.
-async fn import(store: &Store, name: String, files: Vec<Planned>, empty_dirs: Vec<String>, events: &EventTx) -> Result<(Hash, Manifest)> {
+/// Fingerprints files in place, in the order given. `adding`: these join a
+/// send already offered, told as [`Event::Adding`] instead of `Hashing`.
+async fn fingerprint(store: &Store, files: Vec<Planned>, events: &EventTx, adding: bool) -> Result<Vec<(FileEntry, TempTag)>> {
     let total: u64 = files.iter().map(|f| f.entry.size).sum();
-    emit(events, Event::Hashing { done: 0, total });
+    let tell = move |done: u64| if adding { Event::Adding { done, total } } else { Event::Hashing { done, total } };
+    emit(events, tell(0));
     let done = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
 
     let mut results = n0_future::stream::iter(files.into_iter().enumerate())
@@ -180,7 +237,7 @@ async fn import(store: &Store, name: String, files: Vec<Planned>, empty_dirs: Ve
                             let delta = offset.saturating_sub(last);
                             last = offset;
                             let now = done.fetch_add(delta, std::sync::atomic::Ordering::Relaxed) + delta;
-                            emit(&events, Event::Hashing { done: now, total });
+                            emit(&events, tell(now));
                         }
                         AddProgressItem::Error(cause) => {
                             bail!("could not read {}: {cause}", file.absolute.display());
@@ -188,7 +245,7 @@ async fn import(store: &Store, name: String, files: Vec<Planned>, empty_dirs: Ve
                         AddProgressItem::Done(tag) => {
                             let delta = file.entry.size.saturating_sub(last);
                             let now = done.fetch_add(delta, std::sync::atomic::Ordering::Relaxed) + delta;
-                            emit(&events, Event::Hashing { done: now, total });
+                            emit(&events, tell(now));
                             return anyhow::Ok((index, file.entry, tag));
                         }
                         _ => {}
@@ -202,17 +259,13 @@ async fn import(store: &Store, name: String, files: Vec<Planned>, empty_dirs: Ve
         .into_iter()
         .collect::<Result<Vec<_>>>()?;
     results.sort_by_key(|(index, _, _)| *index);
+    Ok(results.into_iter().map(|(_, entry, tag)| (entry, tag)).collect())
+}
 
-    let manifest = Manifest {
-        format: MANIFEST_FORMAT,
-        name,
-        files: results.iter().map(|(_, entry, _)| entry.clone()).collect(),
-        empty_dirs,
-    };
+/// Stores a transfer's root: its file list, then each file's hash, in order.
+async fn store_root(store: &Store, manifest: &Manifest, files: impl IntoIterator<Item = Hash>) -> Result<Hash> {
     let manifest_tag = store.add_bytes(manifest.to_bytes()).temp_tag().await?;
-    let sequence: HashSeq = std::iter::once(manifest_tag.hash())
-        .chain(results.iter().map(|(_, _, tag)| tag.hash()))
-        .collect();
+    let sequence: HashSeq = std::iter::once(manifest_tag.hash()).chain(files).collect();
     let root_tag = store
         .add_bytes_with_opts(AddBytesOptions {
             data: sequence.into(),
@@ -224,7 +277,98 @@ async fn import(store: &Store, name: String, files: Vec<Planned>, empty_dirs: Ve
     // A named tag keeps the transfer in the store across restarts.
     store.tags().set(ROOT_TAG, HashAndFormat::hash_seq(root)).await?;
     store.sync_db().await?;
+    Ok(root)
+}
+
+/// Fingerprints every file in place and stores the transfer's root.
+async fn import(store: &Store, name: String, files: Vec<Planned>, empty_dirs: Vec<String>, events: &EventTx) -> Result<(Hash, Manifest)> {
+    let results = fingerprint(store, files, events, false).await?;
+    let manifest = Manifest {
+        format: MANIFEST_FORMAT,
+        name,
+        files: results.iter().map(|(entry, _)| entry.clone()).collect(),
+        empty_dirs,
+    };
+    // The temporary tags in `results` keep the files until the root holds them.
+    let root = store_root(store, &manifest, results.iter().map(|(_, tag)| tag.hash())).await?;
     Ok((root, manifest))
+}
+
+/// The first part of a path in a file list: what was chosen to send.
+fn top(path: &str) -> String {
+    path.split('/').next().unwrap_or_default().to_lowercase()
+}
+
+/// Adds files and folders to a prepared send. Only the new ones are
+/// fingerprinted, and they go after the old ones, in a new root whose list
+/// starts with the old list unchanged: a receiver half way keeps what it
+/// has, and the code stays the same. The record is saved with the new root;
+/// nobody counts as having everything any more.
+async fn grow(home: &Home, store: &Store, record: &mut Record, root: Hash, manifest: &Manifest, paths: &[PathBuf], events: &EventTx) -> Result<(Hash, Manifest)> {
+    ensure!(
+        record.code.is_some(),
+        "a send with a long ticket cannot take more files: the ticket names exactly what it holds. Send them on their own."
+    );
+    let (_, files, empty_dirs) = plan(paths)?;
+    let taken: std::collections::HashSet<String> =
+        manifest.files.iter().map(|f| top(&f.path)).chain(manifest.empty_dirs.iter().map(|d| top(d))).collect();
+    let mut sources = Vec::new();
+    for given in paths {
+        let absolute = std::path::absolute(given).unwrap_or_else(|_| given.clone());
+        let name = absolute.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        ensure!(!taken.contains(&name.to_lowercase()), "{name} is already in this send");
+        sources.push(absolute);
+    }
+    let (hashes, _) = load_listing(store, root).await?;
+    let added = fingerprint(store, files, events, true).await?;
+    let mut grown = manifest.clone();
+    grown.files.extend(added.iter().map(|(entry, _)| entry.clone()));
+    grown.empty_dirs.extend(empty_dirs);
+    let new_root = store_root(store, &grown, hashes[1..].iter().copied().chain(added.iter().map(|(_, tag)| tag.hash()))).await?;
+    record.sources.extend(sources);
+    record.root = Some(new_root.to_hex().to_string());
+    record.total_bytes = grown.total_bytes();
+    record.files = grown.files.len() as u64;
+    record.finished_receivers.clear();
+    home.save(record)?;
+    Ok((new_root, grown))
+}
+
+/// What [`grow`] did, told to whoever shows the send.
+fn tell_grown(events: &EventTx, before: &Manifest, after: &Manifest) {
+    emit(
+        events,
+        Event::Grew {
+            added: (after.files.len() + after.empty_dirs.len()).saturating_sub(before.files.len() + before.empty_dirs.len()) as u64,
+            files: after.files.len() as u64,
+            total: after.total_bytes(),
+        },
+    );
+}
+
+/// Adds files and folders to a send that is not running now (paused, or
+/// interrupted): it is offered with them when it is resumed.
+pub async fn add_to_stopped(home: &Home, id: &str, paths: Vec<PathBuf>, events: EventTx) -> Result<()> {
+    let mut record = home.load(id)?.with_context(|| format!("there is no transfer {id}"))?;
+    ensure!(record.role == Role::Send, "transfer {id} is a receive; only a send can take more files");
+    ensure!(record.state == State::Active, "transfer {id} is over; send the files on their own");
+    let _claim = home.claim(id)?;
+    let root: Hash = record
+        .root
+        .clone()
+        .with_context(|| format!("transfer {id} was interrupted while preparing; send the files again"))?
+        .parse()
+        .map_err(|_| anyhow::anyhow!("damaged root in transfer record"))?;
+    let store = FsStore::load(&record.store).await.map_err(|e| anyhow::anyhow!("open store: {e}"))?;
+    let result = async {
+        let (_, manifest) = load_listing(&store, root).await?;
+        let (_, grown) = grow(home, &store, &mut record, root, &manifest, &paths, &events).await?;
+        tell_grown(&events, &manifest, &grown);
+        anyhow::Ok(())
+    }
+    .await;
+    store.shutdown().await.ok();
+    result
 }
 
 /// The hash of a transfer's file list: the first entry of its root.
@@ -361,7 +505,8 @@ pub async fn send(home: &Home, opts: SendOptions, events: EventTx, stop: Cancell
     record.root = Some(root.to_hex().to_string());
     home.save(&mut record)?;
 
-    let outcome = serve(home, record, store, root, manifest, opts.net, opts.turn, events, stop).await;
+    let adds = opts.adds.as_ref().and_then(Adds::take);
+    let outcome = serve(home, record, store, root, manifest, opts.net, opts.turn, adds, events, stop).await;
     if matches!(outcome, Ok(SendOutcome::Completed { .. })) {
         watching.remember(home, &id);
     }
@@ -370,7 +515,7 @@ pub async fn send(home: &Home, opts: SendOptions, events: EventTx, stop: Cancell
 }
 
 /// Serves again a transfer prepared earlier, e.g. after a restart.
-pub async fn resume_send(home: &Home, record: Record, turn: Option<Turn>, events: EventTx, stop: CancellationToken) -> Result<SendOutcome> {
+pub async fn resume_send(home: &Home, record: Record, turn: Option<Turn>, adds: Option<Adds>, events: EventTx, stop: CancellationToken) -> Result<SendOutcome> {
     ensure!(record.role == Role::Send, "transfer {} is not a send", record.id);
     let _claim = home.claim(&record.id)?;
     let (events, watching) = running::watch(home, &record.id, events);
@@ -393,7 +538,8 @@ pub async fn resume_send(home: &Home, record: Record, turn: Option<Turn>, events
         relay: RelayChoice::from_setting(record.relay.as_deref())?,
         ..NetOptions::from_env()?
     };
-    let outcome = serve(home, record, store, root, manifest, net, turn, events, stop).await;
+    let adds = adds.as_ref().and_then(Adds::take);
+    let outcome = serve(home, record, store, root, manifest, net, turn, adds, events, stop).await;
     if matches!(outcome, Ok(SendOutcome::Completed { .. })) {
         watching.remember(home, &id);
     }
@@ -447,10 +593,11 @@ async fn serve(
     home: &Home,
     mut record: Record,
     store: FsStore,
-    root: Hash,
-    manifest: Manifest,
+    mut root: Hash,
+    mut manifest: Manifest,
     net_opts: NetOptions,
     mut turn: Option<Turn>,
+    mut adds: Option<mpsc::UnboundedReceiver<Vec<PathBuf>>>,
     events: EventTx,
     stop: CancellationToken,
 ) -> Result<SendOutcome> {
@@ -461,7 +608,29 @@ async fn serve(
     let mut been_on = false;
     // Each round puts the transfer on the network until it ends, or until
     // another send is let go first; then it waits and comes back.
-    let outcome = loop {
+    // Files added while it is offered, or while it waits for its turn: the
+    // send grows in place, and connected receivers are told (see `Gate`).
+    macro_rules! add_now {
+        ($paths:expr, $gate:expr) => {{
+            let grown = tokio::select! {
+                res = grow(home, &store, &mut record, root, &manifest, &$paths, &events) => Some(res),
+                _ = stop.cancelled() => None,
+            };
+            match grown {
+                Some(Ok((new_root, new_manifest))) => {
+                    tell_grown(&events, &manifest, &new_manifest);
+                    root = new_root;
+                    manifest = new_manifest;
+                    if let Some(gate) = $gate {
+                        gate.set_root(*root.as_bytes());
+                    }
+                }
+                Some(Err(e)) => emit(&events, Event::AddFailed { reason: format!("{e:#}") }),
+                None => emit(&events, Event::AddFailed { reason: "stopped before the files were added".into() }),
+            }
+        }};
+    }
+    let outcome = 'rounds: loop {
         if !has_turn(&turn) {
             emit(
                 &events,
@@ -477,8 +646,16 @@ async fn serve(
                     }
                 },
             );
-            if !wait_for_turn(&mut turn, &stop).await {
-                break SendOutcome::Stopped { receivers: record.finished_receivers.len() as u32 };
+            loop {
+                tokio::select! {
+                    go = wait_for_turn(&mut turn, &stop) => {
+                        if !go {
+                            break 'rounds SendOutcome::Stopped { receivers: record.finished_receivers.len() as u32 };
+                        }
+                        break;
+                    }
+                    paths = next_add(&mut adds) => add_now!(paths, None::<&Gate>),
+                }
             }
         }
         been_on = true;
@@ -495,12 +672,16 @@ async fn serve(
         // Every public address of this network gets announced, in the
         // background, for as long as this round is on the network.
         let net_watch = net::watch_exits(&endpoint, &net_opts);
-        let online = net::wait_online(&endpoint, &net_opts, Duration::from_secs(20)).await;
-        if !online {
-            emit(&events, Event::Note("no relay reachable yet; receivers on this network can still connect".into()));
+        // A ticket needs the addresses the endpoint learns once online; a code
+        // is good at once, and receivers on this network find the sender by
+        // asking it (see `lan`), so it is shown without waiting.
+        let wait_first = record.code.is_none();
+        if wait_first {
+            note_if_offline(&endpoint, &net_opts, &events).await;
         }
         let gate = Gate::new(endpoint.id(), (*store).clone(), keys.auth_key, *root.as_bytes(), true, events.clone(), net_watch.subscribe());
         let router = Router::builder(endpoint.clone()).accept(ALPN, gate.clone()).spawn();
+        let _lan = record.code.is_some().then(|| lan::answer(endpoint.clone()));
 
         let ticket = if record.code.is_none() {
             // A ticket is only useful with an address in it; give the endpoint a
@@ -540,6 +721,9 @@ async fn serve(
                 total: manifest.total_bytes(),
             },
         );
+        if !wait_first {
+            note_if_offline(&endpoint, &net_opts, &events).await;
+        }
 
         let mut done_watch = gate.watch_done();
         let round = loop {
@@ -559,6 +743,7 @@ async fn serve(
                         break Some(SendOutcome::Stopped { receivers: count });
                     }
                 }
+                paths = next_add(&mut adds) => add_now!(paths, Some(&gate)),
             }
         };
         // Look once more at who finished: one may have just now.
@@ -572,7 +757,7 @@ async fn serve(
         // Let go of the port too, so the next round can take the same one.
         let _ = tokio::time::timeout(Duration::from_secs(5), endpoint.close()).await;
         match round {
-            Some(outcome) => break outcome,
+            Some(outcome) => break 'rounds outcome,
             None => continue,
         }
     };
@@ -600,4 +785,13 @@ async fn serve(
         let _ = tokio::fs::remove_dir_all(&record.store).await;
     }
     Ok(outcome)
+}
+
+
+/// Waits up to 20 s for a relay, and says so when there is none: receivers
+/// on this network can still connect.
+async fn note_if_offline(endpoint: &iroh::Endpoint, net_opts: &NetOptions, events: &EventTx) {
+    if !net::wait_online(endpoint, net_opts, Duration::from_secs(20)).await {
+        emit(events, Event::Note("no relay reachable yet; receivers on this network can still connect".into()));
+    }
 }

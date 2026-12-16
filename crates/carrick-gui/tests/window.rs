@@ -1,8 +1,10 @@
 //! Whole transfers made only through the window: two windows in this
 //! process, each with its own data folder, pressed from code.
 //!
-//! They use a ticket and no relay, so they need no server and no Internet.
-//! The one test with a four-word code needs both and is ignored by default.
+//! They use no relay, so they need no server and no Internet: the first goes
+//! with a four-word code, found on this network; the others with a ticket,
+//! which the terminal still offers. The one test that takes a code through
+//! the Internet is ignored by default.
 
 mod common;
 
@@ -15,7 +17,11 @@ use carrick_core::{
     net::NetOptions,
     running::{Progress, Stage},
 };
-use carrick_gui::{job::Phase, Screen};
+use carrick_gui::{
+    app::{Mode, OPEN_FOLDER},
+    job::Phase,
+    Screen,
+};
 
 #[test]
 fn a_folder_goes_from_one_window_to_another() {
@@ -26,18 +32,24 @@ fn a_folder_goes_from_one_window_to_another() {
     let mut sender = window(&tmp.path().join("home-a"), offline());
     let mut receiver = window(&tmp.path().join("home-b"), offline());
 
-    // Sender: the folder is dropped on the window, and a ticket asked for.
+    // Sender: the folder is dropped on the window, and four words given.
+    assert_eq!(sender.state().screen, Screen::Home);
     assert!(shows(&sender, "Drop files or a folder here"));
+    assert!(shows(&sender, "Nothing is being copied right now."));
     assert!(sender.get_by_role_and_label(Role::Button, "Start sending").accesskit_node().is_disabled());
     drop_on(&mut sender, &[source.clone()]);
     assert_eq!(sender.state().send.paths, vec![source.clone()]);
     assert!(shows(&sender, "photos"));
-    tick(&mut sender, "No Internet? Use a long code instead of four words");
+    assert!(!shows(&sender, "long code"), "no choice of a long code any more");
     button(&mut sender, "Start sending");
-    wait(&mut sender, "the ticket", |app| sending(app).ticket.is_some());
-    assert!(shows(&sender, "paste this long code"));
+    // The form is ready for another send; this one is on the right, with its code.
+    assert!(sender.state().send.paths.is_empty());
+    wait(&mut sender, "the code", |app| sending(app).code.is_some());
     let ticket = copy_with(&mut sender, "Copy");
-    assert_eq!(Some(ticket.clone()), sending(sender.state()).ticket);
+    assert_eq!(Some(ticket.clone()), sending(sender.state()).code);
+    assert_eq!(ticket.split('-').count(), 4, "{ticket}");
+    assert!(shows(&sender, &ticket));
+    assert!(shows(&sender, "Drop files or a folder here"), "the form went away: {:?}", painted(&sender));
     settle(&mut sender);
     assert!(shows(&sender, "Copied"));
     // And the whole command, for a terminal.
@@ -45,12 +57,18 @@ fn a_folder_goes_from_one_window_to_another() {
     settle(&mut sender);
     assert!(shows(&sender, "Command copied"));
 
-    // Receiver: the ticket is pasted and a folder typed in.
+    // Receiver: the code is typed and a folder too; it finds the sender by
+    // asking this network, as there is no Internet in the test.
     tab(&mut receiver, "Receive");
-    assert_eq!(receiver.state().screen, Screen::Receive);
+    assert_eq!(receiver.state().mode, Mode::Receive);
     type_into(&mut receiver, "Code", &ticket);
     type_into(&mut receiver, "Save to", &dest.display().to_string());
     button(&mut receiver, "Start receiving");
+    // It is followed on the right, on the same screen, and the form is ready
+    // for another code.
+    assert_eq!(receiver.state().screen, Screen::Home);
+    assert!(receiver.state().receive.code.is_empty());
+    assert!(shows(&receiver, "Start receiving"));
     wait_both(&mut sender, &mut receiver, "the files to arrive", |_, b| receiving(b).phase.is_over());
     let view = receiving(receiver.state());
     assert_eq!(view.phase, Phase::Done, "{view:?}");
@@ -59,6 +77,11 @@ fn a_folder_goes_from_one_window_to_another() {
     assert!(shows(&receiver, "Done: saved in"));
     assert_eq!(snapshot(&tmp.path().join("source")), snapshot(&dest));
     assert!(dest.join("photos/empty-folder").is_dir());
+    // It stays under Finished, with a button that opens the folder it was saved in.
+    assert!(shows(&receiver, "Finished"));
+    button(&mut receiver, OPEN_FOLDER);
+    assert_eq!(receiver.state().opened.as_deref(), Some(dest.as_path()));
+    assert!(!shows(&sender, OPEN_FOLDER), "a send has nothing to open");
 
     // The sender saw the receiver connect directly and get everything.
     wait_both(&mut receiver, &mut sender, "the sender to see it arrive", |_, a| {
@@ -68,36 +91,35 @@ fn a_folder_goes_from_one_window_to_another() {
     assert_eq!(view.receivers.len(), 1);
     assert_eq!(view.receivers[0].route, Some(Route::Direct));
     assert_eq!(view.phase, Phase::Offering, "stays on offer until stopped");
+    assert!(shows(&sender, "has everything"));
 
-    // Under Transfers only what is being copied: the receive has ended and is
-    // in the history; the send is still on offer.
-    tab(&mut receiver, "Transfers");
+    // The receive has ended: nothing is being copied there, and it is in the history.
     assert!(shows(&receiver, "Nothing is being copied right now."), "{:?}", painted(&receiver));
-    button(&mut receiver, "Show history");
+    tab(&mut receiver, "History");
     assert_eq!(receiver.state().history.len(), 1);
     for text in ["Received photos", "5 files", "Saved in", "direct"] {
         assert!(shows(&receiver, text), "{text} is not in the history: {:?}", painted(&receiver));
     }
-    tab(&mut sender, "Transfers");
-    assert!(shows(&sender, "has everything"));
+    tab(&mut receiver, "Transfers");
+    assert_eq!(receiver.state().screen, Screen::Home);
 
     // Someone has everything: stopping ends the send, and it is not left
-    // under Unfinished to be offered again.
-    button(&mut sender, "Stop");
+    // under Interrupted to be offered again.
+    button(&mut sender, "Stop offering");
     wait(&mut sender, "the send to end", |app| sending(app).phase.is_over());
     assert_eq!(sending(sender.state()).phase, Phase::Done);
-    assert!(!shows(&sender, "has everything"), "an ended send is still under Transfers");
-    tab(&mut sender, "Send");
+    assert!(shows(&sender, "Finished"));
     assert!(shows(&sender, "Done: 1 receiver has everything."), "{:?}", painted(&sender));
-    tab(&mut sender, "Transfers");
+    assert!(!shows(&sender, &ticket), "an ended send still shows its code");
+    button(&mut sender, "Clear");
+    assert!(!shows(&sender, "Finished"));
     sender.state_mut().scan();
     settle(&mut sender);
     assert!(sender.state().unfinished.is_empty(), "a finished send is listed as unfinished");
-    assert!(!shows(&sender, "Unfinished"));
+    assert!(!shows(&sender, "Interrupted"));
     let home = Home::at(tmp.path().join("home-a")).unwrap();
     assert!(home.list().unwrap().iter().all(|r| r.state == State::Done));
-    tab(&mut sender, "Transfers");
-    button(&mut sender, "Show history");
+    tab(&mut sender, "History");
     assert!(shows(&sender, "Sent photos"), "{:?}", painted(&sender));
     assert!(shows(&sender, "1 receiver got everything"));
 }
@@ -113,15 +135,14 @@ fn a_second_send_waits_in_line_and_can_go_first() {
     std::fs::write(&second, "hola").unwrap();
     let mut w = window(&tmp.path().join("home"), offline());
     drop_on(&mut w, &[first]);
-    tick(&mut w, "No Internet? Use a long code instead of four words");
+    w.state_mut().send.ticket = true;
     button(&mut w, "Start sending");
     wait(&mut w, "the first ticket", |app| sending(app).ticket.is_some());
 
-    button(&mut w, "Send something else");
     drop_on(&mut w, &[second]);
     button(&mut w, "Start sending");
     wait(&mut w, "the second send to be in line", |app| sending(app).phase == Phase::Queued);
-    assert!(shows(&w, "notes.txt is in line"), "{:?}", painted(&w));
+    assert!(shows(&w, "In line: it starts by itself"), "{:?}", painted(&w));
     assert!(sending(w.state()).ticket.is_none(), "a send in line has no ticket yet");
 
     tab(&mut w, "Transfers");
@@ -138,33 +159,240 @@ fn a_second_send_waits_in_line_and_can_go_first() {
     wait(&mut w, "the first to stop", |app| phase(app, 1).is_over());
 }
 
+/// Pause stops a send for now and keeps its card, with Resume; Resume offers
+/// it again with the same code; Cancel asks first, then forgets it.
 #[test]
-fn a_send_stopped_before_anyone_has_it_can_be_continued() {
+fn a_send_can_be_paused_resumed_and_cancelled() {
     let tmp = tempfile::tempdir().unwrap();
     let source = sample_tree(&tmp.path().join("source"));
-    let mut sender = window(&tmp.path().join("home"), offline());
+    let home_dir = tmp.path().join("home");
+    let mut sender = window(&home_dir, offline());
     drop_on(&mut sender, &[source]);
-    tick(&mut sender, "No Internet? Use a long code instead of four words");
     button(&mut sender, "Start sending");
-    wait(&mut sender, "the ticket", |app| sending(app).ticket.is_some());
+    wait(&mut sender, "the code", |app| sending(app).code.is_some());
+    let code = sending(sender.state()).code.unwrap();
 
-    // Stopped, the send is offered from Unfinished, and Continue offers it again.
-    tab(&mut sender, "Transfers");
-    button(&mut sender, "Stop");
-    wait(&mut sender, "the send to stop", |app| sending(app).phase == Phase::Stopped);
-    wait(&mut sender, "the send to be listed as unfinished", |app| app.unfinished.len() == 1);
-    assert!(shows(&sender, "Unfinished"));
-    button(&mut sender, "Continue");
-    wait(&mut sender, "the send to be on offer again", |app| {
-        app.jobs[0].view.lock().unwrap().phase == Phase::Offering
+    // Paused: the card stays under Now, with Resume, and not twice as interrupted.
+    button(&mut sender, "⏸ Pause");
+    wait(&mut sender, "the send to pause", |app| sending(app).phase == Phase::Stopped);
+    sender.state_mut().scan();
+    settle(&mut sender);
+    assert!(shows(&sender, "⏸ Paused"), "{:?}", painted(&sender));
+    assert!(sender.state().unfinished.is_empty(), "a paused send is also listed as interrupted");
+    assert!(!shows(&sender, "Interrupted"));
+    assert_eq!(sender.state().jobs.len(), 1);
+
+    // Resumed: on offer again, with the same code, in the same card.
+    button(&mut sender, "▶ Resume");
+    wait(&mut sender, "the send to be on offer again", |app| sending(app).phase == Phase::Offering);
+    assert_eq!(sending(sender.state()).code.as_deref(), Some(code.as_str()));
+    assert_eq!(sender.state().jobs.len(), 1, "the resumed send is a second card");
+    assert!(sender.state().unfinished.is_empty(), "a transfer running here is listed as interrupted");
+    assert!(sender.state().elsewhere.is_empty(), "a transfer this window runs is listed as running elsewhere");
+
+    // Cancel asks first; Keep it leaves it running.
+    button(&mut sender, "Cancel");
+    assert!(shows(&sender, "Cancel it?"));
+    button(&mut sender, "Keep it");
+    assert!(!shows(&sender, "Cancel it?"));
+    assert_eq!(sending(sender.state()).phase, Phase::Offering);
+
+    // Cancelled: it stops, its record goes, and so does its card.
+    button(&mut sender, "Cancel");
+    button(&mut sender, "Cancel it");
+    wait(&mut sender, "the card to go", |app| app.jobs.is_empty());
+    let home = Home::at(&home_dir).unwrap();
+    assert!(home.list().unwrap().is_empty(), "a cancelled send is still recorded");
+    assert!(shows(&sender, "Nothing is being copied right now."));
+}
+
+/// Pausing on the receiving side (Johan, 2026-12-13): the sender is told at
+/// once and where, its clock stops, and Resume on the receiver carries on
+/// to the end from there.
+#[test]
+fn a_receive_paused_on_its_side_is_told_and_resumes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source/video.bin");
+    fill(&source, 192 * 1024 * 1024, 9);
+    let dest = tmp.path().join("dest");
+    std::fs::create_dir_all(&dest).unwrap();
+    let mut sender = window(&tmp.path().join("home-a"), offline());
+    let mut receiver = window(&tmp.path().join("home-b"), offline());
+    drop_on(&mut sender, &[source.clone()]);
+    button(&mut sender, "Start sending");
+    wait(&mut sender, "the code", |app| sending(app).code.is_some());
+    let code = sending(sender.state()).code.unwrap();
+    tab(&mut receiver, "Receive");
+    type_into(&mut receiver, "Code", &code);
+    type_into(&mut receiver, "Save to", &dest.display().to_string());
+    button(&mut receiver, "Start receiving");
+    wait_both(&mut sender, &mut receiver, "some of it to arrive", |_, b| {
+        let v = receiving(b);
+        v.have > 8 * 1024 * 1024 || v.phase.is_over()
     });
-    assert!(sender.state().unfinished.is_empty(), "a transfer running here is not listed as unfinished");
-    assert!(sender.state().elsewhere.is_empty(), "a transfer this window runs is not listed as running elsewhere");
-    assert_eq!(sender.state().jobs.len(), 2);
-    button(&mut sender, "Stop");
-    wait(&mut sender, "the continued send to stop", |app| {
-        app.jobs[0].view.lock().unwrap().phase == Phase::Stopped
+    if receiving(receiver.state()).phase.is_over() {
+        return; // Too fast to pause half way on this machine.
+    }
+
+    button(&mut receiver, "⏸ Pause");
+    wait_both(&mut sender, &mut receiver, "the sender to be told", |a, b| {
+        receiving(b).phase == Phase::Stopped && sending(a).receivers.iter().any(|r| r.paused)
     });
+    let told = sending(sender.state()).receivers[0].clone();
+    assert!(told.have > 8 * 1024 * 1024, "told it paused at {}", told.have);
+    assert!(shows(&sender, "paused there at"), "{:?}", painted(&sender));
+    assert!(shows(&sender, "The receiver paused the copy on their side"), "{:?}", painted(&sender));
+    assert!(!shows(&sender, "left"), "the sender still counts down: {:?}", painted(&sender));
+
+    // Resume on the receiver: it carries on, and the sender sees it back.
+    button(&mut receiver, "▶ Resume");
+    assert!(receiver.state().problem.is_none(), "{:?}", receiver.state().problem);
+    wait_both(&mut sender, &mut receiver, "the copy to go on", |_, b| !receiving(b).phase.is_over());
+    wait_both(&mut sender, &mut receiver, "the copy to end", |_, b| receiving(b).phase.is_over());
+    assert_eq!(receiving(receiver.state()).phase, Phase::Done, "{:?}", receiving(receiver.state()));
+    assert_eq!(std::fs::read(&source).unwrap(), std::fs::read(dest.join("video.bin")).unwrap());
+    wait_both(&mut receiver, &mut sender, "the sender to see it arrive", |_, a| sending(a).receivers.iter().any(|r| r.done && !r.paused));
+}
+
+/// Closing the window while something is copying asks first, and a send
+/// nobody is copying is told as an offer; Pause and close leaves it
+/// resumable, and the window closes.
+#[test]
+fn closing_while_copying_asks_first() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let home_dir = tmp.path().join("home");
+    let mut w = window(&home_dir, offline());
+    // Nothing running: it closes without a question.
+    close(&mut w);
+    assert!(!w.state().asking_to_close);
+    assert!(!cancelled_close(&w));
+
+    drop_on(&mut w, &[source]);
+    button(&mut w, "Start sending");
+    wait(&mut w, "the code", |app| sending(app).code.is_some());
+    close(&mut w);
+    assert!(cancelled_close(&w), "the window closed with a send running");
+    settle(&mut w);
+    assert!(w.state().asking_to_close);
+    // Nobody is copying it: an offer, not a transfer running.
+    assert!(shows(&w, "1 send is still on offer"), "{:?}", painted(&w));
+    assert!(shows(&w, "Stop offering and close"), "{:?}", painted(&w));
+    assert!(!shows(&w, "still running"), "{:?}", painted(&w));
+    button(&mut w, "Don't close");
+    assert!(!w.state().asking_to_close);
+    assert_eq!(sending(w.state()).phase, Phase::Offering, "Don't close stopped the send");
+
+    // Someone copying it: a transfer running, paused on closing.
+    w.state().jobs[0].view.lock().unwrap().receivers.push(carrick_gui::job::Receiver {
+        id: "r1".into(),
+        have: 1,
+        total: 10,
+        done: false,
+        connected: true,
+        paused: false,
+        route: None,
+        why: None,
+    });
+    close(&mut w);
+    settle(&mut w);
+    assert!(shows(&w, "1 transfer is still running"), "{:?}", painted(&w));
+    button(&mut w, "Pause and close");
+    wait(&mut w, "the send to pause", |app| sending(app).phase == Phase::Stopped);
+    // Resumable: the next window finds it, and says so.
+    let next = window(&home_dir, offline());
+    assert_eq!(next.state().interrupted, Some(1));
+}
+
+/// With Carrick's icon next to the clock, keeping on copying hides the
+/// window instead of minimizing it, the transfer carries on, and the icon
+/// brings it back. Quitting from the icon pauses what runs, resumable.
+#[test]
+fn with_the_icon_next_to_the_clock_the_window_hides_and_comes_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let home_dir = tmp.path().join("home");
+    let mut w = window(&home_dir, offline());
+    w.state_mut().tray = true;
+    drop_on(&mut w, &[source]);
+    button(&mut w, "Start sending");
+    wait(&mut w, "the code", |app| sending(app).code.is_some());
+    close(&mut w);
+    settle(&mut w);
+    assert!(!shows(&w, "Keep offering, minimized"));
+    w.get_by_label("Keep offering in the background").click();
+    w.step();
+    assert!(sent(&w, |c| matches!(c, egui::ViewportCommand::Visible(false))), "the window did not hide");
+    assert!(w.state().hidden);
+    assert_eq!(sending(w.state()).phase, Phase::Offering, "hiding stopped the send");
+
+    let ctx = w.ctx.clone();
+    w.state_mut().bring_back(&ctx);
+    w.step();
+    assert!(sent(&w, |c| matches!(c, egui::ViewportCommand::Visible(true))), "the window did not come back");
+    assert!(!w.state().hidden);
+
+    w.state_mut().quit(&ctx);
+    wait(&mut w, "the send to pause", |app| sending(app).phase == Phase::Stopped);
+    let next = window(&home_dir, offline());
+    assert_eq!(next.state().interrupted, Some(1));
+}
+
+/// Whether the window asked the system for something in its last frame.
+fn sent(w: &Window, what: impl Fn(&egui::ViewportCommand) -> bool) -> bool {
+    w.output().viewport_output.get(&egui::ViewportId::ROOT).is_some_and(|v| v.commands.iter().any(what))
+}
+
+/// Settings are kept between runs. Resuming by itself picks up what was
+/// interrupted as soon as the window opens, with no notice to answer; not
+/// asking before closing pauses what runs and closes.
+#[test]
+fn settings_are_kept_and_change_what_the_window_does() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home_dir = tmp.path().join("home");
+    let mut w = window(&home_dir, offline());
+    tab(&mut w, "Settings");
+    assert!(shows(&w, "Resume interrupted transfers by themselves"));
+    assert!(!shows(&w, "Start with"), "tests must not offer to change the system");
+    tick(&mut w, "Resume interrupted transfers by themselves");
+    tick(&mut w, "Ask before closing while something is copying");
+    tick(&mut w, "Open the folder when a receive finishes");
+    let chosen = w.state().prefs;
+    assert!(chosen.resume_by_itself && !chosen.ask_before_closing && chosen.open_when_received);
+
+    // A receive left half way, found by the next window: resumed at once.
+    let home = Home::at(&home_dir).unwrap();
+    let mut record = receive_record("0123456789", "holiday-videos-2026", &tmp.path().join("dest"));
+    home.save(&mut record).unwrap();
+    let mut next = window(&home_dir, offline());
+    settle(&mut next);
+    assert_eq!(next.state().prefs, chosen, "the settings were not kept");
+    assert_eq!(next.state().interrupted, None, "resumed by itself, yet a notice asks");
+    assert_eq!(next.state().jobs.len(), 1, "the interrupted receive was not resumed");
+
+    // Closing without asking: what runs is paused, and nothing asks.
+    let source = sample_tree(&tmp.path().join("source"));
+    drop_on(&mut next, &[source]);
+    button(&mut next, "Start sending");
+    wait(&mut next, "the code", |app| sending(app).code.is_some());
+    close(&mut next);
+    settle(&mut next);
+    assert!(!next.state().asking_to_close);
+    wait(&mut next, "the send to pause", |app| sending(app).phase == Phase::Stopped);
+}
+
+/// Presses the cross of the window.
+fn close(w: &mut Window) {
+    w.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+    w.step();
+}
+
+/// Whether the window refused to close in its last frame.
+fn cancelled_close(w: &Window) -> bool {
+    w.output()
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .is_some_and(|v| v.commands.iter().any(|c| matches!(c, egui::ViewportCommand::CancelClose)))
 }
 
 /// A receive the terminal runs, seen from the window on the same computer:
@@ -203,12 +431,13 @@ fn a_transfer_running_in_a_terminal_is_shown_and_not_offered_to_continue() {
     tab(&mut w, "Transfers");
     assert_eq!(w.state().elsewhere.len(), 1);
     assert!(w.state().unfinished.is_empty(), "a running transfer is listed as unfinished");
-    for text in ["In progress", "Receiving holiday-videos-2026", "In a terminal on this computer", "3.00 GiB of 9.00 GiB", "Direct, computer to computer", "Now 2.50 MiB/s"] {
+    for text in ["Now", "Receiving holiday-videos-2026", "In a terminal on this computer", "3.00 GiB of 9.00 GiB", "Direct, computer to computer", "Now 2.50 MiB/s"] {
         assert!(shows(&w, text), "{text} is not shown: {:?}", painted(&w));
     }
-    assert!(!shows(&w, "Unfinished"));
-    assert!(w.query_by_role_and_label(Role::Button, "Continue").is_none(), "Continue offered on a running transfer");
-    assert!(w.query_by_role_and_label(Role::Button, "Forget").is_none());
+    assert!(!shows(&w, "Interrupted"));
+    assert!(!shows(&w, "was interrupted"), "a running transfer is announced as interrupted");
+    assert!(w.query_by_role_and_label(Role::Button, "▶ Resume").is_none(), "Resume offered on a running transfer");
+    assert!(w.query_by_role_and_label(Role::Button, "Cancel").is_none());
 
     // The terminal ends (closed, or cut short): now it is unfinished. The
     // window looks again every second, as it does for real. On Linux a
@@ -218,8 +447,8 @@ fn a_transfer_running_in_a_terminal_is_shown_and_not_offered_to_continue() {
     drop(held);
     wait(&mut w, "the window to see the terminal gone", |app| app.elsewhere.is_empty());
     assert_eq!(w.state().unfinished.len(), 1);
-    assert!(shows(&w, "Unfinished"));
-    assert!(w.query_by_role_and_label(Role::Button, "Continue").is_some());
+    assert!(shows(&w, "Interrupted"));
+    assert!(w.query_by_role_and_label(Role::Button, "▶ Resume").is_some());
 }
 
 /// The record of a receive left half way, as the core writes it.
@@ -279,7 +508,7 @@ fn save_to_remembers_the_recent_folders() {
         settle(&mut w);
         button(&mut w, "Start receiving");
         wait(&mut w, "the refusal", |app| receiving(app).phase.is_over());
-        button(&mut w, "Receive something else");
+        tab(&mut w, "Receive");
     }
     // The same folder again moves to the front instead of repeating.
     w.state_mut().receive.dest = folders[4].display().to_string();
@@ -320,10 +549,11 @@ fn dropping_files_on_another_screen_goes_to_send() {
     let mut w = window(&tmp.path().join("home"), offline());
     // The window's name is in its title bar, not again next to the tabs.
     assert!(painted(&w).iter().all(|t| t != "Carrick"), "{:?}", painted(&w));
-    tab(&mut w, "Transfers");
-    assert!(shows(&w, "Nothing is being copied right now."));
+    tab(&mut w, "History");
+    assert!(shows(&w, "No transfer has ended on this computer yet."));
     drop_on(&mut w, &[file.clone(), file.clone()]);
-    assert_eq!(w.state().screen, Screen::Send);
+    assert_eq!(w.state().screen, Screen::Home);
+    assert_eq!(w.state().mode, Mode::Send);
     assert_eq!(w.state().send.paths, vec![file], "the same file is listed once");
     button(&mut w, "Remove");
     assert!(w.state().send.paths.is_empty());
@@ -364,7 +594,7 @@ fn a_four_word_code_works_over_the_internet() {
     });
     println!("route seen by the sender: {:?}", sending(sender.state()).receivers[0].route);
     tab(&mut sender, "Transfers");
-    button(&mut sender, "Stop");
+    button(&mut sender, "Stop offering");
     wait(&mut sender, "the send to stop", |app| sending(app).phase == Phase::Stopped);
 }
 
@@ -404,31 +634,37 @@ fn an_unfinished_transfer_with_a_long_name_fits_and_can_be_forgotten() {
     };
     home.save(&mut record).unwrap();
 
+    // Found when the window opens: said at once, above everything.
     let mut w = window(&home_dir, offline());
-    tab(&mut w, "Transfers");
-    assert!(shows(&w, "Unfinished"));
+    settle(&mut w);
+    assert_eq!(w.state().interrupted, Some(1));
+    assert!(shows(&w, "1 transfer was interrupted"), "{:?}", painted(&w));
+    assert!(shows(&w, "Interrupted"));
+    button(&mut w, "Not now");
+    assert!(!shows(&w, "1 transfer was interrupted"));
+    assert!(shows(&w, "Interrupted"), "Not now took it off the list");
     // Nothing of the card goes past the window: the name is cut short.
-    let width = 640.0;
-    for name in ["Continue", "Forget"] {
+    let width = 1000.0;
+    for name in ["▶ Resume", "Cancel"] {
         let right = w.get_by_role_and_label(Role::Button, name).rect().right();
         assert!(right <= width, "{name} ends at {right}, past the window ({width})");
     }
 
-    // Forget asks first; Keep leaves it as it was.
-    button(&mut w, "Forget");
-    assert!(shows(&w, "Forget it?"));
-    button(&mut w, "Keep");
-    assert!(!shows(&w, "Forget it?"));
+    // Cancel asks first; Keep it leaves it as it was.
+    button(&mut w, "Cancel");
+    assert!(shows(&w, "Cancel it?"));
+    button(&mut w, "Keep it");
+    assert!(!shows(&w, "Cancel it?"));
     assert!(home.load("0123456789").unwrap().is_some());
 
-    // Forget, confirmed: the record and the loose pieces go; what had
-    // arrived whole stays in the destination.
-    button(&mut w, "Forget");
-    button(&mut w, "Forget");
+    // Cancelled: the record and the loose pieces go; what had arrived
+    // whole stays in the destination.
+    button(&mut w, "Cancel");
+    button(&mut w, "Cancel it");
     assert!(home.load("0123456789").unwrap().is_none());
     assert!(!store.exists(), "the pieces were not deleted");
     assert!(dest.join("already-here.bin").exists(), "a finished file was deleted");
-    assert!(!shows(&w, "Unfinished"));
+    assert!(!shows(&w, "Interrupted"));
 }
 
 #[test]
@@ -443,7 +679,7 @@ fn the_window_asks_about_files_that_already_exist() {
     let mut receiver = window(&tmp.path().join("home-b"), offline());
 
     drop_on(&mut sender, &[source.clone()]);
-    tick(&mut sender, "No Internet? Use a long code instead of four words");
+    sender.state_mut().send.ticket = true;
     button(&mut sender, "Start sending");
     wait(&mut sender, "the ticket", |app| sending(app).ticket.is_some());
     let ticket = copy_with(&mut sender, "Copy");
@@ -552,4 +788,138 @@ fn a_new_version_is_only_announced_until_the_person_chooses() {
     settle(&mut w);
     assert!(shows(&w, "Get it"));
     assert!(shows(&w, "This copy cannot install it by itself"));
+}
+
+
+#[test]
+fn choose_in_pc_picks_files_and_folders_together() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("pc");
+    std::fs::create_dir_all(root.join("Store reports/old")).unwrap();
+    std::fs::write(root.join("Store reports/week 49.pdf"), b"report").unwrap();
+    std::fs::write(root.join("inventory.xlsx"), b"numbers").unwrap();
+    let mut w = window(&tmp.path().join("home"), offline());
+
+    // One button opens Carrick's own browser.
+    assert!(shows(&w, "Choose in PC…"));
+    button(&mut w, "Choose in PC…");
+    assert!(w.state().browser.is_some());
+    // Shown on a folder of the test, not on this computer's Desktop.
+    w.state_mut().browser = Some(carrick_gui::browser::Browser::new(Some(root.clone())));
+    settle(&mut w);
+    assert!(shows(&w, "Choose what to send"));
+    assert!(shows(&w, "inventory.xlsx"));
+
+    // Into a folder by its name, and back up.
+    button(&mut w, "🗀 Store reports");
+    assert_eq!(w.state().browser.as_ref().unwrap().cwd(), root.join("Store reports"));
+    assert!(shows(&w, "week 49.pdf"));
+    button(&mut w, "⬆");
+    assert_eq!(w.state().browser.as_ref().unwrap().cwd(), root);
+
+    // A folder and a file ticked together go to the send list.
+    let ctx = w.ctx.clone();
+    let browser = w.state_mut().browser.as_mut().unwrap();
+    browser.set_picked(&root.join("Store reports"), true, true, &ctx);
+    browser.set_picked(&root.join("inventory.xlsx"), false, true, &ctx);
+    settle(&mut w);
+    assert!(shows(&w, "2 selected — 1 file, 1 folder"));
+    button(&mut w, "Add to send");
+    assert!(w.state().browser.is_none());
+    assert_eq!(w.state().send.paths, vec![root.join("Store reports"), root.join("inventory.xlsx")]);
+
+    // Next time it opens where it was; Cancel adds nothing.
+    button(&mut w, "Choose in PC…");
+    assert_eq!(w.state().browser.as_ref().unwrap().cwd(), root);
+    button(&mut w, "Cancel");
+    assert!(w.state().browser.is_none());
+    assert_eq!(w.state().send.paths.len(), 2);
+}
+
+#[test]
+fn pressing_start_with_nothing_chosen_says_what_is_missing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut w = window(&tmp.path().join("home"), offline());
+    // Still disabled, but a press says why instead of doing nothing.
+    assert!(w.get_by_role_and_label(Role::Button, "Start sending").accesskit_node().is_disabled());
+    assert!(!shows(&w, "Choose files or a folder to send first."));
+    w.get_by_role_and_label(Role::Button, "Start sending").click();
+    settle(&mut w);
+    assert!(shows(&w, "Choose files or a folder to send first."));
+    // Once something is chosen, the note goes.
+    drop_on(&mut w, &[tmp.path().to_path_buf()]);
+    assert!(!shows(&w, "Choose files or a folder to send first."));
+
+    // Nothing on the left moves the column on the right: not the Receive
+    // form with its long folder, not the note beside its button.
+    let before = w.get_by_label("Now").rect().left();
+    tab(&mut w, "Receive");
+    assert_eq!(w.get_by_label("Now").rect().left(), before, "the Receive form pushed the right column");
+    w.get_by_role_and_label(Role::Button, "Start receiving").click();
+    settle(&mut w);
+    assert!(shows(&w, "Type the code from the other computer first."));
+    assert_eq!(w.get_by_label("Now").rect().left(), before, "the note pushed the right column");
+}
+/// More files are added to a send from its card, with the same code: while
+/// it is offered through Carrick's browser, and while it is paused. A window
+/// that receives the code afterwards gets everything.
+#[test]
+fn files_can_be_added_to_a_send_from_its_card() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let more = tmp.path().join("more");
+    fill(&more.join("notes/a.bin"), 70_000, 11);
+    fill(&more.join("notes/b.bin"), 5_000, 12);
+    fill(&more.join("extra.bin"), 300_000, 13);
+    let later = tmp.path().join("later");
+    fill(&later.join("last.bin"), 40_000, 14);
+    let dest = tmp.path().join("dest");
+    let mut sender = window(&tmp.path().join("home-a"), offline());
+    let mut receiver = window(&tmp.path().join("home-b"), offline());
+
+    drop_on(&mut sender, &[source]);
+    button(&mut sender, "Start sending");
+    wait(&mut sender, "the code", |app| sending(app).code.is_some());
+    let code = sending(sender.state()).code.unwrap();
+
+    // From the card, Carrick's browser, titled for this send.
+    button(&mut sender, carrick_gui::app::ADD_FILES);
+    assert!(sender.state().browser.is_some());
+    assert!(shows(&sender, "Add to photos"), "{:?}", painted(&sender));
+    // Shown on a folder of the test, as the other browser test does.
+    sender.state_mut().browser = Some(carrick_gui::browser::Browser::new(Some(more.clone())));
+    let ctx = sender.ctx.clone();
+    let browser = sender.state_mut().browser.as_mut().unwrap();
+    browser.set_picked(&more.join("notes"), true, true, &ctx);
+    browser.set_picked(&more.join("extra.bin"), false, true, &ctx);
+    settle(&mut sender);
+    button(&mut sender, "Add to send");
+    assert!(sender.state().send.paths.is_empty(), "it went to the form, not to the send");
+    wait(&mut sender, "the send to grow", |app| sending(app).files == 8);
+    assert!(shows(&sender, "3 items added: whoever has the code gets them too."), "{:?}", painted(&sender));
+    assert_eq!(sending(sender.state()).code.as_deref(), Some(code.as_str()), "the code changed");
+
+    // Paused, it takes more too, and is offered with them when resumed.
+    button(&mut sender, "⏸ Pause");
+    wait(&mut sender, "the pause", |app| sending(app).phase == Phase::Stopped);
+    assert!(shows(&sender, carrick_gui::app::ADD_FILES));
+    let view = sender.state().send.current.clone().unwrap();
+    let ctx = sender.ctx.clone();
+    sender.state_mut().add_to(&ctx, &view, vec![later.join("last.bin")]);
+    wait(&mut sender, "the paused send to grow", |app| sending(app).files == 9);
+    button(&mut sender, "▶ Resume");
+    wait(&mut sender, "it to be offered again", |app| sending(app).phase == Phase::Offering);
+    assert_eq!(sending(sender.state()).files, 9);
+
+    tab(&mut receiver, "Receive");
+    type_into(&mut receiver, "Code", &code);
+    type_into(&mut receiver, "Save to", &dest.display().to_string());
+    button(&mut receiver, "Start receiving");
+    wait_both(&mut sender, &mut receiver, "the files to arrive", |_, b| receiving(b).phase.is_over());
+    assert_eq!(receiving(receiver.state()).phase, Phase::Done, "{:?}", receiving(receiver.state()));
+    let mut expected = snapshot(&tmp.path().join("source"));
+    expected.extend(snapshot(&more));
+    expected.extend(snapshot(&later));
+    expected.sort();
+    assert_eq!(expected, snapshot(&dest));
 }

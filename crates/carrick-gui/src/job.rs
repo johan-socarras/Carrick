@@ -15,7 +15,7 @@ use carrick_core::{
     events::{self, Event, EventTx, Route},
     home::{Existing, Record, Role},
     recv::{self, ReceiveOutcome},
-    send::SendOutcome,
+    send::{Adds, SendOutcome},
     system::{self, Awake},
     CancellationToken,
 };
@@ -73,6 +73,8 @@ pub struct Receiver {
     pub total: u64,
     pub done: bool,
     pub connected: bool,
+    /// It paused on its side, at `have`; it comes back when resumed there.
+    pub paused: bool,
     pub route: Option<Route>,
     /// Why it is still reached through the relay, once that is known.
     pub why: Option<String>,
@@ -121,10 +123,17 @@ pub struct Pace {
     last: Option<(Instant, u64)>,
     /// When it ended, which stops the clock.
     ended: Option<Instant>,
+    /// Paused since then: the clock stands still until bytes come again.
+    held: Option<Instant>,
+    /// Time spent paused before, left out of the average and the time taken.
+    held_for: Duration,
 }
 
 impl Pace {
     pub fn add(&mut self, at: Instant, have: u64) {
+        if let Some(since) = self.held.take() {
+            self.held_for += at.saturating_duration_since(since);
+        }
         self.recent.add(at, have);
         self.first.get_or_insert((at, have));
         self.last = Some((at, have));
@@ -133,6 +142,25 @@ impl Pace {
     /// Nothing is arriving for now (a reconnection): no speed "now".
     pub fn pause(&mut self) {
         self.recent.clear();
+    }
+
+    /// Paused on purpose: no speed now, and the clock stops until it goes on.
+    pub fn hold(&mut self, at: Instant) {
+        self.recent.clear();
+        if self.first.is_some() && self.ended.is_none() {
+            self.held.get_or_insert(at);
+        }
+    }
+
+    /// Whether it is paused on purpose.
+    pub fn held(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// The time it has been running, pauses left out.
+    fn running(&self, t0: Instant, at: Instant) -> Duration {
+        let until = self.ended.or(self.held).unwrap_or(at);
+        until.saturating_duration_since(t0).saturating_sub(self.held_for)
     }
 
     pub fn end(&mut self, at: Instant) {
@@ -147,11 +175,12 @@ impl Pace {
         self.recent.per_second()
     }
 
-    /// Bytes per second since the copy began, pauses included.
+    /// Bytes per second since the copy began; waits for a reconnection
+    /// count, pauses on purpose do not.
     pub fn average(&self, at: Instant) -> Option<f64> {
         let (t0, b0) = self.first?;
         let (_, b1) = self.last?;
-        let seconds = self.ended.unwrap_or(at).duration_since(t0).as_secs_f64();
+        let seconds = self.running(t0, at).as_secs_f64();
         (seconds >= 2.0 && b1 > b0).then(|| (b1 - b0) as f64 / seconds)
     }
 
@@ -161,10 +190,15 @@ impl Pace {
         Some(Duration::from_secs_f64(total.saturating_sub(have) as f64 / average))
     }
 
+    /// Whether the copy has ended, and its clock stopped.
+    pub fn ended(&self) -> bool {
+        self.ended.is_some()
+    }
+
     /// Time since the copy began, until it ended.
     pub fn taken(&self, at: Instant) -> Option<Duration> {
         let (t0, _) = self.first?;
-        Some(self.ended.unwrap_or(at).duration_since(t0))
+        Some(self.running(t0, at))
     }
 }
 
@@ -198,11 +232,20 @@ pub struct JobView {
     pub pace: Pace,
     /// For a send: how it goes for each receiver, by id.
     pub receiver_pace: std::collections::HashMap<String, Pace>,
-    /// Stop was pressed and the transfer is winding down.
+    /// Stop, Pause or Cancel was pressed and the transfer is winding down.
     pub stopping: bool,
+    /// Cancel was confirmed: once it has stopped, its record and loose
+    /// pieces are forgotten and it leaves the window.
+    pub cancelled: bool,
+    /// Its folder was opened by itself when it arrived (a choice in Settings).
+    pub opened: bool,
     /// Files that already exist and differ, waiting for an answer:
     /// (files, bytes, a few of their names).
     pub asking: Option<(u64, u64, Vec<String>)>,
+    /// For a send: files being added, fingerprinted so far (done, total).
+    pub adding: Option<(u64, u64)>,
+    /// For a send: how the last addition went, to say on the card.
+    pub added: Option<Result<String, String>>,
 }
 
 impl JobView {
@@ -227,8 +270,24 @@ impl JobView {
             pace: Pace::default(),
             receiver_pace: std::collections::HashMap::new(),
             stopping: false,
+            cancelled: false,
+            opened: false,
             asking: None,
+            adding: None,
+            added: None,
         }
+    }
+
+    /// Whether more files can be added to it now: a send with a code that
+    /// is offered, in line, or paused, and not adding already.
+    pub fn can_grow(&self) -> bool {
+        self.kind == Kind::Send
+            && self.code.is_some()
+            && self.id.is_some()
+            && self.adding.is_none()
+            && !self.stopping
+            && !self.cancelled
+            && matches!(self.phase, Phase::Offering | Phase::Queued | Phase::Paused | Phase::Stopped)
     }
 
     /// The view of a transfer continued from its record.
@@ -252,7 +311,7 @@ impl JobView {
         if let Some(i) = self.receivers.iter().position(|r| r.id == id) {
             return &mut self.receivers[i];
         }
-        self.receivers.push(Receiver { id: id.to_string(), have: 0, total: 0, done: false, connected: true, route: None, why: None });
+        self.receivers.push(Receiver { id: id.to_string(), have: 0, total: 0, done: false, connected: true, paused: false, route: None, why: None });
         self.receivers.last_mut().expect("just pushed")
     }
 
@@ -290,9 +349,21 @@ impl JobView {
             Event::ReceiverJoined { receiver } => {
                 let r = self.receiver(&receiver);
                 r.connected = true;
+                r.paused = false;
+            }
+            Event::ReceiverPaused { receiver, have, total } => {
+                self.receiver_pace.entry(receiver.clone()).or_default().hold(now);
+                let r = self.receiver(&receiver);
+                r.have = have;
+                r.total = total;
+                r.paused = true;
             }
             Event::ReceiverRoute { receiver, route } => {
-                self.receiver(&receiver).route = Some(route);
+                let r = self.receiver(&receiver);
+                // A path change reported after it left says nothing true.
+                if r.connected {
+                    r.route = Some(route);
+                }
             }
             Event::ReceiverRelayWhy { receiver, why } => {
                 self.receiver(&receiver).why = Some(why);
@@ -309,12 +380,39 @@ impl JobView {
                 r.done = true;
                 r.have = r.total;
             }
-            Event::ReceiverLeft { receiver } => {
-                // The route stays: it says how the receiver was reached.
-                if let Some(pace) = self.receiver_pace.get_mut(&receiver) {
-                    pace.pause();
+            Event::Adding { done, total } => {
+                self.adding = Some((done, total));
+                self.added = None;
+            }
+            Event::Grew { added, files, total } => {
+                self.adding = None;
+                self.files = files;
+                self.total = total;
+                // Nobody has the new files yet.
+                for r in &mut self.receivers {
+                    r.done = false;
                 }
-                self.receiver(&receiver).connected = false;
+                let what = if added == 1 { "1 item added".to_string() } else { format!("{added} items added") };
+                self.added = Some(Ok(format!("{what}: whoever has the code gets them too.")));
+            }
+            Event::AddFailed { reason } => {
+                self.adding = None;
+                self.added = Some(Err(format!("Not added: {reason}")));
+            }
+            Event::ReceiverLeft { receiver } => {
+                // Gone, paused or cut off: its clock stops until bytes come
+                // again, so its average does not keep falling meanwhile. The
+                // route stays for one that has everything: it says how it was
+                // reached; for one that left half way it no longer holds.
+                if let Some(pace) = self.receiver_pace.get_mut(&receiver) {
+                    pace.hold(now);
+                }
+                let r = self.receiver(&receiver);
+                r.connected = false;
+                if !r.done {
+                    r.route = None;
+                    r.why = None;
+                }
             }
             Event::Connecting { attempt } => {
                 self.phase = Phase::Looking { attempt };
@@ -387,6 +485,15 @@ impl JobView {
         }
     }
 
+    /// A send that is only on offer: ready (or in line) and nobody copying
+    /// it now. Receivers that finished, left or paused on their side do not
+    /// count; a send still preparing, or any receive, is a copy.
+    pub fn only_on_offer(&self) -> bool {
+        self.kind == Kind::Send
+            && matches!(self.phase, Phase::Offering | Phase::Queued | Phase::Paused)
+            && !self.receivers.iter().any(|r| r.connected && !r.done && !r.paused)
+    }
+
     /// How far along it is, from 0 to 1, when there is a sensible answer.
     pub fn fraction(&self) -> Option<f32> {
         match &self.phase {
@@ -394,6 +501,8 @@ impl JobView {
             Phase::Receiving | Phase::Waiting { .. } => Some(fmt::fraction(self.have, self.total)),
             Phase::Saving { done, total } => Some(fmt::fraction(*done, *total)),
             Phase::Done if self.kind == Kind::Receive => Some(1.0),
+            // Paused: the bar stays where it stopped.
+            Phase::Stopped if self.kind == Kind::Receive && self.have > 0 => Some(fmt::fraction(self.have, self.total)),
             _ => None,
         }
     }
@@ -430,6 +539,8 @@ pub struct Job {
     /// the line of sends (lower goes first).
     pub turn: Option<tokio::sync::watch::Sender<bool>>,
     pub place: i64,
+    /// For a send: where files to add to it go while it runs.
+    pub adds: Option<Adds>,
 }
 
 impl Job {
@@ -484,7 +595,7 @@ impl Job {
             shown.lock().expect("view").finish(outcome);
             repaint.request_repaint();
         });
-        Self { view, stop, owns: Box::new(owns), answer: None, turn: None, place: 0 }
+        Self { view, stop, owns: Box::new(owns), answer: None, turn: None, place: 0, adds: None }
     }
 
     /// Answers the receive's question about files that already exist.
@@ -495,9 +606,21 @@ impl Job {
         self.view.lock().expect("view").asking = None;
     }
 
+    /// Stops the transfer and leaves it resumable: what arrived is kept, and
+    /// Resume carries on from there. The window shows this as a pause.
     pub fn stop(&self) {
         self.view.lock().expect("view").stopping = true;
         self.stop.cancel();
+    }
+
+    /// Stops it for good: once stopped, the window forgets its record.
+    pub fn cancel(&self) {
+        let mut view = self.view.lock().expect("view");
+        view.cancelled = true;
+        if !view.phase.is_over() {
+            view.stopping = true;
+            self.stop.cancel();
+        }
     }
 
     pub fn is_running(&self) -> bool {
@@ -531,6 +654,66 @@ fn tell(view: &JobView, outcome: &Result<Finish>) {
 mod tests {
     use super::*;
 
+    /// Johan's case of 2026-12-14: both receivers already had it all, and
+    /// closing said a transfer was still running. A send is only on offer
+    /// while nobody is copying it; a receive never is.
+    #[test]
+    fn a_send_nobody_is_copying_is_only_on_offer() {
+        let now = Instant::now();
+        let mut v = JobView::new(Kind::Send);
+        v.apply(Event::Hashing { done: 1, total: 10 }, now);
+        assert!(!v.only_on_offer(), "a send still preparing is work, not an offer");
+        v.apply(Event::Ready { id: "abc".into(), code: Some("a-b-c-d".into()), ticket: None, name: "photos".into(), files: 1, total: 10 }, now);
+        assert!(v.only_on_offer());
+        v.apply(Event::ReceiverJoined { receiver: "r1".into() }, now);
+        v.apply(Event::ReceiverProgress { receiver: "r1".into(), have: 4, total: 10 }, now);
+        assert!(!v.only_on_offer(), "a receiver is copying it");
+        v.apply(Event::ReceiverPaused { receiver: "r1".into(), have: 4, total: 10 }, now);
+        assert!(v.only_on_offer(), "the receiver paused on its side");
+        v.apply(Event::ReceiverJoined { receiver: "r1".into() }, now);
+        assert!(!v.only_on_offer());
+        v.apply(Event::ReceiverDone { receiver: "r1".into() }, now);
+        v.apply(Event::ReceiverJoined { receiver: "r2".into() }, now);
+        v.apply(Event::ReceiverDone { receiver: "r2".into() }, now);
+        assert!(v.only_on_offer(), "both have it all");
+        v.apply(Event::ReceiverJoined { receiver: "r3".into() }, now);
+        v.apply(Event::ReceiverLeft { receiver: "r3".into() }, now);
+        assert!(v.only_on_offer(), "a receiver that left");
+        assert!(!JobView::new(Kind::Receive).only_on_offer());
+    }
+
+    /// A receiver that vanishes half way (a power cut, a killed program):
+    /// the sender stops its clock and says no more how it reaches it.
+    #[test]
+    fn a_receiver_that_left_half_way_stops_its_clock_and_route() {
+        let t0 = Instant::now();
+        let mut v = JobView::new(Kind::Send);
+        v.apply(Event::ReceiverJoined { receiver: "r1".into() }, t0);
+        v.apply(Event::ReceiverRoute { receiver: "r1".into(), route: Route::Direct }, t0);
+        v.apply(Event::ReceiverProgress { receiver: "r1".into(), have: 0, total: 100 }, t0);
+        v.apply(Event::ReceiverProgress { receiver: "r1".into(), have: 40, total: 100 }, t0 + Duration::from_secs(4));
+        // The direct path dies first, then the connection.
+        v.apply(Event::ReceiverRoute { receiver: "r1".into(), route: Route::Relay }, t0 + Duration::from_secs(14));
+        v.apply(Event::ReceiverLeft { receiver: "r1".into() }, t0 + Duration::from_secs(15));
+        v.apply(Event::ReceiverRoute { receiver: "r1".into(), route: Route::Relay }, t0 + Duration::from_secs(16));
+        let r = &v.receivers[0];
+        assert!(!r.connected);
+        assert_eq!(r.route, None, "a receiver that left is still shown on a route");
+        let pace = &v.receiver_pace["r1"];
+        let a = pace.average(t0 + Duration::from_secs(20)).unwrap();
+        let b = pace.average(t0 + Duration::from_secs(600)).unwrap();
+        assert_eq!(a, b, "the average keeps falling while it is gone");
+
+        // Back: the route shows again, and the clock goes on from where it stopped.
+        let back = t0 + Duration::from_secs(600);
+        v.apply(Event::ReceiverJoined { receiver: "r1".into() }, back);
+        v.apply(Event::ReceiverRoute { receiver: "r1".into(), route: Route::Direct }, back);
+        v.apply(Event::ReceiverProgress { receiver: "r1".into(), have: 60, total: 100 }, back + Duration::from_secs(2));
+        assert_eq!(v.receivers[0].route, Some(Route::Direct));
+        let taken = v.receiver_pace["r1"].taken(back + Duration::from_secs(2)).unwrap();
+        assert!(taken < Duration::from_secs(30), "the time away counted: {taken:?}");
+    }
+
     #[test]
     fn a_send_follows_its_receivers() {
         let now = Instant::now();
@@ -561,7 +744,7 @@ mod tests {
         v.apply(Event::ReceiverDone { receiver: "r1".into() }, now);
         v.apply(Event::ReceiverLeft { receiver: "r2".into() }, now);
         assert_eq!(v.receivers.len(), 2);
-        assert_eq!(v.receivers[0], Receiver { id: "r1".into(), have: 10, total: 10, done: true, connected: true, route: Some(Route::Direct), why: None });
+        assert_eq!(v.receivers[0], Receiver { id: "r1".into(), have: 10, total: 10, done: true, connected: true, paused: false, route: Some(Route::Direct), why: None });
         assert!(!v.receivers[1].connected);
 
         v.finish(Ok(Finish::Sent(SendOutcome::Completed { receivers: 1 })));

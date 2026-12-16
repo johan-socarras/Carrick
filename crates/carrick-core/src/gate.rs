@@ -47,7 +47,8 @@ struct Inner {
     me: EndpointId,
     store: Store,
     auth_key: [u8; 32],
-    root: [u8; 32],
+    /// The transfer's root; the sender changes it when files are added.
+    root: watch::Sender<[u8; 32]>,
     origin: bool,
     blob_events: EventSender,
     receivers: Mutex<BTreeMap<EndpointId, ReceiverState>>,
@@ -88,7 +89,7 @@ impl Gate {
                 me,
                 store,
                 auth_key,
-                root,
+                root: watch::channel(root).0,
                 origin,
                 blob_events,
                 receivers: Mutex::new(BTreeMap::new()),
@@ -98,6 +99,17 @@ impl Gate {
                 net,
             }),
         }
+    }
+
+    /// The transfer grew to a new root: whoever connects learns it, and
+    /// receivers connected now are told. Nobody has everything any more.
+    pub fn set_root(&self, root: [u8; 32]) {
+        let mut receivers = self.inner.receivers.lock().expect("lock");
+        for state in receivers.values_mut() {
+            state.done = false;
+        }
+        drop(receivers);
+        self.inner.root.send_replace(root);
     }
 
     /// Receivers that reported the whole transfer, as endpoint ids.
@@ -154,8 +166,9 @@ impl Gate {
             anyhow::bail!("refused {}: {reason}", remote.fmt_short());
         }
 
+        let mut root_changed = inner.root.subscribe();
         let welcome = Welcome {
-            root: inner.root,
+            root: *root_changed.borrow_and_update(),
             origin: inner.origin,
             peers: self.peers_for(&remote),
             net: Some(inner.net.borrow().clone()),
@@ -228,6 +241,12 @@ impl Gate {
                         Some(ClientMsg::Progress { have, total, done }) => {
                             self.on_progress(remote, have, total, done);
                         }
+                        Some(ClientMsg::Paused { have, total }) => {
+                            self.on_progress(remote, have, total, false);
+                            if inner.origin {
+                                emit(&inner.events, Event::ReceiverPaused { receiver: remote.fmt_short().to_string(), have, total });
+                            }
+                        }
                         Some(ClientMsg::Reachable(peer)) => {
                             // A receiver can only announce itself.
                             if peer.id == *remote.as_bytes() {
@@ -238,6 +257,15 @@ impl Gate {
                             }
                         }
                         None => control_open = false,
+                    }
+                }
+                changed = root_changed.changed() => {
+                    if changed.is_err() {
+                        break;
+                    }
+                    let root = *root_changed.borrow_and_update();
+                    if control_open {
+                        let _ = proto::write_frame(&mut send, &ServerMsg::Grew { root }).await;
                     }
                 }
                 changed = peers_changed.changed() => {
