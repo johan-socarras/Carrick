@@ -88,7 +88,6 @@ pub enum Screen {
     Home,
     History,
     Settings,
-    About,
 }
 
 /// What the left column of the main screen starts.
@@ -191,12 +190,22 @@ pub struct App {
     forgetting: Option<String>,
     /// Light, dark or as the system is, as last saved; None until read.
     theme: Option<egui::ThemePreference>,
+    /// The title bar was told the theme again once the window had the focus.
+    title_bar_told: bool,
+    /// The title bars are to be drawn again this frame: winit was told the
+    /// theme after the last one.
+    title_bar_redraw: bool,
     /// Keeps Carrick up to date, when the settings allow it.
     pub updater: Option<Updater>,
     /// "Go back" was pressed and waits to be confirmed.
     confirm_back: bool,
     /// The folder "Open in Explorer" showed last.
     pub opened: Option<PathBuf>,
+    /// A History entry whose Show files found no folder, and what it says:
+    /// (when it ended, its name, the words).
+    pub history_missing: Option<(u64, String, String)>,
+    /// The tab of Settings on screen.
+    pub settings_tab: SettingsTab,
     /// Whether that button opens the system's file manager; tests turn it
     /// off so nothing opens on the screen.
     pub open_folders: bool,
@@ -206,6 +215,16 @@ pub struct App {
     pub tray: bool,
     /// The window is hidden, with only the icon next to the clock left.
     pub hidden: bool,
+}
+
+/// The tabs of Settings, left to right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsTab {
+    General,
+    Transfers,
+    History,
+    Updates,
+    About,
 }
 
 /// How long closing waits for transfers to stop cleanly.
@@ -232,6 +251,8 @@ impl App {
             updater,
             confirm_back: false,
             opened: None,
+            history_missing: None,
+            settings_tab: SettingsTab::General,
             open_folders: true,
             tray: false,
             hidden: false,
@@ -262,6 +283,8 @@ impl App {
             closing: None,
             forgetting: None,
             theme: None,
+            title_bar_told: false,
+            title_bar_redraw: false,
         }
     }
 
@@ -286,6 +309,17 @@ impl App {
         if now != theme {
             write_theme(&self.settings.home, now);
             self.theme = Some(now);
+        }
+        // The theme reaches the window before it shows, and Windows keeps the
+        // title bar of the system's colors until the window is activated
+        // again. Told once more when it first has the focus, it repaints it.
+        // On Windows that alone left the bar dark until the window was
+        // activated again: the title bars are also drawn again at once, and
+        // once more the frame after winit was told (it does it after a frame).
+        crate::titlebar::keep_in(&ctx, std::mem::take(&mut self.title_bar_redraw));
+        if look::tell_title_bar(&ctx, &mut self.title_bar_told) {
+            self.title_bar_redraw = true;
+            ctx.request_repaint();
         }
         self.handle_close(&ctx);
         let runtime = self.runtime().clone();
@@ -332,14 +366,13 @@ impl App {
             .show(ui, |ui| self.tabs(ui));
         egui::CentralPanel::default().show(ui, |ui| match self.screen {
             Screen::Home => self.home_screen(ui, hovering),
+            // History and Settings use the width of the window, so they grow
+            // sideways rather than down.
             Screen::History => {
-                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| column(ui, |ui| self.history_screen(ui)));
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| wide_column(ui, |ui| self.history_screen(ui)));
             }
             Screen::Settings => {
-                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| column(ui, |ui| self.settings_screen(ui)));
-            }
-            Screen::About => {
-                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| column(ui, |ui| self.about_screen(ui)));
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| wide_column(ui, |ui| self.settings_screen(ui)));
             }
         });
         if hovering && !(self.screen == Screen::Home && self.mode == Mode::Send) {
@@ -542,22 +575,10 @@ impl App {
             if look::tab(ui, self.screen == Screen::History, "History", "History").clicked() {
                 self.screen = Screen::History;
                 self.history = self.settings.home.history();
+                self.history.truncate(self.prefs.history_shows);
             }
-            // On the right: light, dark or system, and About.
+            // On the right: Settings, which holds the look, updates and About.
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let mut theme = ui.ctx().options(|o| o.theme_preference);
-                let before = theme;
-                ui.spacing_mut().item_spacing.x = 2.0;
-                ui.selectable_value(&mut theme, egui::ThemePreference::Dark, egui::ThemePreference::Dark.icon()).on_hover_text("Dark");
-                ui.selectable_value(&mut theme, egui::ThemePreference::Light, egui::ThemePreference::Light.icon()).on_hover_text("Light");
-                ui.selectable_value(&mut theme, egui::ThemePreference::System, egui::ThemePreference::System.icon()).on_hover_text("As the system is");
-                if theme != before {
-                    ui.ctx().set_theme(theme);
-                }
-                ui.add_space(10.0);
-                if look::tab(ui, self.screen == Screen::About, "About", "About").clicked() {
-                    self.screen = Screen::About;
-                }
                 if look::tab(ui, self.screen == Screen::Settings, "Settings", "Settings").clicked() {
                     self.screen = Screen::Settings;
                     self.starts_with_system = None;
@@ -572,8 +593,8 @@ impl App {
                     _ => None,
                 };
                 if let Some(news) = news {
-                    if ui.link(RichText::new(news).small().color(look::good(ui))).on_hover_text("See About").clicked() {
-                        self.screen = Screen::About;
+                    if ui.link(RichText::new(news).small().color(look::good(ui))).on_hover_text("See Settings, Updates").clicked() {
+                        self.screen = Screen::Settings;
                     }
                 }
             });
@@ -671,15 +692,27 @@ impl App {
             ui.label(RichText::new("To send:").strong());
             let mut remove = None;
             for (i, path) in self.send.paths.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.display().to_string());
-                    ui.label(RichText::new(name).strong());
-                    let parent = path.parent().map(|p| p.display().to_string()).unwrap_or_default();
-                    ui.label(RichText::new(parent).small().color(look::weak(ui)));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.small_button("Remove").on_hover_text("Do not send this").clicked() {
-                            remove = Some(i);
-                        }
+                // Remove first, at the right edge; the name and the folder take
+                // what is left and are cut short there, so a long one never
+                // widens the column and pushes "Now" out of the window.
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 24.0), Layout::right_to_left(Align::Center), |ui| {
+                    if ui.small_button("Remove").on_hover_text("Do not send this").clicked() {
+                        remove = Some(i);
+                    }
+                    let room = ui.available_width();
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.set_max_width(room);
+                        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.display().to_string());
+                        let parent = path.parent().map(|p| p.display().to_string()).unwrap_or_default();
+                        // The name keeps most of the room; the folder gets the rest.
+                        let name_room = room * 0.7;
+                        ui.scope(|ui| {
+                            ui.set_max_width(name_room);
+                            ui.add(egui::Label::new(RichText::new(name).strong()).truncate())
+                        })
+                        .inner
+                        .on_hover_text(path.display().to_string());
+                        ui.add(egui::Label::new(RichText::new(parent).small().color(look::weak(ui))).truncate());
                     });
                 });
             }
@@ -779,14 +812,27 @@ impl App {
 
     /// Always the form: a receive, once started, is followed on the right.
     fn receive_form(&mut self, ui: &mut Ui) {
-        let label = ui.label(RichText::new("Code").strong());
-        ui.add(
-            TextEdit::singleline(&mut self.receive.code)
-                .hint_text("the four words the sender sees, or the long code")
-                .desired_width(f32::INFINITY),
-        )
-        .labelled_by(label.id);
-        ui.add_space(8.0);
+        // The first thing to do here, so it looks like it: in the same blue
+        // box the sender sees the code in, with the words large.
+        look::code_frame(ui, |ui| {
+            let label = ui.label(RichText::new("Code").strong().size(17.0));
+            ui.label(
+                RichText::new("Type or paste the four words the sender sees, or the long code.")
+                    .small()
+                    .color(look::weak(ui)),
+            );
+            ui.add_space(2.0);
+            ui.add(
+                TextEdit::singleline(&mut self.receive.code)
+                    .hint_text("payday-launch-limping-expenses")
+                    .font(egui::FontId::monospace(18.0))
+                    .text_color(look::code_color(ui))
+                    .margin(egui::Margin::symmetric(10, 8))
+                    .desired_width(f32::INFINITY),
+            )
+            .labelled_by(label.id);
+        });
+        ui.add_space(10.0);
         let label = ui.label(RichText::new("Save to").strong());
         let mut pick = false;
         let mut chosen = None;
@@ -909,9 +955,8 @@ impl App {
 
     // --------------------------------------------------------------- about
 
-    fn about_screen(&mut self, ui: &mut Ui) {
-        ui.heading("About Carrick");
-        ui.add_space(4.0);
+    /// What Carrick is, its version, its licence and whose work it uses.
+    fn about_section(&mut self, ui: &mut Ui) {
         ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).strong());
         ui.label("Send files and folders from one computer to another: directly when the networks allow it, encrypted end to end, verified piece by piece, and carrying on by itself after a dropped connection.");
         ui.add_space(10.0);
@@ -950,13 +995,6 @@ impl App {
                 ui.label(RichText::new("Not found next to this copy of Carrick (it comes with the installers).").small().color(look::weak(ui)));
             }
         }
-        if let Some(problem) = &self.problem {
-            ui.colored_label(look::bad(ui), problem);
-        }
-        ui.add_space(10.0);
-        ui.label(RichText::new("Appearance").strong());
-        ui.label("Light, dark, or as the system is: the buttons at the top right. Carrick remembers the choice.");
-        self.updates_section(ui);
     }
 
     /// The notice under the tabs when a newer version is out: "Update now"
@@ -992,18 +1030,38 @@ impl App {
         let home = &self.settings.home;
         let window_transfers = self.running();
         let Some(updater) = &mut self.updater else { return };
-        ui.add_space(10.0);
-        ui.label(RichText::new("Updates").strong());
         let mut on = updater.enabled;
-        if ui
-            .checkbox(&mut on, "Look for new versions")
-            .on_hover_text("On GitHub, when the window opens and then once a day. Nothing is downloaded or installed until you choose Update now")
-            .changed()
-        {
+        let title = "Look for new versions";
+        if look::setting_row(ui, title, "On GitHub, when the window opens and then once a day.", |ui| {
+            look::switch(ui, &mut on, title).changed()
+        }) {
             if let Err(e) = updater.set_enabled(home, on) {
                 self.problem = Some(format!("{e:#}"));
             }
         }
+        // Only a copy that can install updates by itself offers it.
+        if updater.can_install() {
+            let mut by_itself = updater.by_itself;
+            let title = "Install new versions by themselves";
+            if look::setting_row(
+                ui,
+                title,
+                "Off: Carrick shows Update now and waits for you. On: it downloads a new version, checks its signature and installs it when no transfer is running.",
+                |ui| look::switch(ui, &mut by_itself, title).changed(),
+            ) {
+                if let Err(e) = updater.set_by_itself(home, by_itself) {
+                    self.problem = Some(format!("{e:#}"));
+                }
+            }
+        }
+        look::card(ui, |ui| self.update_state(ui, runtime, window_transfers));
+    }
+
+    /// The version running, where updating stands, and its buttons.
+    fn update_state(&mut self, ui: &mut Ui, runtime: tokio::runtime::Handle, window_transfers: usize) {
+        let home = &self.settings.home;
+        let Some(updater) = &mut self.updater else { return };
+        ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(ui.visuals().strong_text_color()));
         let state = updater.state();
         let weak = look::weak(ui);
         match &state {
@@ -1116,6 +1174,7 @@ impl App {
             Err(e) => self.problem = Some(format!("Could not read the list of transfers: {e:#}")),
         }
         self.history = self.settings.home.history();
+        self.history.truncate(self.prefs.history_shows);
         self.scanned = Some(Instant::now());
     }
 
@@ -1243,7 +1302,10 @@ impl App {
                                     Role::Receive => "Receiving",
                                 };
                                 let name = if record.name.is_empty() { "(not listed yet)" } else { &record.name };
-                                ui.add(egui::Label::new(RichText::new(format!("{what} {name}")).strong()).truncate());
+                                ui.horizontal(|ui| {
+                                    look::role_tag(ui, what);
+                                    ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
+                                });
                                 let mut line = Vec::new();
                                 if record.total_bytes > 0 {
                                     line.push(format!("{}, {}", fmt::files(record.files), fmt::bytes(record.total_bytes)));
@@ -1320,32 +1382,107 @@ impl App {
         }
     }
 
-    /// What the person can choose: starting with the computer, resuming by
-    /// itself, notifications, opening what arrived, and the question on closing.
+    /// What the person can choose, in tabs the width of the window: General
+    /// (starting with the computer and the look), Transfers, History,
+    /// Updates and About. Each choice is a line with its switch on the right.
     fn settings_screen(&mut self, ui: &mut Ui) {
-        ui.heading("Settings");
-        ui.add_space(8.0);
         let before = self.prefs;
+        // The bar of tabs, as in the mock-up Johan chose on 2026-12-16.
+        let mut tabs = vec![
+            (SettingsTab::General, "General"),
+            (SettingsTab::Transfers, "Transfers"),
+            (SettingsTab::History, "History"),
+        ];
+        if self.updater.is_some() {
+            tabs.push((SettingsTab::Updates, "Updates"));
+        }
+        tabs.push((SettingsTab::About, "About"));
+        if !tabs.iter().any(|(t, _)| *t == self.settings_tab) {
+            self.settings_tab = SettingsTab::General;
+        }
+        look::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for (tab, text) in &tabs {
+                    if look::pill_tab(ui, self.settings_tab == *tab, &format!("Settings: {text}"), text).clicked() {
+                        self.settings_tab = *tab;
+                    }
+                }
+            });
+        });
+        ui.add_space(12.0);
 
-        // Starting with the computer is what the system says, not a saved choice.
-        if self.settings.system {
-            let mut on = *self.starts_with_system.get_or_insert_with(prefs::starts_with_system);
-            if ui.checkbox(&mut on, prefs::start_label()).changed() {
-                match prefs::set_start_with_system(on) {
-                    Ok(()) => self.starts_with_system = Some(on),
-                    Err(e) => self.problem = Some(format!("Could not change how Carrick starts: {e}")),
+        match self.settings_tab {
+            SettingsTab::General => {
+                if self.settings.system {
+                    // Starting with the computer is what the system says, not a saved choice.
+                    let mut on = *self.starts_with_system.get_or_insert_with(prefs::starts_with_system);
+                    let label = prefs::start_label();
+                    let changed = look::setting_row(
+                        ui,
+                        label,
+                        "Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.",
+                        |ui| look::switch(ui, &mut on, label).changed(),
+                    );
+                    if changed {
+                        match prefs::set_start_with_system(on) {
+                            Ok(()) => self.starts_with_system = Some(on),
+                            Err(e) => self.problem = Some(format!("Could not change how Carrick starts: {e}")),
+                        }
+                    }
+                }
+                let mut theme = ui.ctx().options(|o| o.theme_preference);
+                let was = theme;
+                look::setting_row(ui, "Appearance", "Carrick remembers the choice.", |ui| {
+                    // Right to left: the last is drawn first.
+                    for (choice, text) in [
+                        (egui::ThemePreference::Dark, "Dark"),
+                        (egui::ThemePreference::Light, "Light"),
+                        (egui::ThemePreference::System, "As the system is"),
+                    ] {
+                        ui.selectable_value(&mut theme, choice, format!("{} {text}", choice.icon()));
+                    }
+                });
+                if theme != was {
+                    ui.ctx().set_theme(theme);
                 }
             }
-            setting_note(ui, "Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.");
+            SettingsTab::Transfers => {
+                let prefs = &mut self.prefs;
+                for (on, title, note) in [
+                    (&mut prefs.resume_by_itself, "Resume interrupted transfers by themselves", "Off: Carrick asks you when it opens.".to_string()),
+                    (
+                        &mut prefs.notify,
+                        "Notify me when a transfer ends, fails or needs an answer",
+                        "A notification of the system, also while the window is minimized.".to_string(),
+                    ),
+                    (&mut prefs.open_when_received, "Open the folder when a receive finishes", format!("Without pressing {OPEN_FOLDER}.")),
+                    (
+                        &mut prefs.ask_before_closing,
+                        "Ask before closing while something is copying",
+                        "Off: closing pauses what is copying, and it can be resumed the next time.".to_string(),
+                    ),
+                ] {
+                    look::setting_row(ui, title, &note, |ui| look::switch(ui, on, title));
+                }
+            }
+            SettingsTab::History => {
+                let shows = &mut self.prefs.history_shows;
+                look::setting_row(
+                    ui,
+                    "Transfers shown in History",
+                    &format!("{} unless you change it; up to {}.", prefs::HISTORY_SHOWS, carrick_core::running::HISTORY_KEEPS),
+                    |ui| {
+                        ui.add(egui::DragValue::new(shows).range(1..=carrick_core::running::HISTORY_KEEPS).speed(0.2))
+                            .on_hover_text("transfers shown in History")
+                    },
+                );
+            }
+            SettingsTab::Updates => self.updates_section(ui),
+            SettingsTab::About => {
+                look::card(ui, |ui| self.about_section(ui));
+            }
         }
-        ui.checkbox(&mut self.prefs.resume_by_itself, "Resume interrupted transfers by themselves");
-        setting_note(ui, "Off: Carrick asks you when it opens.");
-        ui.checkbox(&mut self.prefs.notify, "Notify me when a transfer ends, fails or needs an answer");
-        setting_note(ui, "A notification of the system, also while the window is minimized.");
-        ui.checkbox(&mut self.prefs.open_when_received, "Open the folder when a receive finishes");
-        setting_note(ui, &format!("Without pressing {OPEN_FOLDER}."));
-        ui.checkbox(&mut self.prefs.ask_before_closing, "Ask before closing while something is copying");
-        setting_note(ui, "Off: closing pauses what is copying, and it can be resumed the next time.");
 
         if self.prefs != before {
             if let Err(e) = self.prefs.write(&self.settings.home) {
@@ -1367,9 +1504,52 @@ impl App {
             ui.label(RichText::new("No transfer has ended on this computer yet.").color(look::weak(ui)));
         }
         let now = now_secs();
+        let mut show = None;
         for finished in &self.history {
-            history_card(ui, finished, now);
+            let missing = self
+                .history_missing
+                .as_ref()
+                .filter(|(ended, name, _)| *ended == finished.ended && *name == finished.name)
+                .map(|(_, _, text)| text.as_str());
+            if history_card(ui, finished, now, missing) {
+                show = Some(finished.clone());
+            }
             ui.add_space(6.0);
+        }
+        if let Some(finished) = show {
+            self.show_files(&finished);
+        }
+    }
+
+    /// Opens the folder of a History entry: where a receive went, or where
+    /// what was sent is. When it is not there any more, the entry says so.
+    fn show_files(&mut self, finished: &Finished) {
+        self.history_missing = None;
+        let folder = match finished.role {
+            Role::Receive => finished.dest.clone(),
+            Role::Send => sent_from(&finished.sources),
+        };
+        let Some(folder) = folder else {
+            self.history_missing = Some((
+                finished.ended,
+                finished.name.clone(),
+                "Carrick 0.4.0 did not keep where these files were.".to_string(),
+            ));
+            return;
+        };
+        if !folder.is_dir() {
+            self.history_missing = Some((
+                finished.ended,
+                finished.name.clone(),
+                format!("This folder no longer exists: {}", folder.display()),
+            ));
+            return;
+        }
+        self.opened = Some(folder.clone());
+        if self.open_folders {
+            if let Err(e) = open_in_system(&folder) {
+                self.problem = Some(format!("Could not open {}: {e}", folder.display()));
+            }
         }
     }
 
@@ -1426,7 +1606,7 @@ impl App {
             CardAction::Add => {
                 let name = view.lock().expect("view").name.clone();
                 self.adding_to = Some(view.clone());
-                self.browser = Some(Browser::new(self.browsed.clone()).titled(format!("Add to {name} — Carrick")));
+                self.browser = Some(Browser::new(self.browsed.clone()).titled(format!("Carrick explorer - Add to {name}")));
             }
             CardAction::OpenFolder => {
                 let dest = view.lock().expect("view").dest.clone();
@@ -1724,19 +1904,21 @@ fn write_theme(home: &carrick_core::home::Home, theme: egui::ThemePreference) {
     let _ = std::fs::write(theme_file(home), word);
 }
 
-/// The line under a choice in Settings that says what it does.
-fn setting_note(ui: &mut Ui, text: &str) {
-    ui.horizontal(|ui| {
-        ui.add_space(26.0);
-        ui.add(egui::Label::new(RichText::new(text).small().color(look::weak(ui))).wrap());
-    });
-    ui.add_space(8.0);
-}
 
 /// The centred column every screen sits in.
 fn column(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    column_up_to(ui, 600.0, add);
+}
+
+/// The column of History and Settings: the whole window, up to a width
+/// where lines would get too long to read.
+fn wide_column(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    column_up_to(ui, 1240.0, add);
+}
+
+fn column_up_to(ui: &mut Ui, most: f32, add: impl FnOnce(&mut Ui)) {
     let width = ui.available_width();
-    let inner = width.min(600.0);
+    let inner = width.min(most);
     let side = ((width - inner) / 2.0).max(0.0);
     ui.add_space(14.0);
     ui.horizontal_top(|ui| {
@@ -1918,26 +2100,48 @@ fn code_in_card(ui: &mut Ui, view: &JobView, copied: Option<Copied>) -> Option<C
             ui.add(egui::Label::new(RichText::new(&key).monospace().size(12.0).color(color)).wrap());
         }
         ui.add_space(4.0);
-        let command = format!("carrick receive {key}");
+        // Two blocks, each with its own button that says what it copies:
+        // the code, for Carrick; the whole command, for a terminal.
+        let shown = pressed.or(copied);
+        let note = |ui: &mut Ui, which: Copied| {
+            if shown == Some(which) {
+                ui.label(RichText::new("✔ Copied").color(look::good(ui)));
+                ui.ctx().request_repaint_after(Duration::from_millis(300));
+            }
+        };
         ui.horizontal(|ui| {
-            if look::brand(ui, "Copy").clicked() {
+            let copy = if is_code { COPY_CODE } else { COPY_LONG_CODE };
+            if look::brand(ui, copy).on_hover_text("For Carrick on the other computer").clicked() {
                 ui.ctx().copy_text(key.clone());
                 pressed = Some(Copied::Code);
             }
-            if ui.button("Copy command").on_hover_text(if is_code { command.clone() } else { "carrick receive and the long code".into() }).clicked() {
+            note(ui, Copied::Code);
+        });
+        ui.add_space(6.0);
+        ui.separator();
+        let command = format!("carrick receive {key}");
+        ui.label(
+            RichText::new("Or, without the window: in PowerShell or a terminal on the other computer, run")
+                .small()
+                .color(look::weak(ui)),
+        );
+        ui.add(egui::Label::new(RichText::new(&command).monospace().size(12.5)).truncate());
+        ui.horizontal(|ui| {
+            if ui.button(COPY_COMMAND).on_hover_text(if is_code { command.clone() } else { "carrick receive and the long code".into() }).clicked() {
                 ui.ctx().copy_text(command.clone());
                 pressed = Some(Copied::Command);
             }
-            match pressed.or(copied) {
-                Some(Copied::Code) => ui.label(RichText::new("Copied").color(look::good(ui))),
-                Some(Copied::Command) => ui.label(RichText::new("Command copied").color(look::good(ui))),
-                None => return,
-            };
-            ui.ctx().request_repaint_after(Duration::from_millis(300));
+            note(ui, Copied::Command);
         });
     });
     pressed
 }
+
+/// The buttons of a send's code: the four words, the long code, and the
+/// command for a terminal.
+pub const COPY_CODE: &str = "Copy code";
+pub const COPY_LONG_CODE: &str = "Copy long code";
+pub const COPY_COMMAND: &str = "Copy terminal command";
 
 /// One transfer: where it stands, its bar, its route and its receivers; a
 /// send waiting for someone also shows its code. `removable` puts "Remove
@@ -1957,7 +2161,9 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
                     ui.label(RichText::new(format!("{}, {}", fmt::files(view.files), fmt::bytes(view.total))).color(look::weak(ui)));
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(view.title()).strong().size(16.0)).truncate());
+                    look::role_tag(ui, view.verb());
+                    ui.add(egui::Label::new(RichText::new(view.shown_name()).strong().size(16.0)).truncate())
+                        .on_hover_text(view.title());
                 });
             });
         });
@@ -2259,9 +2465,77 @@ fn status(ui: &mut Ui, view: &JobView) {
     }
 }
 
-/// One transfer of the history: what it was, when, how long it took and how
-/// fast it went.
-fn history_card(ui: &mut Ui, f: &Finished, now: u64) {
+/// The folder that holds what a send sent: the one place, or the folder the
+/// first of them is in when there were several. None if it was not kept.
+fn sent_from(sources: &[PathBuf]) -> Option<PathBuf> {
+    match sources {
+        [] => None,
+        [one] if one.is_dir() => Some(one.clone()),
+        [first, ..] => first.parent().map(Path::to_path_buf),
+    }
+}
+
+/// What History says where 0.4.0 kept nothing.
+const UNKNOWN: &str = "—";
+
+/// The ten facts of a History entry, as (label, value), in the order they
+/// are shown: two lines of five.
+pub fn history_facts(f: &Finished, this_year: i32) -> Vec<(&'static str, String)> {
+    let seconds = f.ended.saturating_sub(f.started);
+    let average_bytes = (seconds > 0 && f.moved > 0).then(|| f.moved / seconds);
+    let average = average_bytes.map(|a| format!("{}/s", fmt::bytes(a)));
+    // The peak is measured over a few seconds and the average over whole
+    // seconds, so a short copy could show a peak under its average: never.
+    let peak = f.peak.map(|p| format!("{}/s", fmt::bytes(p.max(average_bytes.unwrap_or(0)))));
+    let speeds = match (average, peak) {
+        (Some(a), Some(p)) => format!("{a} · {p}"),
+        (Some(a), None) => format!("{a} · {UNKNOWN}"),
+        (None, Some(p)) => format!("{UNKNOWN} · {p}"),
+        (None, None) => UNKNOWN.to_string(),
+    };
+    let travelled = if f.moved >= f.bytes {
+        format!("{} (all)", fmt::bytes(f.moved))
+    } else {
+        format!("{}; the rest was there", fmt::bytes(f.moved))
+    };
+    let route = match f.direct {
+        Some(true) => "Direct",
+        Some(false) => "Relay",
+        None => UNKNOWN,
+    };
+    let last = match f.role {
+        Role::Send => (
+            "Receivers",
+            if f.receivers == 1 { "1 got everything".to_string() } else { format!("{} got everything", f.receivers) },
+        ),
+        Role::Receive => ("Saved in", f.dest.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| UNKNOWN.into())),
+    };
+    let interruptions = match f.interruptions {
+        None => UNKNOWN.to_string(),
+        Some(0) => "None".to_string(),
+        Some(n) => format!("{n}, resumed"),
+    };
+    vec![
+        ("Started", fmt::moment(&fmt::local(f.started), this_year)),
+        ("Ended", fmt::moment(&fmt::local(f.ended), this_year)),
+        ("Took", if seconds > 0 { fmt::took_exactly(seconds) } else { "Under 1 s".to_string() }),
+        ("Average · peak", speeds),
+        ("Size", format!("{}, {}", fmt::files(f.files), fmt::bytes(f.bytes))),
+        ("Travelled", travelled),
+        ("With", f.with.clone().unwrap_or_else(|| UNKNOWN.into())),
+        ("Route", route.to_string()),
+        last,
+        ("Interruptions", interruptions),
+    ]
+}
+
+/// One transfer of the history, the width of the window: what it was, when
+/// to the second, how long, how fast and with whom, and Show files. True
+/// when Show files was pressed. `missing` is what it says when its folder
+/// was not found.
+fn history_card(ui: &mut Ui, f: &Finished, now: u64, missing: Option<&str>) -> bool {
+    use chrono::Datelike;
+    let mut show = false;
     look::card(ui, |ui| {
         let what = match f.role {
             Role::Send => "Sent",
@@ -2269,44 +2543,33 @@ fn history_card(ui: &mut Ui, f: &Finished, now: u64) {
         };
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new(format!("{}, {}", fmt::files(f.files), fmt::bytes(f.bytes))).color(look::weak(ui)));
+                show = ui.button("Show files").clicked();
+                let when = format!("{} · {}", fmt::ago(now.saturating_sub(f.ended)), fmt::day_and_time(&fmt::local(f.ended)));
+                ui.label(RichText::new(when).color(look::weak(ui)));
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(format!("{what} {}", f.name)).strong().size(16.0)).truncate());
+                    look::role_tag(ui, what);
+                    ui.add(egui::Label::new(RichText::new(&f.name).strong().size(16.0)).truncate());
                 });
             });
         });
-        let seconds = f.ended.saturating_sub(f.started);
-        let mut line = vec![fmt::ago(now.saturating_sub(f.ended))];
-        if seconds > 0 {
-            line.push(format!("took {}", fmt::took(seconds)));
-            if f.moved > 0 {
-                line.push(format!("average {}/s", fmt::bytes(f.moved / seconds)));
-            }
+        if let Some(text) = missing {
+            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                ui.add(egui::Label::new(RichText::new(text).color(look::bad(ui))).truncate());
+            });
         }
-        match f.direct {
-            Some(true) => line.push("direct".into()),
-            Some(false) => line.push("through a relay".into()),
-            None => {}
-        }
-        ui.label(line.join("  ·  "));
-        let mut more = Vec::new();
-        match f.role {
-            Role::Receive => {
-                if let Some(dest) = &f.dest {
-                    more.push(format!("Saved in {}", dest.display()));
+        ui.separator();
+        let facts = history_facts(f, fmt::local(now).year());
+        for line in facts.chunks(5) {
+            ui.columns(5, |cols| {
+                for (col, (label, value)) in cols.iter_mut().zip(line) {
+                    col.label(RichText::new(*label).small().color(look::weak(col)));
+                    col.add(egui::Label::new(value.as_str()).truncate());
                 }
-            }
-            Role::Send => more.push(if f.receivers == 1 {
-                "1 receiver got everything".to_string()
-            } else {
-                format!("{} receivers got everything", f.receivers)
-            }),
+            });
+            ui.add_space(4.0);
         }
-        if f.moved < f.bytes {
-            more.push(format!("{} travelled; the rest was already there", fmt::bytes(f.moved)));
-        }
-        ui.add(egui::Label::new(RichText::new(more.join(" · ")).small().color(look::weak(ui))).truncate());
     });
+    show
 }
 
 /// A transfer another Carrick on this computer is running: where it stands,
@@ -2327,7 +2590,8 @@ fn elsewhere_card(ui: &mut Ui, record: &Record, progress: Option<&Progress>) {
                     ui.label(RichText::new(format!("{}, {}", fmt::files(files), fmt::bytes(total))).color(look::weak(ui)));
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(format!("{what} {name}")).strong().size(16.0)).truncate());
+                    look::role_tag(ui, what);
+                    ui.add(egui::Label::new(RichText::new(name).strong().size(16.0)).truncate());
                 });
             });
         });

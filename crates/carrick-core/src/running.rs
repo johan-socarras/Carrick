@@ -76,6 +76,9 @@ pub struct ReceiverProgress {
     /// It paused on its side, at have, and comes back when resumed there.
     #[serde(default)]
     pub paused: bool,
+    /// The name of its computer, when its Carrick says it (0.4.1 and later).
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,10 +195,26 @@ pub struct Finished {
     /// Whether data went straight from one computer to the other.
     #[serde(default)]
     pub direct: Option<bool>,
+    /// For a send: what was sent, to open its folder. Since 0.4.1.
+    #[serde(default)]
+    pub sources: Vec<PathBuf>,
+    /// The name of the computer at the other end (for a send, every
+    /// receiver that got everything), when its Carrick said it. Since 0.4.1.
+    #[serde(default)]
+    pub with: Option<String>,
+    /// The fastest it went, in bytes per second over a few seconds. Since
+    /// 0.4.1; `None` before, or when it was too quick to measure.
+    #[serde(default)]
+    pub peak: Option<u64>,
+    /// How many times the connection dropped and it carried on by itself in
+    /// the run that finished it. Since 0.4.1.
+    #[serde(default)]
+    pub interruptions: Option<u32>,
 }
 
-/// How many finished transfers the history keeps.
-pub const HISTORY_KEEPS: usize = 3;
+/// How many finished transfers the history keeps: the most the window lets
+/// anyone show (it shows 3 unless Settings says otherwise).
+pub const HISTORY_KEEPS: usize = 100;
 
 impl Home {
     fn history_path(&self) -> PathBuf {
@@ -254,6 +273,16 @@ impl Watch {
                 let routes: Vec<bool> = tally.receivers.values().filter(|r| r.done).filter_map(|r| r.direct).collect();
                 (!routes.is_empty()).then(|| routes.iter().all(|d| *d))
             },
+            sources: if record.role == Role::Send { record.sources.clone() } else { Vec::new() },
+            with: if record.role == Role::Receive {
+                tally.sender.clone()
+            } else {
+                let names: Vec<&str> =
+                    tally.receivers.values().filter(|r| r.done).filter_map(|r| r.name.as_deref()).collect();
+                (!names.is_empty()).then(|| names.join(", "))
+            },
+            peak: tally.peak.map(|p| p as u64),
+            interruptions: Some(tally.interruptions),
         });
     }
 }
@@ -306,6 +335,12 @@ struct Tally {
     /// When everything was there: the receive saved it, or a receiver of
     /// the send got it all (the last one).
     ended: Option<u64>,
+    /// For a receive: the name of the sender's computer.
+    sender: Option<String>,
+    /// The fastest speed measured, in bytes per second.
+    peak: Option<f64>,
+    /// Connections that dropped before the end and were carried on.
+    interruptions: u32,
 }
 
 impl Tally {
@@ -322,7 +357,17 @@ impl Tally {
             samples: VecDeque::new(),
             since: None,
             ended: None,
+            sender: None,
+            peak: None,
+            interruptions: 0,
         }
+    }
+
+    /// Bytes per second over the samples kept, when they span a second or more.
+    fn speed(&self) -> Option<f64> {
+        let ((t0, b0), (t1, b1)) = (self.samples.front()?, self.samples.back()?);
+        let seconds = t1.duration_since(*t0).as_secs_f64();
+        (seconds >= 1.0 && b1 > b0).then(|| (b1 - b0) as f64 / seconds)
     }
 
     fn moved(&self) -> u64 {
@@ -343,6 +388,9 @@ impl Tally {
         while self.samples.len() > 2 && self.samples.front().is_some_and(|(t, _)| now.duration_since(*t) > SPEED_WINDOW) {
             self.samples.pop_front();
         }
+        if let Some(speed) = self.speed() {
+            self.peak = Some(self.peak.map_or(speed, |p| p.max(speed)));
+        }
     }
 
     fn receiver(&mut self, id: &str) -> &mut ReceiverProgress {
@@ -354,6 +402,7 @@ impl Tally {
             connected: true,
             direct: None,
             paused: false,
+            name: None,
         })
     }
 
@@ -397,7 +446,17 @@ impl Tally {
                 r.have = r.total;
                 self.ended = Some(now_secs());
             }
-            Event::ReceiverLeft { receiver } => self.receiver(receiver).connected = false,
+            Event::ReceiverName { receiver, name } => self.receiver(receiver).name = Some(name.clone()),
+            Event::ReceiverLeft { receiver } => {
+                let giving_way = self.stage == Stage::Paused;
+                let r = self.receiver(receiver);
+                r.connected = false;
+                // Leaving before the end, without pausing there and without
+                // this send giving way to another, is a drop.
+                if !r.done && !r.paused && !giving_way {
+                    self.interruptions += 1;
+                }
+            }
             Event::Queued { name, files, total, .. } => {
                 self.stage = Stage::Queued;
                 self.name = name.clone();
@@ -409,6 +468,7 @@ impl Tally {
                 self.samples.clear();
             }
             Event::Connecting { .. } => self.stage = Stage::Looking,
+            Event::SenderName { name } => self.sender = Some(name.clone()),
             Event::Connected { route } => {
                 self.direct = Some(*route == Route::Direct);
                 self.was_direct = self.direct;
@@ -446,6 +506,11 @@ impl Tally {
                 self.sample(now);
             }
             Event::Waiting { reason, .. } => {
+                // A connection lost while copying; waiting again before it
+                // came back is the same interruption.
+                if matches!(self.stage, Stage::Receiving | Stage::Checking) {
+                    self.interruptions += 1;
+                }
                 self.stage = Stage::Waiting { reason: reason.clone() };
                 self.direct = None;
                 self.samples.clear();
@@ -456,15 +521,9 @@ impl Tally {
     }
 
     fn progress(&self, now: Instant) -> Progress {
-        let speed = match (self.samples.front(), self.samples.back()) {
-            (Some((t0, b0)), Some((t1, b1))) => {
-                let seconds = t1.duration_since(*t0).as_secs_f64();
-                // Nothing new for a while: there is no speed "now".
-                let fresh = now.duration_since(*t1) < Duration::from_secs(5);
-                (fresh && seconds >= 1.0 && b1 > b0).then(|| (b1 - b0) as f64 / seconds)
-            }
-            _ => None,
-        };
+        // Nothing new for a while: there is no speed "now".
+        let fresh = self.samples.back().is_some_and(|(t1, _)| now.duration_since(*t1) < Duration::from_secs(5));
+        let speed = self.speed().filter(|_| fresh);
         let (have, total) = if self.receivers.is_empty() {
             (self.have, self.total)
         } else {

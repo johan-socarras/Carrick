@@ -51,7 +51,7 @@ use crate::{
     lan,
     manifest::{local_path, FileEntry, Manifest},
     net::{self, NetOptions, NetSummary, NetWatch, RelayChoice},
-    proto::{self, ClientMsg, Hello, Peer, Reply, ReplyV1, ServerMsg, Welcome, ALPN},
+    proto::{self, ClientMsg, Hello, Peer, Reply, ReplyV1, ReplyV2, ServerMsg, Welcome, ALPN},
     running,
     send::{first_child, load_listing},
 };
@@ -429,14 +429,18 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
 /// connections that only fetch pieces.
 async fn handshake(endpoint: &Endpoint, conn: &Connection, auth_key: &[u8; 32], serves: bool, net: Option<NetSummary>) -> Result<(SendStream, RecvStream, Welcome), Stop> {
     let (mut send, mut recv) = conn.open_bi().await.map_err(|e| retry(anyhow!("connection lost: {e}")))?;
+    // The computer's name goes, like the network, only on the connection
+    // that is the receive's own.
+    let computer = net.as_ref().and_then(|_| crate::home::computer_name());
     let hello = Hello {
         version: proto::VERSION,
         token: proto::auth_token(auth_key, &endpoint.id(), &conn.remote_id()),
         serves,
         net,
+        computer,
     };
     proto::write_frame(&mut send, &hello).await.map_err(retry)?;
-    let reply: Reply = tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_frame_or_older::<Reply, ReplyV1>(&mut recv))
+    let reply: Reply = tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_frame_or_older::<Reply, ReplyV2, ReplyV1>(&mut recv))
         .await
         .map_err(|_| retry(anyhow!("the other side did not answer")))?
         .map_err(retry)?;
@@ -484,6 +488,9 @@ impl Session<'_> {
         let (mut send, recv, welcome) =
             handshake(&self.endpoint, &conn, &self.access.auth_key, true, Some(self.net_watch.summary())).await?;
         let root = Hash::from_bytes(welcome.root);
+        if let Some(name) = welcome.computer.clone().filter(|_| welcome.origin) {
+            emit(&self.events, Event::SenderName { name });
+        }
         if let Some(expected) = self.access.root {
             if expected != welcome.root {
                 return Err(fatal(anyhow!("the sender offers different content than this ticket names")));

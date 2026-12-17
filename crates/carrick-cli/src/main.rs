@@ -805,6 +805,8 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
                 say(&bar, format!("  > {receiver} is reached {how}"));
             }
             Event::ReceiverRelayWhy { receiver, why } => say(&bar, format!("  > {receiver}: {why}")),
+            Event::ReceiverName { receiver, name } => say(&bar, format!("  > {receiver} is {name}")),
+            Event::SenderName { name } => say(&bar, format!("Sent from {name}")),
             Event::ReceiverProgress { receiver, have, total } => {
                 let percent = if total == 0 { 100 } else { have * 100 / total };
                 let previous = receivers.insert(receiver.clone(), percent);

@@ -368,6 +368,9 @@ impl JobView {
             Event::ReceiverRelayWhy { receiver, why } => {
                 self.receiver(&receiver).why = Some(why);
             }
+            // The names of the computers are for History, which the core
+            // writes.
+            Event::ReceiverName { .. } | Event::SenderName { .. } => {}
             Event::ReceiverProgress { receiver, have, total } => {
                 self.receiver_pace.entry(receiver.clone()).or_default().add(now, have);
                 let r = self.receiver(&receiver);
@@ -505,6 +508,21 @@ impl JobView {
             Phase::Stopped if self.kind == Kind::Receive && self.have > 0 => Some(fmt::fraction(self.have, self.total)),
             _ => None,
         }
+    }
+
+    /// What it is doing, for the tag before the name: "Sending", "Sent"…
+    pub fn verb(&self) -> &'static str {
+        match (self.kind, self.phase == Phase::Done) {
+            (Kind::Send, false) => "Sending",
+            (Kind::Send, true) => "Sent",
+            (Kind::Receive, false) => "Receiving",
+            (Kind::Receive, true) => "Received",
+        }
+    }
+
+    /// The name, or "…" before the core has told it.
+    pub fn shown_name(&self) -> &str {
+        if self.name.is_empty() { "…" } else { &self.name }
     }
 
     /// The name to show, before the core has told it.

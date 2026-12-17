@@ -70,6 +70,30 @@ Filename: "{app}\carrick-gui.exe"; Description: "{cm:LaunchProgram,Carrick}"; Fl
 Filename: "{app}\carrick-gui.exe"; Flags: nowait; Check: Relaunch
 
 [Code]
+var
+  FirstInstall: Boolean;
+
+// Whether Carrick was installed here before (an update) or not. Read before
+// anything is installed: setup writes the key it looks for.
+function InitializeSetup: Boolean;
+var
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6D3B1C52-7A41-4E36-9B0E-2C8F4A1D7E05}_is1';
+  FirstInstall := not (RegKeyExists(HKEY_CURRENT_USER, Key) or RegKeyExists(HKEY_LOCAL_MACHINE, Key));
+  Result := True;
+end;
+
+// "Start with Windows" comes on with the first install. An update leaves it
+// as it was: whoever turned it off keeps it off. Carrick started this way
+// only stays open when a restart or a power cut interrupted a transfer.
+procedure StartWithWindows;
+begin
+  if not FirstInstall then exit;
+  RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Carrick',
+    '"' + ExpandConstant('{app}\carrick-gui.exe') + '" --background');
+end;
+
 function Relaunch: Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
@@ -166,6 +190,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then begin
     AddToPath(ExpandConstant('{app}'));
+    StartWithWindows;
     LetThroughFirewall;
   end;
 end;

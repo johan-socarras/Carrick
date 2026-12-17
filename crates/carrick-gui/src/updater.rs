@@ -48,6 +48,9 @@ pub struct Updater {
     waited: Option<Instant>,
     /// Looking for new versions by itself, as saved; "Look now" works anyway.
     pub enabled: bool,
+    /// A newer version found is downloaded and installed without waiting for
+    /// "Update now", as saved. Off unless the person turns it on.
+    pub by_itself: bool,
     /// "Later" was pressed: no notice at the top until the window opens again.
     pub later: bool,
 }
@@ -65,6 +68,7 @@ impl Updater {
             looked: None,
             waited: None,
             enabled: update::enabled(home),
+            by_itself: update::installs_by_itself(home),
             later: false,
         }
     }
@@ -160,6 +164,11 @@ impl Updater {
             window_transfers == 0 && !update::transfers_running(home),
             "a transfer is running on this computer: go back when it ends, or stop it first (it can be continued)"
         );
+        // Going back while new versions install by themselves would bring
+        // the newer one straight back: going back turns that off.
+        if self.by_itself {
+            self.set_by_itself(home, false)?;
+        }
         let version = update::go_back(home, true)?;
         *self.state.lock().expect("lock") = UpdateState::Installing { version: version.to_string() };
         Ok(true)
@@ -177,6 +186,12 @@ impl Updater {
                     return self.install(version, &installer);
                 }
             }
+            return false;
+        }
+        // Installing by itself: what "Update now" does, as soon as it is
+        // found. It still waits for the transfers to end, as above.
+        if self.by_itself && matches!(self.state(), UpdateState::Available { installable: true, .. }) {
+            self.update_now(runtime, home, ctx);
             return false;
         }
         if !self.enabled {
@@ -211,6 +226,12 @@ impl Updater {
         if !on && matches!(self.state(), UpdateState::Checking | UpdateState::UpToDate | UpdateState::Failed(_)) {
             *self.state.lock().expect("lock") = UpdateState::Idle;
         }
+        Ok(())
+    }
+
+    pub fn set_by_itself(&mut self, home: &Home, on: bool) -> anyhow::Result<()> {
+        update::set_installs_by_itself(home, on)?;
+        self.by_itself = on;
         Ok(())
     }
 

@@ -25,7 +25,7 @@ use tokio::sync::watch;
 use crate::{
     events::{emit, Event, EventTx},
     net::{self, NetSummary},
-    proto::{self, ClientMsg, Hello, HelloV1, Peer, Reply, ServerMsg, Welcome},
+    proto::{self, ClientMsg, Hello, HelloV1, HelloV2, Peer, Reply, ServerMsg, Welcome},
 };
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
@@ -148,7 +148,7 @@ impl Gate {
         let (mut send, mut recv) =
             tokio::time::timeout(HANDSHAKE_TIMEOUT, conn.accept_bi()).await??;
         let hello: Hello =
-            tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_frame_or_older::<Hello, HelloV1>(&mut recv)).await??;
+            tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_frame_or_older::<Hello, HelloV2, HelloV1>(&mut recv)).await??;
 
         let refusal = if hello.version != proto::VERSION {
             Some("the other side runs an incompatible Carrick version")
@@ -172,6 +172,7 @@ impl Gate {
             origin: inner.origin,
             peers: self.peers_for(&remote),
             net: Some(inner.net.borrow().clone()),
+            computer: crate::home::computer_name(),
         };
         proto::write_frame(&mut send, &Reply::Welcome(welcome)).await?;
 
@@ -186,6 +187,9 @@ impl Gate {
         let (_route, _why) = if inner.origin && first_connection {
             let receiver = remote.fmt_short().to_string();
             emit(&inner.events, Event::ReceiverJoined { receiver: receiver.clone() });
+            if let Some(name) = hello.computer.clone() {
+                emit(&inner.events, Event::ReceiverName { receiver: receiver.clone(), name });
+            }
             let events = inner.events.clone();
             let route = net::watch_route(conn.clone(), {
                 let receiver = receiver.clone();

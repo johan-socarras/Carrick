@@ -76,6 +76,15 @@ fn every_screen_to_an_image() {
     shoot(&mut a, "01-send");
     drop_on(&mut a, &[source.clone(), video.clone()]);
     shoot(&mut a, "02-send-chosen");
+    // A long name from a long folder, as from a network share: cut short,
+    // with "Now" left where it was.
+    let deep = tmp.path().join("videos").join("LMMM").join("VIDEOS-2026").join("HOU#60_12-12-2026 to 12-13-2026");
+    std::fs::create_dir_all(&deep).unwrap();
+    let long = deep.join("Camera30_HOU60_HOU60_20261212035000_20261212040959_88621.mp4");
+    std::fs::write(&long, b"x").unwrap();
+    let mut l = drawable(&tmp.path().join("home-l"), egui::Theme::Light);
+    drop_on(&mut l, &[long]);
+    shoot(&mut l, "02b-send-long-name");
 
     // A four-word code, in both themes. Without a relay nothing reaches it
     // from outside, but the code is real and so is the screen.
@@ -153,13 +162,19 @@ fn every_screen_to_an_image() {
     wait_both(&mut a, &mut q, "the files to arrive", |_, q| receiving(q).phase.is_over());
     shoot(&mut q, "16-receive-kept-both");
 
-    // About, in light and in dark.
-    tab(&mut q, "About");
-    shoot(&mut q, "17-about");
-    q.get_by_label(&egui::ThemePreference::Dark.icon().to_string()).click_accesskit();
-    shoot(&mut q, "18-about-dark");
+    // Settings, one tab after another, in light; General in dark too.
     tab(&mut q, "Settings");
-    shoot(&mut q, "18b-settings-dark");
+    shoot(&mut q, "17-settings");
+    q.get_by_label(&format!("{} Dark", egui::ThemePreference::Dark.icon())).click_accesskit();
+    shoot(&mut q, "18-settings-dark");
+    q.get_by_label(&format!("{} Light", egui::ThemePreference::Light.icon())).click_accesskit();
+    for (n, name) in ["Transfers", "History", "Updates", "About"].iter().enumerate() {
+        if q.query_by_label(&format!("Settings: {name}")).is_some() {
+            tab(&mut q, &format!("Settings: {name}"));
+            shoot(&mut q, &format!("17{}-settings-{}", (b'a' + n as u8) as char, name.to_lowercase()));
+        }
+    }
+    tab(&mut q, "Settings: General");
 
     // Someone has it all: stopped, the send ends and goes to the history.
     button(&mut a, "Stop offering");

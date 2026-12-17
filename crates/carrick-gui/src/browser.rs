@@ -12,7 +12,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use eframe::egui::{self, vec2, Align, Layout, RichText, ScrollArea, TextEdit, Ui};
+use eframe::egui::{self, vec2, Align, Layout, Rect, RichText, Role, ScrollArea, Sense, TextEdit, Ui, WidgetInfo};
 
 use crate::{fmt, look};
 
@@ -51,7 +51,20 @@ pub struct Browser {
     drives: Vec<(String, PathBuf)>,
     /// The title of its window.
     title: String,
+    /// Where a Shift+click range starts: the line clicked last.
+    anchor: Option<PathBuf>,
+    /// What was ticked before the last plain click, so a double click on a
+    /// folder only opens it.
+    before_click: Option<Vec<(PathBuf, bool)>>,
+    /// Its title bar was told the theme once it had the focus.
+    title_bar_told: bool,
+    /// The title bars are to be drawn again this frame (see `titlebar`).
+    title_bar_redraw: bool,
 }
+
+/// What pressing Add to send with nothing ticked says, and for how long.
+const NOTHING_PICKED: &str = "Please select files or folders first.";
+const NOTE_SECONDS: f64 = 4.0;
 
 const ROW: f32 = 28.0;
 const SIZE_W: f32 = 90.0;
@@ -87,7 +100,11 @@ impl Browser {
             sizes: Arc::default(),
             places,
             drives: drives(),
-            title: "Choose what to send — Carrick".into(),
+            title: "Carrick explorer - Choose what to send".into(),
+            anchor: None,
+            before_click: None,
+            title_bar_told: false,
+            title_bar_redraw: false,
         };
         browser.load(first);
         browser
@@ -172,6 +189,45 @@ impl Browser {
         }
     }
 
+    /// Unticks what is ticked in the folder on screen; what was ticked in
+    /// other folders stays.
+    fn clear_here(&mut self) {
+        let cwd = self.cwd.clone();
+        self.picked.retain(|(p, _)| p.parent() != Some(cwd.as_path()));
+    }
+
+    /// A click on a line, as in Windows' File Explorer: alone it selects only
+    /// that line, Ctrl adds or removes it, Shift selects from the line clicked
+    /// before to this one (with Ctrl, adding to what was selected).
+    pub fn click(&mut self, shown: &[Entry], at: usize, ctrl: bool, shift: bool, ctx: &egui::Context) {
+        let Some(entry) = shown.get(at) else { return };
+        self.before_click = None;
+        if shift {
+            let from = self
+                .anchor
+                .as_ref()
+                .and_then(|a| shown.iter().position(|e| &e.path == a))
+                .unwrap_or(at);
+            if !ctrl {
+                self.clear_here();
+            }
+            let (lo, hi) = (from.min(at), from.max(at));
+            for e in &shown[lo..=hi] {
+                self.set_picked(&e.path, e.dir, true, ctx);
+            }
+            return;
+        }
+        if ctrl {
+            let on = !self.is_picked(&entry.path);
+            self.set_picked(&entry.path, entry.dir, on, ctx);
+        } else {
+            self.before_click = Some(self.picked.clone());
+            self.clear_here();
+            self.set_picked(&entry.path, entry.dir, true, ctx);
+        }
+        self.anchor = Some(entry.path.clone());
+    }
+
     /// What goes to the send list: everything ticked, except what is already
     /// inside a ticked folder (it goes with the folder).
     pub fn chosen(&self) -> Vec<PathBuf> {
@@ -191,7 +247,7 @@ impl Browser {
     /// "3 selected — 1 file, 2 folders · 38.0 GiB".
     pub fn summary(&self) -> String {
         if self.picked.is_empty() {
-            return "Tick files and folders. Click a folder's name to open it.".to_string();
+            return "Click to select, Ctrl or Shift for more. Double-click a folder to open it.".to_string();
         }
         let folders = self.picked.iter().filter(|(_, d)| *d).count();
         let files = self.picked.len() - folders;
@@ -251,6 +307,15 @@ impl Browser {
             .with_icon(Arc::new(icon));
         let id = egui::ViewportId::from_hash_of("choose-in-pc");
         ctx.show_viewport_immediate(id, builder, |ui, class| {
+            // A window of its own starts with the system's title bar, like
+            // Carrick's: it gets the theme chosen once it has the focus.
+            if class != egui::ViewportClass::EmbeddedWindow {
+                crate::titlebar::keep_in(ui.ctx(), std::mem::take(&mut self.title_bar_redraw));
+                if look::tell_title_bar(ui.ctx(), &mut self.title_bar_told) {
+                    self.title_bar_redraw = true;
+                    ui.ctx().request_repaint();
+                }
+            }
             let closing = ui
                 .ctx()
                 .input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape));
@@ -274,6 +339,7 @@ impl Browser {
 
     fn contents(&mut self, ui: &mut Ui) -> Outcome {
         let mut outcome = Outcome::Open;
+        let mut add_now = false;
         let width = ui.available_width();
         self.top_bar(ui);
         if let Some(problem) = &self.problem {
@@ -298,19 +364,34 @@ impl Browser {
                 Layout::top_down(Align::Min),
                 |ui| {
                     ui.set_min_size(vec2(ui.available_width(), body));
-                    self.list(ui, body);
+                    add_now = self.list(ui, body);
                 },
             );
         });
+        if add_now && !self.picked.is_empty() {
+            outcome = Outcome::Add(self.chosen());
+        }
         ui.separator();
+        let note_id = egui::Id::unique("carrick-browser-nothing-picked");
+        let now = ui.input(|i| i.time);
+        let note = ui
+            .data(|d| d.get_temp::<f64>(note_id))
+            .filter(|until| now < *until && self.picked.is_empty());
         ui.horizontal(|ui| {
-            ui.label(RichText::new(self.summary()).color(look::weak(ui)));
+            if let Some(until) = note {
+                ui.label(RichText::new(format!("⚠ {NOTHING_PICKED}")).color(ui.visuals().error_fg_color));
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(until - now));
+            } else {
+                ui.label(RichText::new(self.summary()).color(look::weak(ui)));
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let add =
-                    egui::Button::new(RichText::new("Add to send").color(egui::Color32::WHITE))
-                        .fill(look::accent(ui));
-                if ui.add_enabled(!self.picked.is_empty(), add).clicked() {
+                let (add, pressed_anyway) =
+                    look::gradient_pressable(ui, !self.picked.is_empty(), "Add to send", vec2(0.0, 30.0));
+                if add.clicked() {
                     outcome = Outcome::Add(self.chosen());
+                }
+                if pressed_anyway {
+                    ui.data_mut(|d| d.insert_temp(note_id, now + NOTE_SECONDS));
                 }
                 if ui.button("Cancel").clicked() {
                     outcome = Outcome::Cancel;
@@ -411,7 +492,9 @@ impl Browser {
         }
     }
 
-    fn list(&mut self, ui: &mut Ui, height: f32) {
+    /// The lines of the folder. True when a file was double-clicked: it goes
+    /// to the send at once, as Add to send does.
+    fn list(&mut self, ui: &mut Ui, height: f32) -> bool {
         let needle = self.search.to_lowercase();
         let shown: Vec<Entry> = self
             .entries
@@ -424,18 +507,15 @@ impl Browser {
         // The header, with a box that ticks everything shown.
         ui.horizontal(|ui| {
             let mut all = !shown.is_empty() && shown.iter().all(|e| self.is_picked(&e.path));
-            if ui
-                .add_enabled(!shown.is_empty(), egui::Checkbox::without_text(&mut all))
-                .on_hover_text("Select all")
-                .changed()
-            {
+            let select_all = egui::Checkbox::new(&mut all, RichText::new("Select all").small().color(weak));
+            if ui.add_enabled(!shown.is_empty(), select_all).changed() {
                 for e in &shown {
                     self.set_picked(&e.path, e.dir, all, &ctx);
                 }
             }
             columns(
                 ui,
-                RichText::new("Name").small().color(weak),
+                RichText::new(""),
                 RichText::new("Size").small().color(weak),
                 RichText::new("Modified").small().color(weak),
             );
@@ -450,23 +530,53 @@ impl Browser {
                 })
                 .color(weak),
             );
-            return;
+            return false;
         }
         let mut open = None;
+        let mut add_now = false;
+        let mut clicked: Option<(usize, bool, bool)> = None;
+        let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
         let sizes = self.sizes.lock().expect("sizes").clone();
         ScrollArea::vertical()
             .id_salt("entries")
             .max_height(height - 50.0)
             .auto_shrink(false)
             .show_rows(ui, ROW, shown.len(), |ui, rows| {
-                for e in &shown[rows] {
+                for at in rows {
+                    let e = &shown[at];
+                    let on = self.is_picked(&e.path);
+                    // The whole line answers clicks, as in File Explorer; the
+                    // box, drawn over it, still ticks on its own.
+                    let line = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), ROW));
+                    let row = ui.interact(line, ui.scope_id().with(("line", &e.path)), Sense::click());
+                    let label = format!("{} {}", if e.dir { "🗀" } else { "🗋" }, e.name);
+                    row.widget_info(|| WidgetInfo::selected(Role::ListItem, true, on, &label));
+                    if on {
+                        ui.painter().rect_filled(line, 4, look::accent(ui).gamma_multiply(0.14));
+                    } else if row.hovered() {
+                        ui.painter().rect_filled(line, 4, ui.visuals().widgets.hovered.weak_bg_fill);
+                    }
+                    if row.double_clicked() {
+                        if e.dir {
+                            // The first click selected it: only opening was meant.
+                            if let Some(before) = self.before_click.take() {
+                                self.picked = before;
+                            }
+                            open = Some(e.path.clone());
+                        } else {
+                            add_now = true;
+                        }
+                    } else if row.clicked() {
+                        clicked = Some((at, ctrl, shift));
+                    }
                     ui.horizontal(|ui| {
                         ui.set_height(ROW);
-                        let mut on = self.is_picked(&e.path);
-                        if ui.add(egui::Checkbox::without_text(&mut on)).changed() {
-                            self.set_picked(&e.path, e.dir, on, &ctx);
+                        let mut ticked = on;
+                        if ui.add(egui::Checkbox::without_text(&mut ticked)).changed() {
+                            self.set_picked(&e.path, e.dir, ticked, &ctx);
+                            self.anchor = Some(e.path.clone());
+                            self.before_click = None;
                         }
-                        let icon = if e.dir { "🗀" } else { "🗋" };
                         let size = match (e.dir, e.size) {
                             (false, Some(n)) => fmt::bytes(n),
                             (true, _) if on => match sizes.get(&e.path).copied().flatten() {
@@ -476,45 +586,38 @@ impl Browser {
                             _ => String::new(),
                         };
                         let date = e.modified.map(day).unwrap_or_default();
-                        let name = RichText::new(format!("{icon} {}", e.name));
-                        if columns(
-                            ui,
-                            name,
-                            RichText::new(size).color(weak),
-                            RichText::new(date).color(weak),
-                        ) && e.dir
-                        {
-                            open = Some(e.path.clone());
-                        }
+                        columns(ui, RichText::new(label.clone()), RichText::new(size).color(weak), RichText::new(date).color(weak));
                     });
                 }
             });
+        if let Some((at, ctrl, shift)) = clicked {
+            self.click(&shown, at, ctrl, shift, &ctx);
+        }
         if let Some(dir) = open {
             self.go(dir);
         }
+        add_now
     }
 }
 
-/// Name, size and date in their columns; true when the name was clicked.
-fn columns(ui: &mut Ui, name: RichText, size: RichText, date: RichText) -> bool {
+/// Name, size and date in their columns. Only words: the line under them
+/// takes the clicks.
+fn columns(ui: &mut Ui, name: RichText, size: RichText, date: RichText) {
     let name_w = (ui.available_width() - SIZE_W - DATE_W - 16.0).max(80.0);
-    let clicked = ui
-        .allocate_ui_with_layout(
-            vec2(name_w, ROW),
-            Layout::left_to_right(Align::Center),
-            |ui| {
-                ui.set_width(name_w);
-                ui.add(egui::Button::new(name).frame(false).truncate())
-                    .clicked()
-            },
-        )
-        .inner;
+    ui.allocate_ui_with_layout(
+        vec2(name_w, ROW),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.set_width(name_w);
+            ui.add(egui::Label::new(name).truncate().selectable(false).sense(Sense::hover()));
+        },
+    );
     ui.allocate_ui_with_layout(
         vec2(SIZE_W, ROW),
         Layout::right_to_left(Align::Center),
         |ui| {
             ui.set_width(SIZE_W);
-            ui.label(size);
+            ui.add(egui::Label::new(size).selectable(false));
         },
     );
     ui.allocate_ui_with_layout(
@@ -522,10 +625,9 @@ fn columns(ui: &mut Ui, name: RichText, size: RichText, date: RichText) -> bool 
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.set_width(DATE_W);
-            ui.label(date);
+            ui.add(egui::Label::new(date).selectable(false));
         },
     );
-    clicked
 }
 
 /// The last part of a path for the trail: `C:` for a drive, `/` for the root.

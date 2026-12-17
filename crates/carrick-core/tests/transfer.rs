@@ -310,14 +310,23 @@ async fn a_send_waits_its_turn_and_can_give_way() {
     assert_eq!((got[0].role, got[0].files, got[0].dest.as_deref()), (Role::Receive, 6, Some(dest.as_path())));
     assert_eq!(got[0].direct, Some(true));
     assert!(got[0].ended >= got[0].started);
+    // What 0.4.1 adds: the other computer's name both ways, what was sent,
+    // and no interruption (pausing the send is not one).
+    let me = carrick_core::home::computer_name();
+    assert!(me.is_some(), "this computer has a name");
+    assert_eq!((got[0].with.clone(), sent[0].with.clone()), (me.clone(), me));
+    assert!(matches!(sent[0].sources.as_slice(), [one] if one.ends_with("photos")), "{:?}", sent[0].sources);
+    assert!(got[0].sources.is_empty());
+    assert_eq!((got[0].interruptions, sent[0].interruptions), (Some(0), Some(0)));
 }
 
-/// The history keeps the last three, newest first.
+/// The history keeps the last HISTORY_KEEPS, newest first.
 #[test]
-fn the_history_keeps_the_last_three() {
+fn the_history_keeps_the_last_ones() {
     let tmp = tempfile::tempdir().unwrap();
     let home = Home::at(tmp.path()).unwrap();
-    for n in 0..5u64 {
+    let keeps = carrick_core::running::HISTORY_KEEPS as u64;
+    for n in 0..keeps + 2 {
         home.remember(carrick_core::running::Finished {
             role: Role::Receive,
             name: format!("t{n}"),
@@ -329,10 +338,16 @@ fn the_history_keeps_the_last_three() {
             dest: None,
             receivers: 0,
             direct: None,
+            sources: Vec::new(),
+            with: None,
+            peak: None,
+            interruptions: None,
         });
     }
     let names: Vec<String> = home.history().into_iter().map(|f| f.name).collect();
-    assert_eq!(names, ["t4", "t3", "t2"]);
+    assert_eq!(names.len(), keeps as usize);
+    assert_eq!(names.first().map(String::as_str), Some(format!("t{}", keeps + 1).as_str()));
+    assert_eq!(names.last().map(String::as_str), Some("t2"));
 }
 
 /// A folder's hidden desktop.ini arrives hidden, not as a stray file.

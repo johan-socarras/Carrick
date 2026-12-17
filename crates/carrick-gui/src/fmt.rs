@@ -52,6 +52,47 @@ pub fn ago(seconds: u64) -> String {
     }
 }
 
+/// How long something took, to the second: `1 s`, `1 min 01 s`,
+/// `16 min 37 s`, `1 h 05 min 12 s`.
+pub fn took_exactly(seconds: u64) -> String {
+    let (h, m, s) = (seconds / 3600, (seconds % 3600) / 60, seconds % 60);
+    if h > 0 {
+        format!("{h} h {m:02} min {s:02} s")
+    } else if m > 0 {
+        format!("{m} min {s:02} s")
+    } else {
+        format!("{} s", s.max(1))
+    }
+}
+
+/// A moment, in this computer's time zone.
+pub fn local(secs: u64) -> chrono::DateTime<chrono::Local> {
+    chrono::DateTime::from_timestamp(secs as i64, 0)
+        .unwrap_or_default()
+        .with_timezone(&chrono::Local)
+}
+
+/// `Dec 15, 2026, 9:14 PM`: the day and the time of a transfer.
+pub fn day_and_time<Tz: chrono::TimeZone>(at: &chrono::DateTime<Tz>) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    at.format("%b %-d, %Y, %-I:%M %p").to_string()
+}
+
+/// `Dec 15, 9:14:02 PM`, with the year only when it is not `this_year`.
+pub fn moment<Tz: chrono::TimeZone>(at: &chrono::DateTime<Tz>, this_year: i32) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    use chrono::Datelike;
+    if at.year() == this_year {
+        at.format("%b %-d, %-I:%M:%S %p").to_string()
+    } else {
+        at.format("%b %-d, %Y, %-I:%M:%S %p").to_string()
+    }
+}
+
 /// `n file` or `n files`.
 pub fn files(n: u64) -> String {
     if n == 1 {
@@ -102,6 +143,20 @@ mod tests {
         assert_eq!(ago(3 * 3600), "3 h ago");
         assert_eq!(ago(30 * 3600), "yesterday");
         assert_eq!(ago(4 * 86_400), "4 days ago");
+    }
+
+    #[test]
+    fn exact_times_and_moments() {
+        assert_eq!(took_exactly(0), "1 s");
+        assert_eq!(took_exactly(61), "1 min 01 s");
+        assert_eq!(took_exactly(16 * 60 + 37), "16 min 37 s");
+        assert_eq!(took_exactly(3600 + 5 * 60 + 12), "1 h 05 min 12 s");
+        let zone = chrono::FixedOffset::west_opt(6 * 3600).unwrap();
+        // 2026-12-16 03:14:02 UTC is 9:14:02 PM the day before, six hours west.
+        let at = chrono::DateTime::from_timestamp(1_797_390_842, 0).unwrap().with_timezone(&zone);
+        assert_eq!(day_and_time(&at), "Dec 15, 2026, 9:14 PM");
+        assert_eq!(moment(&at, 2026), "Dec 15, 9:14:02 PM");
+        assert_eq!(moment(&at, 2027), "Dec 15, 2026, 9:14:02 PM");
     }
 
     #[test]

@@ -39,6 +39,9 @@ pub struct Hello {
     pub serves: bool,
     /// How the network of the side that dialed looks. Since 0.3.0.
     pub net: Option<NetSummary>,
+    /// The name of the computer that dialed, for the other side's History.
+    /// Since 0.4.1.
+    pub computer: Option<String>,
 }
 
 /// Answer to [`Hello`].
@@ -59,6 +62,9 @@ pub struct Welcome {
     pub peers: Vec<Peer>,
     /// How the network of the answering side looks. Since 0.3.0.
     pub net: Option<NetSummary>,
+    /// The name of the answering computer, for the other side's History.
+    /// Since 0.4.1.
+    pub computer: Option<String>,
 }
 
 /// [`Hello`] as Carrick sent it up to 0.2.x.
@@ -71,7 +77,22 @@ pub struct HelloV1 {
 
 impl From<HelloV1> for Hello {
     fn from(old: HelloV1) -> Self {
-        Self { version: old.version, token: old.token, serves: old.serves, net: None }
+        Self { version: old.version, token: old.token, serves: old.serves, net: None, computer: None }
+    }
+}
+
+/// [`Hello`] as Carrick sent it from 0.3.0 to 0.4.0.
+#[derive(Debug, Deserialize)]
+pub struct HelloV2 {
+    version: u32,
+    token: [u8; 32],
+    serves: bool,
+    net: Option<NetSummary>,
+}
+
+impl From<HelloV2> for Hello {
+    fn from(old: HelloV2) -> Self {
+        Self { version: old.version, token: old.token, serves: old.serves, net: old.net, computer: None }
     }
 }
 
@@ -92,8 +113,36 @@ pub struct WelcomeV1 {
 impl From<ReplyV1> for Reply {
     fn from(old: ReplyV1) -> Self {
         match old {
-            ReplyV1::Welcome(w) => Reply::Welcome(Welcome { root: w.root, origin: w.origin, peers: w.peers, net: None }),
+            ReplyV1::Welcome(w) => {
+                Reply::Welcome(Welcome { root: w.root, origin: w.origin, peers: w.peers, net: None, computer: None })
+            }
             ReplyV1::Reject(reason) => Reply::Reject(reason),
+        }
+    }
+}
+
+/// [`Reply`] as Carrick sent it from 0.3.0 to 0.4.0.
+#[derive(Debug, Deserialize)]
+pub enum ReplyV2 {
+    Welcome(WelcomeV2),
+    Reject(String),
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WelcomeV2 {
+    root: [u8; 32],
+    origin: bool,
+    peers: Vec<Peer>,
+    net: Option<NetSummary>,
+}
+
+impl From<ReplyV2> for Reply {
+    fn from(old: ReplyV2) -> Self {
+        match old {
+            ReplyV2::Welcome(w) => {
+                Reply::Welcome(Welcome { root: w.root, origin: w.origin, peers: w.peers, net: w.net, computer: None })
+            }
+            ReplyV2::Reject(reason) => Reply::Reject(reason),
         }
     }
 }
@@ -193,17 +242,31 @@ pub async fn read_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<T>
 }
 
 /// Reads one message that an older Carrick sends without its last fields:
-/// as `T` when it has them, or else as `Old`.
-pub async fn read_frame_or_older<T: DeserializeOwned, Old: DeserializeOwned + Into<T>>(recv: &mut RecvStream) -> Result<T> {
+/// as `T` when it has them, or else as `Mid` (0.3.0 to 0.4.0), or else as
+/// `Old` (up to 0.2.x).
+pub async fn read_frame_or_older<T, Mid, Old>(recv: &mut RecvStream) -> Result<T>
+where
+    T: DeserializeOwned,
+    Mid: DeserializeOwned + Into<T>,
+    Old: DeserializeOwned + Into<T>,
+{
     let body = read_body(recv).await?;
-    decode_or_older::<T, Old>(&body)
+    decode_or_older::<T, Mid, Old>(&body)
 }
 
-fn decode_or_older<T: DeserializeOwned, Old: DeserializeOwned + Into<T>>(body: &[u8]) -> Result<T> {
-    match postcard::from_bytes::<T>(body) {
-        Ok(msg) => Ok(msg),
-        Err(_) => Ok(postcard::from_bytes::<Old>(body).context("decode message")?.into()),
+fn decode_or_older<T, Mid, Old>(body: &[u8]) -> Result<T>
+where
+    T: DeserializeOwned,
+    Mid: DeserializeOwned + Into<T>,
+    Old: DeserializeOwned + Into<T>,
+{
+    if let Ok(msg) = postcard::from_bytes::<T>(body) {
+        return Ok(msg);
     }
+    if let Ok(msg) = postcard::from_bytes::<Mid>(body) {
+        return Ok(msg.into());
+    }
+    Ok(postcard::from_bytes::<Old>(body).context("decode message")?.into())
 }
 
 async fn read_body(recv: &mut RecvStream) -> Result<Vec<u8>> {
@@ -269,37 +332,84 @@ mod tests {
         serves: bool,
     }
 
+    /// From 0.3.0 to 0.4.0 they had `net` but no computer name.
+    #[derive(Serialize)]
+    struct MidHello {
+        version: u32,
+        token: [u8; 32],
+        serves: bool,
+        net: Option<NetSummary>,
+    }
+
+    #[derive(Serialize)]
+    struct MidWelcome {
+        root: [u8; 32],
+        origin: bool,
+        peers: Vec<Peer>,
+        net: Option<NetSummary>,
+    }
+
+    #[derive(Serialize)]
+    enum MidReply {
+        Welcome(MidWelcome),
+        #[allow(dead_code)]
+        Reject(String),
+    }
+
+    #[derive(Deserialize)]
+    struct MidHelloRead {
+        #[allow(dead_code)]
+        version: u32,
+        #[allow(dead_code)]
+        token: [u8; 32],
+        #[allow(dead_code)]
+        serves: bool,
+        net: Option<NetSummary>,
+    }
+
     #[test]
     fn older_and_newer_versions_read_each_other() {
         let net = NetSummary { udp: Some(true), exits: vec!["198.51.100.20".parse().unwrap(), "203.0.113.45".parse().unwrap()] };
         let peer = Peer { id: [4u8; 32], relay: None, addrs: vec!["203.0.113.7:5000".parse().unwrap()] };
 
-        // A newer Carrick reads what an older one sends.
+        fn hello(body: &[u8]) -> Hello {
+            decode_or_older::<Hello, HelloV2, HelloV1>(body).unwrap()
+        }
+        fn reply(body: &[u8]) -> Reply {
+            decode_or_older::<Reply, ReplyV2, ReplyV1>(body).unwrap()
+        }
+
+        // A newer Carrick reads what one up to 0.2.x sends.
         let old = postcard::to_stdvec(&OldHello { version: VERSION, token: [7u8; 32], serves: true }).unwrap();
-        let hello = decode_or_older::<Hello, HelloV1>(&old).unwrap();
-        assert_eq!((hello.version, hello.token, hello.serves, hello.net), (VERSION, [7u8; 32], true, None));
+        let h = hello(&old);
+        assert_eq!((h.version, h.token, h.serves, h.net, h.computer), (VERSION, [7u8; 32], true, None, None));
         let old = postcard::to_stdvec(&OldReply::Welcome(OldWelcome { root: [5u8; 32], origin: true, peers: vec![peer.clone()] })).unwrap();
-        let Reply::Welcome(welcome) = decode_or_older::<Reply, ReplyV1>(&old).unwrap() else { panic!("a welcome") };
+        let Reply::Welcome(welcome) = reply(&old) else { panic!("a welcome") };
         assert_eq!((welcome.root, welcome.origin, welcome.peers, welcome.net), ([5u8; 32], true, vec![peer.clone()], None));
 
-        // And its own messages, with what the network looks like.
-        let new = postcard::to_stdvec(&Hello { version: VERSION, token: [7u8; 32], serves: false, net: Some(net.clone()) }).unwrap();
-        assert_eq!(decode_or_older::<Hello, HelloV1>(&new).unwrap().net, Some(net.clone()));
-        let new = postcard::to_stdvec(&Reply::Welcome(Welcome { root: [5u8; 32], origin: true, peers: vec![], net: Some(net.clone()) })).unwrap();
-        let Reply::Welcome(welcome) = decode_or_older::<Reply, ReplyV1>(&new).unwrap() else { panic!("a welcome") };
-        assert_eq!(welcome.net, Some(net));
+        // And what one from 0.3.0 to 0.4.0 sends: the network, no computer name.
+        let mid = postcard::to_stdvec(&MidHello { version: VERSION, token: [7u8; 32], serves: false, net: Some(net.clone()) }).unwrap();
+        let h = hello(&mid);
+        assert_eq!((h.net, h.computer), (Some(net.clone()), None));
+        let mid = postcard::to_stdvec(&MidReply::Welcome(MidWelcome { root: [5u8; 32], origin: true, peers: vec![], net: Some(net.clone()) })).unwrap();
+        let Reply::Welcome(welcome) = reply(&mid) else { panic!("a welcome") };
+        assert_eq!((welcome.net, welcome.computer), (Some(net.clone()), None));
+
+        // And its own messages, with the network and the computer's name.
+        let new = postcard::to_stdvec(&Hello { version: VERSION, token: [7u8; 32], serves: false, net: Some(net.clone()), computer: Some("OFICINA-PC".into()) }).unwrap();
+        let h = hello(&new);
+        assert_eq!((h.net, h.computer.as_deref()), (Some(net.clone()), Some("OFICINA-PC")));
+        let new = postcard::to_stdvec(&Reply::Welcome(Welcome { root: [5u8; 32], origin: true, peers: vec![], net: Some(net.clone()), computer: Some("DANY".into()) })).unwrap();
+        let Reply::Welcome(welcome) = reply(&new) else { panic!("a welcome") };
+        assert_eq!((welcome.net, welcome.computer.as_deref()), (Some(net.clone()), Some("DANY")));
 
         // An older Carrick reads a newer message: it stops at what it knows.
-        let read: OldHelloRead = postcard::from_bytes(&postcard::to_stdvec(&Hello {
-            version: VERSION,
-            token: [7u8; 32],
-            serves: true,
-            net: Some(NetSummary::default()),
-        })
-        .unwrap())
-        .unwrap();
+        let newest = postcard::to_stdvec(&Hello { version: VERSION, token: [7u8; 32], serves: true, net: Some(net.clone()), computer: Some("DANY".into()) }).unwrap();
+        let read: OldHelloRead = postcard::from_bytes(&newest).unwrap();
         assert_eq!((read.version, read.token, read.serves), (VERSION, [7u8; 32], true));
+        let read: MidHelloRead = postcard::from_bytes(&newest).unwrap();
+        assert_eq!(read.net, Some(net));
         let reject = postcard::to_stdvec(&Reply::Reject("wrong code".into())).unwrap();
-        assert!(matches!(decode_or_older::<Reply, ReplyV1>(&reject).unwrap(), Reply::Reject(r) if r == "wrong code"));
+        assert!(matches!(reply(&reject), Reply::Reject(r) if r == "wrong code"));
     }
 }

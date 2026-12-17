@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "carrick"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -839,7 +839,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -876,10 +876,11 @@ dependencies = [
 
 [[package]]
 name = "carrick-gui"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "carrick-core",
+ "chrono",
  "directories",
  "eframe",
  "egui",
@@ -890,12 +891,13 @@ dependencies = [
  "tempfile",
  "tokio",
  "tray-icon",
+ "windows-sys 0.61.2",
  "winresource",
 ]
 
 [[package]]
 name = "carrick-sign"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "carrick-core",

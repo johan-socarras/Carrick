@@ -10,6 +10,7 @@ pub mod fmt;
 pub mod job;
 mod look;
 pub mod prefs;
+mod titlebar;
 pub mod updater;
 
 pub use app::{App, Screen, Settings};

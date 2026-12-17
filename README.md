@@ -132,12 +132,14 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
 
 `carrick-gui` is one screen in two columns. On the left, **Send** and
 **Receive**: drop files or a folder, or pick them with **Choose in PC…**, a
-browser of its own where files and folders are ticked together (the system's
-dialogs choose one or the other); or type the four words and choose a folder.
+browser of its own that works like File Explorer (a click, Ctrl, Shift, a
+double click, or the boxes), where files and folders are selected together
+(the system's dialogs choose one or the other); or type the four words and
+choose a folder.
 On the right, **Now** follows every transfer live, beside where it was
-started. A send shows its code in large type, with **Copy** for the code and
-**Copy command** for the whole `carrick receive …` line, for a terminal on the
-other computer; a receive shows the speed now and on average, the time left
+started, each with a tag saying what it does. A send shows its code in large
+type, with **Copy code**, and under it the whole `carrick receive …` line for
+a terminal on the other computer, with **Copy terminal command**; a receive shows the speed now and on average, the time left
 and the time taken, and whether it goes directly or through a relay. Each
 card has **Pause**, **Resume** and **Cancel**, and a send has
 **+ Add files…**.
@@ -160,15 +162,19 @@ What was cut short, by a power cut or a restart, waits under **Interrupted**,
 and Carrick says so when it opens, with **Resume all**. Closing the window
 while something runs asks first: keep going in the background, with Carrick's
 icon next to the clock, or pause and close. In **Settings**, Carrick can start
-with Windows and resume what was interrupted by itself:
+with Windows (on from the first install) and resume what was interrupted by
+itself:
 
 <p align="center">
   <img src="docs/screenshots/choose-in-pc.png" width="49%" alt="Choose in PC: Carrick's own browser, with a folder and a file ticked together">
   <img src="docs/screenshots/close-question.png" width="49%" alt="Closing with two sends on offer: keep offering, stop offering and close, or do not close">
 </p>
 
-**History** keeps the last three transfers that ended: how large, when, how
-long it took, the average speed and the route. On the Receive side, **Save
+**History** shows the last transfers that ended, three unless Settings says
+otherwise (up to 100), across the width of the window: when each started and
+ended, to the second; how long it took; the average and the fastest speed; the
+size and what travelled; the other computer's name; the route; and how many
+times the connection dropped. **Show files** opens its folder. On the Receive side, **Save
 to** opens with the folder used last time, and its arrow offers the last five:
 
 <p align="center">
@@ -176,7 +182,7 @@ to** opens with the folder used last time, and its arrow offers the last five:
   <img src="docs/screenshots/receive-recent.png" width="49%" alt="Save to with its list of recent folders open, each with a cross to take it off the list">
 </p>
 
-It is light, dark, or as the system is, from the buttons at the top right, and
+It is light, dark, or as the system is, under Appearance in Settings, and
 remembers the choice:
 
 ![The Send screen with its code, in light and in dark](docs/screenshots/light-and-dark.png)
@@ -267,9 +273,9 @@ computer, in the window or in a terminal, installs it and opens again.
 Unfinished transfers carry on as always.
 
 Before installing, Carrick keeps the installer of the version you had, checked
-the same way. **Go back**, under About, installs it again; transfers and
+the same way. **Go back**, under Updates in Settings, installs it again; transfers and
 settings stay as they are. `carrick update` updates from a terminal,
-`carrick update back` goes back, and **Look for new versions**, under About,
+`carrick update back` goes back, and **Look for new versions**, in Settings,
 or `carrick update off` stops the looking. On Linux, and for a copy installed
 for all users, Carrick only says that a new version is out.
 
@@ -315,19 +321,21 @@ Carrick has no account and sends nothing about you to its author.
   (`%LOCALAPPDATA%\Carrick\data` on Windows, `~/.local/share/carrick` on
   Linux, or `CARRICK_HOME`): a record of each transfer that is not finished or
   was finished on it (names, sizes, the folder, and the code or ticket, so it
-  can continue after a restart), the last three finished transfers for the
+  can continue after a restart), the last 100 finished transfers for the
   history, the last five folders received into, light or dark, a log of how
   the window draws, and the installers kept for updating and going back. Keep
   that folder as private as the files you send: the code in a record lets
   anyone receive them while the transfer is on offer.
 - **On the network** it talks to the other computer of a transfer, directly or
-  through a relay, encrypted end to end. To find each other and get past
+  through a relay, encrypted end to end, and tells it this computer's name,
+  for its History (since 0.4.1). To find each other and get past
   routers it uses n0's public relays and lookup service, or yours; they see
   addresses, times and amounts, never content
   ([Security](#security)).
 - **GitHub**, on Windows, when the window opens and once a day, to ask for the
   newest release, and to download an update and its signature only when you
-  choose Update now. Look for new versions, under About, turns that off.
+  choose Update now, or by itself if you turn on Install new versions by
+  themselves. Look for new versions, in Settings, turns the looking off.
 - Notifications are shown by your own system, on your computer.
 
 ## Limits

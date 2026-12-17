@@ -39,6 +39,9 @@ pub enum Event {
         total: u64,
     },
     ReceiverJoined { receiver: String },
+    /// The name of the receiver's computer, when its Carrick says it (0.4.1
+    /// and later).
+    ReceiverName { receiver: String, name: String },
     /// How data reaches this receiver; sent again whenever it changes.
     ReceiverRoute { receiver: String, route: Route },
     /// Why this receiver is still reached through the relay a while after
@@ -63,6 +66,9 @@ pub enum Event {
     // ---- receiving ----
     Connecting { attempt: u32 },
     Connected { route: Route },
+    /// The name of the sender's computer, when its Carrick says it (0.4.1
+    /// and later).
+    SenderName { name: String },
     /// Connected through the relay; waiting up to `seconds` for a direct
     /// path before the copy starts.
     FindingPath { seconds: u64 },

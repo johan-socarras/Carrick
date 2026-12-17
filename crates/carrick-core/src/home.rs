@@ -118,6 +118,18 @@ pub fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
+/// The name of this computer, as the other side's History shows it: what
+/// the system calls it (COMPUTERNAME on Windows, the host name elsewhere),
+/// at most 64 characters.
+pub fn computer_name() -> Option<String> {
+    let name = std::env::var("COMPUTERNAME")
+        .ok()
+        .or_else(|| std::env::var("HOSTNAME").ok())
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())?;
+    let name: String = name.trim().chars().filter(|c| !c.is_control()).take(64).collect();
+    (!name.is_empty()).then_some(name)
+}
+
 /// Carrick's data folder.
 #[derive(Debug, Clone)]
 pub struct Home {

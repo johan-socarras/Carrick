@@ -19,7 +19,8 @@ hand.
   skipped or replaced as answered. A send waits its turn off the network,
   gives way to another and comes back while its receiver carries on; a send
   someone has in full ends when stopped; a transfer cannot run twice on one
-  computer; the history keeps the last three; and, on Windows, a hidden
+  computer; the history keeps the last 100, with the other computer's name;
+and, on Windows, a hidden
   `desktop.ini` arrives hidden. A send grows: files added while a receiver
   is half way arrive too, without it starting again; someone who already had
   everything gets only the new ones with the code again; a paused send takes
@@ -29,15 +30,16 @@ hand.
   from code through its accessibility tree, with [egui_kittest], without being
   shown. Two windows in one process send a folder to each other through their
   buttons, and it arrives identical, with an empty file, an empty folder and
-  a non-ASCII name: drop a folder, *Start sending*, *Copy* the four words
-  and *Copy command*; type them, choose a folder, *Start receiving*: with no
+  a non-ASCII name: drop a folder, *Start sending*, *Copy code* and *Copy
+  terminal command*; type them, choose a folder, *Start receiving*: with no
   Internet, the receiving window finds the sender by asking the network. Stopped, the
-  send ends and both sides find it under *Show history*. Other tests cover
-  *Stop* and *Continue* of a send nobody has yet, a second send that waits in
-  line and goes first, a receive run by a terminal on the same computer, the
-  recent folders of *Save to*, a long name that must not push the buttons
-  out, *Forget*, the question about existing files, the light and dark modes,
-  the links in About, and *+ Add files…* on a send's card, through Carrick's
+  send ends and both sides find it under *History*, with *Show files*. Other
+  tests cover *Stop* and *Continue* of a send nobody has yet, a second send
+  that waits in line and goes first, a receive run by a terminal on the same
+  computer, the recent folders of *Save to*, a long name that must not push
+  the buttons out, *Forget*, the question about existing files, the light and
+  dark modes, the tabs of Settings and its links in About, History entries
+  kept by 0.4.0, and *+ Add files…* on a send's card, through Carrick's
   browser while it is offered and again while it is paused, after which
   another window receives everything with the same code.
 

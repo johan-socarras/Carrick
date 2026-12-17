@@ -343,6 +343,20 @@ fn setting_file(home: &Home) -> PathBuf {
     home.root().join("auto-update")
 }
 
+/// Whether a newer version found installs by itself, without waiting for
+/// "Update now". Off unless the person turns it on. Since 0.4.1.
+pub fn installs_by_itself(home: &Home) -> bool {
+    std::fs::read_to_string(install_setting_file(home)).map(|s| s.trim() == "on").unwrap_or(false)
+}
+
+pub fn set_installs_by_itself(home: &Home, on: bool) -> Result<()> {
+    std::fs::write(install_setting_file(home), if on { "on" } else { "off" }).context("save the update setting")
+}
+
+fn install_setting_file(home: &Home) -> PathBuf {
+    home.root().join("install-updates")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

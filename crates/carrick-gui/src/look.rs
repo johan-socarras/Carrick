@@ -34,6 +34,23 @@ pub fn install(ctx: &egui::Context) {
     });
 }
 
+/// Tells the title bar of the window `ctx` draws the theme chosen. Windows
+/// keeps a new window's title bar in the system's colours until it is
+/// activated again, so each window says it once when it first has the focus.
+/// Returns whether it told it now.
+pub fn tell_title_bar(ctx: &egui::Context, told: &mut bool) -> bool {
+    if *told || ctx.input(|i| i.viewport().focused) != Some(true) {
+        return false;
+    }
+    *told = true;
+    ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(match ctx.options(|o| o.theme_preference) {
+        egui::ThemePreference::Light => egui::SystemTheme::Light,
+        egui::ThemePreference::Dark => egui::SystemTheme::Dark,
+        egui::ThemePreference::System => egui::SystemTheme::SystemDefault,
+    }));
+    true
+}
+
 pub fn accent(ui: &Ui) -> Color32 {
     ui.visuals().selection.bg_fill
 }
@@ -87,18 +104,40 @@ pub fn knot(ui: &mut Ui) {
 
 /// A button painted with the icon's gradient: the main thing of a screen.
 fn gradient_button(ui: &mut Ui, enabled: bool, text: RichText, min_size: egui::Vec2) -> Response {
-    let behind = ui.painter().add(egui::Shape::Noop);
-    let button = egui::Button::new(text.color(Color32::WHITE)).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(min_size);
-    let response = ui.add_enabled(enabled, button);
-    let tint = if !enabled {
-        Color32::WHITE.gamma_multiply(0.4)
-    } else if response.hovered() {
-        Color32::from_gray(235)
-    } else {
-        Color32::WHITE
+    let dark = ui.visuals().dark_mode;
+    // Disabled, the gradient pales. White on that pale blue cannot be read on
+    // a light window, so the words turn the dark blue of the code there.
+    let text_color = match (enabled, dark) {
+        (true, _) => Color32::WHITE,
+        (false, true) => Color32::WHITE.gamma_multiply(0.55),
+        (false, false) => Color32::from_rgb(0x14, 0x50, 0xc8),
     };
-    ui.painter().set(behind, gradient_shape(ui.ctx(), response.rect, 8, 0.0, 1.0, tint));
-    response
+    ui.scope(|ui| {
+        // The colours above already say it is disabled: egui must not fade them more.
+        ui.visuals_mut().disabled_alpha = 1.0;
+        let behind = ui.painter().add(egui::Shape::Noop);
+        let button = egui::Button::new(text.color(text_color)).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(min_size);
+        let response = ui.add_enabled(enabled, button);
+        let tint = if !enabled {
+            Color32::WHITE.gamma_multiply(if dark { 0.4 } else { 0.3 })
+        } else if response.hovered() {
+            Color32::from_gray(235)
+        } else {
+            Color32::WHITE
+        };
+        ui.painter().set(behind, gradient_shape(ui.ctx(), response.rect, 8, 0.0, 1.0, tint));
+        response
+    })
+    .inner
+}
+
+/// A main button that looks disabled while `enabled` is false but still
+/// answers a press, so the caller can say what is missing.
+pub fn gradient_pressable(ui: &mut Ui, enabled: bool, text: &str, min_size: egui::Vec2) -> (Response, bool) {
+    let response = gradient_button(ui, enabled, RichText::new(text), min_size);
+    let pressed_anyway = !enabled
+        && ui.input(|i| i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| response.rect.contains(p)));
+    (response, pressed_anyway)
 }
 
 /// A smaller gradient button, for the action next to a code.
@@ -136,6 +175,38 @@ pub fn chip(ui: &mut Ui, text: &str, color: Color32) {
         .show(ui, |ui| {
             ui.label(RichText::new(text).small().color(color));
         });
+}
+
+/// What a transfer is doing, as a tag of its own before its name, so the
+/// word never reads as part of the name: blue for sending, violet for
+/// receiving, green once it is over.
+pub fn role_tag(ui: &mut Ui, verb: &str) -> Response {
+    let dark = ui.visuals().dark_mode;
+    let color = match verb {
+        "Sent" | "Received" => good(ui),
+        "Receiving" => {
+            if dark {
+                Color32::from_rgb(0xb3, 0x9d, 0xff)
+            } else {
+                Color32::from_rgb(0x6a, 0x3d, 0xe8)
+            }
+        }
+        _ => {
+            if dark {
+                Color32::from_rgb(0x7c, 0xc4, 0xff)
+            } else {
+                Color32::from_rgb(0x14, 0x50, 0xc8)
+            }
+        }
+    };
+    egui::Frame::new()
+        .fill(color.gamma_multiply(if dark { 0.22 } else { 0.13 }))
+        .corner_radius(6)
+        .inner_margin(egui::Margin::symmetric(7, 2))
+        .show(ui, |ui| {
+            ui.add(egui::Label::new(RichText::new(verb.to_uppercase()).size(11.5).strong().color(color)).selectable(false));
+        })
+        .response
 }
 
 /// The four words, or the long code, in a tinted box of their own.
@@ -210,6 +281,88 @@ pub fn tab(ui: &mut Ui, selected: bool, label: &str, text: &str) -> Response {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     response
+}
+
+/// One tab of the bar inside Settings: a pill, blue when chosen. `label`
+/// is its name for screen readers and tests.
+pub fn pill_tab(ui: &mut Ui, selected: bool, label: &str, text: &str) -> Response {
+    let font = FontId::new(15.0, FontFamily::Proportional);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
+    let size = vec2(galley.size().x + 30.0, 34.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| WidgetInfo::selected(Role::Tab, true, selected, label));
+    let visuals = ui.visuals();
+    let blue = accent(ui);
+    let painter = ui.painter();
+    let color = if selected {
+        painter.rect(rect, 8, blue.gamma_multiply(0.14), Stroke::new(1.0, blue.gamma_multiply(0.5)), StrokeKind::Inside);
+        if visuals.dark_mode { Color32::from_rgb(0x9c, 0xc4, 0xff) } else { blue }
+    } else {
+        if response.hovered() {
+            painter.rect_filled(rect, 8, visuals.widgets.hovered.weak_bg_fill);
+        }
+        visuals.text_color()
+    };
+    let at = pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0);
+    painter.galley(at, galley, color);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}
+
+/// An on/off switch. It reads as a checkbox named `label` to screen readers
+/// and tests.
+pub fn switch(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
+    let size = vec2(40.0, 22.0);
+    let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let state = *on;
+    response.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, state, label));
+    let how_far = ui.ctx().animate_bool_responsive(response.id, state);
+    let visuals = ui.visuals();
+    let off = if visuals.dark_mode { Color32::from_rgb(0x3a, 0x3f, 0x4b) } else { Color32::from_rgb(0xc9, 0xce, 0xd8) };
+    let fill = lerp_color(off, accent(ui), how_far);
+    let painter = ui.painter();
+    painter.rect_filled(rect, 11, fill);
+    let x = egui::lerp((rect.left() + 11.0)..=(rect.right() - 11.0), how_far);
+    painter.circle_filled(pos2(x, rect.center().y), 8.0, Color32::WHITE);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}
+
+fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
+    let mix = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgb(mix(a.r(), b.r()), mix(a.g(), b.g()), mix(a.b(), b.b()))
+}
+
+/// One choice of Settings, the width of the window: what it is and what it
+/// does on the left, its control on the right.
+pub fn setting_row<R>(ui: &mut Ui, title: &str, note: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
+    let out = card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let out = control(ui);
+                ui.add_space(16.0);
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.label(RichText::new(title).color(ui.visuals().strong_text_color()));
+                    if !note.is_empty() {
+                        ui.add(egui::Label::new(RichText::new(note).small().color(weak(ui))).wrap());
+                    }
+                });
+                out
+            })
+            .inner
+        })
+        .inner
+    });
+    ui.add_space(8.0);
+    out
 }
 
 /// The button that does the main thing of a screen.

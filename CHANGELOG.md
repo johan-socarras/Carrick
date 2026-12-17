@@ -5,6 +5,53 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [0.4.1] - 2026-12-17
+
+### Changed
+
+- **Settings** uses the width of the window, in tabs: General (starting with
+  Windows, and light, dark or as the system is), Transfers, History, Updates
+  and About. Each choice is a line with a switch on its right. Looking for new
+  versions, **Update now** and **Go back** moved there, and so did About; the
+  tabs at the top are now Transfers, History and Settings.
+- **History** uses the width of the window too, and says much more of each
+  transfer: when it started and ended, to the second; how long it took; the
+  average and the fastest speed; the size and what travelled; the other
+  computer's name; the route; the receivers or the folder; and how many times
+  the connection dropped. **Show files** opens its folder, or says the folder
+  is no longer there. Transfers from 0.4.0 show a dash where it kept nothing.
+- What a transfer is doing (sending, receiving, sent, received) is a coloured
+  tag before its name, so it no longer reads as part of the name.
+- The **Code** box of Receive stands out: in the same blue box the sender
+  sees the code in, with the words large.
+- A send's card copies two things, each with its own button: **Copy code**
+  for Carrick, and, under a line, the command for a terminal written out in
+  full with **Copy terminal command**.
+- **Choose in PC…** works like File Explorer: a click selects a line, Ctrl
+  adds or removes one, Shift selects a range, a double click opens a folder or
+  adds a file; the boxes still tick. Its window is called **Carrick explorer**
+  and the box at the top of the list says **Select all**.
+- **Start with Windows** comes on with the first install. Updating leaves it
+  as it was.
+
+### Added
+
+- How many finished transfers **History** shows, in Settings: 3 unless
+  changed, up to 100. Carrick keeps the last 100.
+- **Add to send** pressed with nothing selected says so.
+- **Install new versions by themselves**, under Updates, off unless turned
+  on: a new version is downloaded, checked and installed when no transfer is
+  running, without waiting for **Update now**. **Go back** turns it off.
+- The two Carricks tell each other the name of their computer, for History.
+  Older versions understand the message and leave the name out.
+
+### Fixed
+
+- On Windows in light mode, the title bar opened dark and stayed so until
+  the window lost the focus; the same in Carrick explorer.
+- The main buttons, disabled, could hardly be read in light mode.
+- A long name or folder in the list to send pushed **Now** out of the window.
+
 ## [0.4.0] - 2026-12-16
 
 ### Changed
@@ -307,6 +354,7 @@ The first version.
 - Installers for Windows (per user, without administrator rights) and a
   `.deb` for Ubuntu and Debian, with the licences of every crate inside.
 
+[0.4.1]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.1
 [0.4.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.0
 [0.3.4]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.4
 [0.3.3]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.3

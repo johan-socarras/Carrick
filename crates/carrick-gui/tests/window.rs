@@ -45,17 +45,18 @@ fn a_folder_goes_from_one_window_to_another() {
     // The form is ready for another send; this one is on the right, with its code.
     assert!(sender.state().send.paths.is_empty());
     wait(&mut sender, "the code", |app| sending(app).code.is_some());
-    let ticket = copy_with(&mut sender, "Copy");
+    let ticket = copy_with(&mut sender, carrick_gui::app::COPY_CODE);
     assert_eq!(Some(ticket.clone()), sending(sender.state()).code);
     assert_eq!(ticket.split('-').count(), 4, "{ticket}");
     assert!(shows(&sender, &ticket));
     assert!(shows(&sender, "Drop files or a folder here"), "the form went away: {:?}", painted(&sender));
     settle(&mut sender);
-    assert!(shows(&sender, "Copied"));
-    // And the whole command, for a terminal.
-    assert_eq!(copy_with(&mut sender, "Copy command"), format!("carrick receive {ticket}"));
+    assert!(shows(&sender, "✔ Copied"));
+    // And the whole command, for a terminal, shown in full above its button.
+    assert!(shows(&sender, &format!("carrick receive {ticket}")));
+    assert_eq!(copy_with(&mut sender, carrick_gui::app::COPY_COMMAND), format!("carrick receive {ticket}"));
     settle(&mut sender);
-    assert!(shows(&sender, "Command copied"));
+    assert!(shows(&sender, "✔ Copied"));
 
     // Receiver: the code is typed and a folder too; it finds the sender by
     // asking this network, as there is no Internet in the test.
@@ -97,9 +98,19 @@ fn a_folder_goes_from_one_window_to_another() {
     assert!(shows(&receiver, "Nothing is being copied right now."), "{:?}", painted(&receiver));
     tab(&mut receiver, "History");
     assert_eq!(receiver.state().history.len(), 1);
-    for text in ["Received photos", "5 files", "Saved in", "direct"] {
+    // What happened is a tag of its own before the name; then the ten facts,
+    // the other computer's name among them, and Show files.
+    let me = carrick_core::home::computer_name().expect("this computer has a name");
+    for text in [
+        "RECEIVED", "photos", "Started", "Ended", "Took", "Average · peak", "Size", "5 files", "Travelled", "With", &me,
+        "Route", "Direct", "Saved in", "Interruptions", "None", "Show files",
+    ] {
         assert!(shows(&receiver, text), "{text} is not in the history: {:?}", painted(&receiver));
     }
+    // Show files opens the folder the files went to.
+    receiver.state_mut().opened = None;
+    button(&mut receiver, "Show files");
+    assert_eq!(receiver.state().opened.as_deref(), Some(dest.as_path()));
     tab(&mut receiver, "Transfers");
     assert_eq!(receiver.state().screen, Screen::Home);
 
@@ -120,8 +131,66 @@ fn a_folder_goes_from_one_window_to_another() {
     let home = Home::at(tmp.path().join("home-a")).unwrap();
     assert!(home.list().unwrap().iter().all(|r| r.state == State::Done));
     tab(&mut sender, "History");
-    assert!(shows(&sender, "Sent photos"), "{:?}", painted(&sender));
-    assert!(shows(&sender, "1 receiver got everything"));
+    assert!(shows(&sender, "SENT") && shows(&sender, "photos"), "{:?}", painted(&sender));
+    assert!(shows(&sender, "Receivers") && shows(&sender, "1 got everything"), "{:?}", painted(&sender));
+    assert!(shows(&sender, &me), "the receiver's computer is not named: {:?}", painted(&sender));
+    // Show files opens the folder of what was sent.
+    button(&mut sender, "Show files");
+    assert_eq!(sender.state().opened.as_deref(), Some(source.as_path()));
+}
+
+/// History shows old entries, kept by 0.4.0, with a dash where nothing was
+/// kept, and Show files says so when the folder is gone.
+#[test]
+fn history_says_what_it_does_not_know_and_what_is_gone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home_dir = tmp.path().join("home");
+    let home = Home::at(&home_dir).unwrap();
+    let gone = tmp.path().join("deleted");
+    let entry = |name: &str, role, dest: Option<std::path::PathBuf>| carrick_core::running::Finished {
+        role,
+        name: name.into(),
+        files: 10,
+        bytes: 2_000_000,
+        moved: 2_000_000,
+        started: 1_797_390_000,
+        ended: 1_797_390_100,
+        dest,
+        receivers: 2,
+        direct: Some(false),
+        sources: Vec::new(),
+        with: None,
+        peak: None,
+        interruptions: None,
+    };
+    home.remember(entry("old-send", Way::Send, None));
+    home.remember(entry("gone-receive", Way::Receive, Some(gone.clone())));
+    let mut w = window(&home_dir, offline());
+    w.set_size(egui::vec2(1200.0, 900.0));
+    tab(&mut w, "History");
+    for text in ["1 min 40 s", "Relay", "2 got everything", "19.5 KiB/s · —", "—"] {
+        assert!(shows(&w, text), "{text}: {:?}", painted(&w));
+    }
+    // A peak measured under the average (whole seconds make a short copy's
+    // average look higher) is shown as the average, never below it.
+    let mut quick = entry("quick", Way::Receive, None);
+    quick.peak = Some(10_000);
+    let other = tmp.path().join("other-home");
+    Home::at(&other).unwrap().remember(quick);
+    let mut q = window(&other, offline());
+    q.set_size(egui::vec2(1200.0, 900.0));
+    tab(&mut q, "History");
+    assert!(shows(&q, "19.5 KiB/s · 19.5 KiB/s"), "{:?}", painted(&q));
+    // The newest first: the receive, whose folder was deleted.
+    w.query_all_by_label("Show files").next().unwrap().click();
+    settle(&mut w);
+    assert_eq!(w.state().opened, None);
+    assert!(shows(&w, &format!("This folder no longer exists: {}", gone.display())), "{:?}", painted(&w));
+    // The send from 0.4.0 did not keep where its files were.
+    w.query_all_by_label("Show files").nth(1).unwrap().click();
+    settle(&mut w);
+    assert!(shows(&w, "Carrick 0.4.0 did not keep where these files were."), "{:?}", painted(&w));
+    assert!(!shows(&w, "This folder no longer exists"), "only the last one is said");
 }
 
 /// A second send while one is on offer waits in line, and "Send this first"
@@ -146,6 +215,9 @@ fn a_second_send_waits_in_line_and_can_go_first() {
     assert!(sending(w.state()).ticket.is_none(), "a send in line has no ticket yet");
 
     tab(&mut w, "Transfers");
+    // Two cards, the first with its code and its terminal command: a taller
+    // window shows both whole.
+    w.set_size(egui::vec2(1000.0, 1100.0));
     assert!(shows(&w, "In line: it starts by itself"));
     button(&mut w, "Send this first");
     let phase = |app: &carrick_gui::App, i: usize| app.jobs[i].view.lock().unwrap().phase.clone();
@@ -352,8 +424,14 @@ fn settings_are_kept_and_change_what_the_window_does() {
     let home_dir = tmp.path().join("home");
     let mut w = window(&home_dir, offline());
     tab(&mut w, "Settings");
-    assert!(shows(&w, "Resume interrupted transfers by themselves"));
+    // Settings opens on General: the look, and nothing about the system here.
+    assert!(shows(&w, "Appearance"));
     assert!(!shows(&w, "Start with"), "tests must not offer to change the system");
+    tab(&mut w, "Settings: History");
+    assert!(shows(&w, "Transfers shown in History"));
+    assert_eq!(w.state().prefs.history_shows, 3);
+    tab(&mut w, "Settings: Transfers");
+    assert!(shows(&w, "Resume interrupted transfers by themselves"));
     tick(&mut w, "Resume interrupted transfers by themselves");
     tick(&mut w, "Ask before closing while something is copying");
     tick(&mut w, "Open the folder when a receive finishes");
@@ -379,6 +457,26 @@ fn settings_are_kept_and_change_what_the_window_does() {
     settle(&mut next);
     assert!(!next.state().asking_to_close);
     wait(&mut next, "the send to pause", |app| sending(app).phase == Phase::Stopped);
+}
+
+/// A long name from a long folder stays in the left column: Remove is still
+/// there, and the column does not grow over "Now".
+#[test]
+fn a_long_name_to_send_does_not_push_now_away() {
+    let tmp = tempfile::tempdir().unwrap();
+    let deep = tmp.path().join("videos").join("LMMM").join("VIDEOS-2026").join("HOU#60_12-12-2026 to 12-13-2026");
+    std::fs::create_dir_all(&deep).unwrap();
+    let long = deep.join("Camera30_HOU60_HOU60_20261212035000_20261212040959_88621.mp4");
+    std::fs::write(&long, b"x").unwrap();
+    let mut w = window(&tmp.path().join("home"), offline());
+    let before = w.get_by_role_and_label(Role::Button, "Choose in PC…").rect();
+    drop_on(&mut w, &[long]);
+    let remove = w.get_by_role_and_label(Role::Button, "Remove").rect();
+    let after = w.get_by_role_and_label(Role::Button, "Choose in PC…").rect();
+    // Centred in the column: it would move right if the column grew.
+    assert_eq!(before.center().x, after.center().x, "the left column grew");
+    // The window is 1000 wide and the columns share it: Remove ends in the left half.
+    assert!(remove.max.x < 560.0, "Remove ends at {}", remove.max.x);
 }
 
 /// Presses the cross of the window.
@@ -431,7 +529,7 @@ fn a_transfer_running_in_a_terminal_is_shown_and_not_offered_to_continue() {
     tab(&mut w, "Transfers");
     assert_eq!(w.state().elsewhere.len(), 1);
     assert!(w.state().unfinished.is_empty(), "a running transfer is listed as unfinished");
-    for text in ["Now", "Receiving holiday-videos-2026", "In a terminal on this computer", "3.00 GiB of 9.00 GiB", "Direct, computer to computer", "Now 2.50 MiB/s"] {
+    for text in ["Now", "RECEIVING", "holiday-videos-2026", "In a terminal on this computer", "3.00 GiB of 9.00 GiB", "Direct, computer to computer", "Now 2.50 MiB/s"] {
         assert!(shows(&w, text), "{text} is not shown: {:?}", painted(&w));
     }
     assert!(!shows(&w, "Interrupted"));
@@ -575,7 +673,7 @@ fn a_four_word_code_works_over_the_internet() {
     drop_on(&mut sender, &[source]);
     button(&mut sender, "Start sending");
     wait(&mut sender, "the code", |app| sending(app).code.is_some());
-    let code = copy_with(&mut sender, "Copy");
+    let code = copy_with(&mut sender, carrick_gui::app::COPY_CODE);
     assert_eq!(code.split('-').count(), 4, "{code}");
     assert!(shows(&sender, &code));
 
@@ -682,7 +780,7 @@ fn the_window_asks_about_files_that_already_exist() {
     sender.state_mut().send.ticket = true;
     button(&mut sender, "Start sending");
     wait(&mut sender, "the ticket", |app| sending(app).ticket.is_some());
-    let ticket = copy_with(&mut sender, "Copy");
+    let ticket = copy_with(&mut sender, carrick_gui::app::COPY_LONG_CODE);
 
     tab(&mut receiver, "Receive");
     assert!(shows(&receiver, "If a file already exists:"));
@@ -709,8 +807,11 @@ fn light_or_dark_is_remembered_and_about_shows_the_licence() {
     let home = tmp.path().join("home");
     let mut w = window(&home, offline());
     settle(&mut w);
+    // The look is chosen in Settings, under Appearance.
+    tab(&mut w, "Settings");
     for (theme, word) in [(egui::ThemePreference::Light, "light"), (egui::ThemePreference::Dark, "dark")] {
-        w.get_by_label(&theme.icon().to_string()).click_accesskit();
+        let text = if theme == egui::ThemePreference::Light { "Light" } else { "Dark" };
+        w.get_by_label(&format!("{} {text}", theme.icon())).click_accesskit();
         settle(&mut w);
         assert_eq!(w.ctx.options(|o| o.theme_preference), theme);
         assert_eq!(std::fs::read_to_string(home.join("carrick-gui.theme")).unwrap(), word);
@@ -720,7 +821,10 @@ fn light_or_dark_is_remembered_and_about_shows_the_licence() {
     settle(&mut again);
     assert_eq!(again.ctx.options(|o| o.theme_preference), egui::ThemePreference::Dark);
 
-    tab(&mut again, "About");
+    // About is the last tab of Settings; a tall window shows all of it.
+    again.set_size(egui::vec2(640.0, 2600.0));
+    tab(&mut again, "Settings");
+    tab(&mut again, "Settings: About");
     assert!(shows(&again, &format!("Version {}", env!("CARGO_PKG_VERSION"))));
     assert!(shows(&again, "licensed under the MIT licence or the Apache License 2.0"), "{:?}", painted(&again));
     assert!(shows(&again, "github.com/johan-socarras/Carrick"));
@@ -767,15 +871,27 @@ fn a_new_version_is_only_announced_until_the_person_chooses() {
     assert!(shows(&w, "Carrick 9.9.9 is out."), "{:?}", painted(&w));
     assert!(shows(&w, "Update now"));
     assert!(!home.root().join("updates").exists(), "nothing is downloaded before the person chooses");
-    // About is long: a tall window shows all of it.
-    w.set_size(egui::vec2(640.0, 2400.0));
-    tab(&mut w, "About");
+    // Updates have a tab of their own in Settings.
+    w.set_size(egui::vec2(640.0, 2600.0));
+    tab(&mut w, "Settings");
+    tab(&mut w, "Settings: Updates");
     assert!(shows(&w, "Look for new versions"), "{:?}", painted(&w));
     assert!(shows(&w, "Update now downloads it"), "{:?}", painted(&w));
+    // Installing by itself is offered where this copy can install, and off
+    // until the person turns it on.
+    assert_eq!(shows(&w, "Install new versions by themselves"), carrick_core::update::can_install());
+    assert!(!carrick_core::update::installs_by_itself(&home));
+    if carrick_core::update::can_install() {
+        tick(&mut w, "Install new versions by themselves");
+        assert!(carrick_core::update::installs_by_itself(&home), "the choice was not saved");
+        assert!(w.state().updater.as_ref().unwrap().by_itself);
+        tick(&mut w, "Install new versions by themselves");
+        assert!(!carrick_core::update::installs_by_itself(&home));
+    }
     // No earlier version is kept yet: no Go back.
     assert!(!painted(&w).iter().any(|t| t.starts_with("Go back")));
 
-    // Later hides the notice; About still offers it.
+    // Later hides the notice; Settings still offers it.
     button(&mut w, "Later");
     let texts = painted(&w);
     assert!(!texts.iter().any(|t| t == "Later" || t == "Carrick 9.9.9 is out" || t == "Carrick 9.9.9 is out."), "{texts:?}");
@@ -810,19 +926,34 @@ fn choose_in_pc_picks_files_and_folders_together() {
     assert!(shows(&w, "Choose what to send"));
     assert!(shows(&w, "inventory.xlsx"));
 
-    // Into a folder by its name, and back up.
-    button(&mut w, "🗀 Store reports");
+    // Add to send with nothing selected says why nothing happens.
+    mouse_press(&mut w, "Add to send");
+    assert!(w.state().browser.is_some());
+    assert!(shows(&w, "Please select files or folders first."), "{:?}", painted(&w));
+
+    // Into a folder with a double click, as in File Explorer, and back up.
+    // The click before it does not leave the folder selected.
+    double_click(&mut w, "🗀 Store reports");
     assert_eq!(w.state().browser.as_ref().unwrap().cwd(), root.join("Store reports"));
+    assert!(w.state().browser.as_ref().unwrap().chosen().is_empty());
     assert!(shows(&w, "week 49.pdf"));
     button(&mut w, "⬆");
     assert_eq!(w.state().browser.as_ref().unwrap().cwd(), root);
 
-    // A folder and a file ticked together go to the send list.
-    let ctx = w.ctx.clone();
-    let browser = w.state_mut().browser.as_mut().unwrap();
-    browser.set_picked(&root.join("Store reports"), true, true, &ctx);
-    browser.set_picked(&root.join("inventory.xlsx"), false, true, &ctx);
-    settle(&mut w);
+    // Clicks select as in File Explorer: one alone, Ctrl adds, Shift a range.
+    let ctrl = egui::Modifiers::COMMAND;
+    line_click(&mut w, "🗋 inventory.xlsx", egui::Modifiers::NONE);
+    assert_eq!(w.state().browser.as_ref().unwrap().chosen(), vec![root.join("inventory.xlsx")]);
+    line_click(&mut w, "🗀 Store reports", egui::Modifiers::NONE);
+    assert_eq!(w.state().browser.as_ref().unwrap().chosen(), vec![root.join("Store reports")]);
+    line_click(&mut w, "🗋 inventory.xlsx", ctrl);
+    assert!(shows(&w, "2 selected — 1 file, 1 folder"));
+    line_click(&mut w, "🗋 inventory.xlsx", ctrl);
+    assert_eq!(w.state().browser.as_ref().unwrap().chosen(), vec![root.join("Store reports")]);
+    // Shift selects from the line clicked before to this one.
+    line_click(&mut w, "🗀 Store reports", egui::Modifiers::NONE);
+    line_click(&mut w, "🗋 inventory.xlsx", egui::Modifiers::SHIFT);
+    // A folder and a file selected together go to the send list.
     assert!(shows(&w, "2 selected — 1 file, 1 folder"));
     button(&mut w, "Add to send");
     assert!(w.state().browser.is_none());

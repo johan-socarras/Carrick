@@ -68,6 +68,36 @@ pub fn button(w: &mut Window, name: &str) {
     press(w, Role::Button, name);
 }
 
+/// A line of Carrick's file browser, clicked with the mouse, as File
+/// Explorer is: with Ctrl or Shift held when asked.
+pub fn line_click(w: &mut Window, name: &str, modifiers: egui::Modifiers) {
+    w.get_by_role_and_label(Role::ListItem, name).click_modifiers(modifiers);
+    settle(w);
+}
+
+pub fn double_click(w: &mut Window, name: &str) {
+    // The harness runs a frame for each event, a quarter of a second apart:
+    // the two clicks end 0.75 s apart, more than egui's 0.3 s for a double
+    // click. Allowed 1 s here, after waiting long enough that a click just
+    // before does not turn it into a triple click.
+    let delay = |w: &Window, s: f64| w.ctx.options_mut(|o| o.input_options.max_double_click_delay = s);
+    for _ in 0..8 {
+        w.step();
+    }
+    delay(w, 1.0);
+    let line = w.get_by_role_and_label(Role::ListItem, name);
+    line.click();
+    line.click();
+    settle(w);
+    delay(w, 0.3);
+}
+
+/// A press with the mouse, which a disabled button still notices.
+pub fn mouse_press(w: &mut Window, name: &str) {
+    w.get_by_role_and_label(Role::Button, name).click();
+    settle(w);
+}
+
 pub fn tab(w: &mut Window, name: &str) {
     press(w, Role::Tab, name);
 }
