@@ -804,11 +804,14 @@ async fn files_added_half_way_arrive_too() {
     assert!(matches!(outcome, ReceiveOutcome::Completed { files: 4, .. }), "{outcome:?}: {told:?}");
     assert!(told.iter().any(|e| matches!(e, Event::Note(n) if n.contains("added files"))), "not told half way: {told:?}");
     // What had arrived before was kept: after the note, the count goes on
-    // from where it was instead of starting again.
+    // from where it was instead of starting again. The store keeps only
+    // whole, checked blocks of 16 KiB, so the block that was half way when
+    // the connection closed is fetched again: the count may step back by it.
     let note = told.iter().position(|e| matches!(e, Event::Note(n) if n.contains("added files"))).unwrap();
     let before = told[..note].iter().filter_map(|e| if let Event::Progress { have, .. } = e { Some(*have) } else { None }).max().unwrap();
     let after = told[note..].iter().find_map(|e| if let Event::Progress { have, .. } = e { Some(*have) } else { None }).unwrap();
-    assert!(after >= before, "started again from {after} after having {before}");
+    const BLOCK: u64 = 16 * 1024;
+    assert!(after + BLOCK >= before, "started again from {after} after having {before}");
     let mut expected = snapshot(&tmp.path().join("source"));
     expected.extend(snapshot(&tmp.path().join("more")));
     expected.sort();
