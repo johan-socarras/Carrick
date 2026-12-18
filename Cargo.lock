@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "carrick"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -839,7 +839,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-core"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "argon2",
@@ -876,7 +876,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-gui"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-sign"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -965,6 +965,7 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
+ "pure-rust-locales",
  "serde",
  "wasm-bindgen",
  "windows-link 0.2.1",
@@ -4833,6 +4834,12 @@ name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
+
+[[package]]
+name = "pure-rust-locales"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "869675ad2d7541aea90c6d88c81f46a7f4ea9af8cd0395d38f11a95126998a0d"
 
 [[package]]
 name = "pxfm"

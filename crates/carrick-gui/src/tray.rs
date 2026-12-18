@@ -33,8 +33,7 @@ pub struct Tray {
 pub fn tip(running: usize) -> String {
     match running {
         0 => "Carrick".to_string(),
-        1 => "Carrick: 1 transfer running".to_string(),
-        n => format!("Carrick: {n} transfers running"),
+        n => carrick_gui::i18n::tn(n as u64, "Carrick: 1 transfer running", "Carrick: {0} transfers running", &[]),
     }
 }
 
@@ -75,8 +74,8 @@ pub fn start(ctx: &egui::Context, rgba: Vec<u8>, size: u32) -> Result<Tray, Stri
         menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
     };
     let icon = tray_icon::Icon::from_rgba(rgba, size, size).map_err(|e| e.to_string())?;
-    let show = MenuItem::new("Show Carrick", true, None);
-    let quit = MenuItem::new("Quit Carrick", true, None);
+    let show = MenuItem::new(carrick_gui::i18n::t("Show Carrick"), true, None);
+    let quit = MenuItem::new(carrick_gui::i18n::t("Quit Carrick"), true, None);
     let menu = Menu::new();
     menu.append_items(&[&show, &PredefinedMenuItem::separator(), &quit]).map_err(|e| e.to_string())?;
     let (tx, asked) = channel();
@@ -146,14 +145,14 @@ impl ksni::Tray for Linux {
         use ksni::menu::StandardItem;
         vec![
             StandardItem {
-                label: "Show Carrick".into(),
+                label: carrick_gui::i18n::t("Show Carrick").into(),
                 activate: Box::new(|t: &mut Self| ask(&t.tx, &t.ctx, Asked::Show)),
                 ..Default::default()
             }
             .into(),
             ksni::MenuItem::Separator,
             StandardItem {
-                label: "Quit Carrick".into(),
+                label: carrick_gui::i18n::t("Quit Carrick").into(),
                 activate: Box::new(|t: &mut Self| ask(&t.tx, &t.ctx, Asked::Quit)),
                 ..Default::default()
             }

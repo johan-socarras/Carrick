@@ -14,7 +14,11 @@ use std::{
 
 use eframe::egui::{self, vec2, Align, Layout, Rect, RichText, Role, ScrollArea, Sense, TextEdit, Ui, WidgetInfo};
 
-use crate::{fmt, look};
+use crate::{
+    fmt,
+    i18n::{self, k, t, tf, tn},
+    look,
+};
 
 /// One line of the folder on screen.
 #[derive(Debug, Clone)]
@@ -63,7 +67,7 @@ pub struct Browser {
 }
 
 /// What pressing Add to send with nothing ticked says, and for how long.
-const NOTHING_PICKED: &str = "Please select files or folders first.";
+const NOTHING_PICKED: &str = k("Please select files or folders first.");
 const NOTE_SECONDS: f64 = 4.0;
 
 const ROW: f32 = 28.0;
@@ -100,7 +104,7 @@ impl Browser {
             sizes: Arc::default(),
             places,
             drives: drives(),
-            title: "Carrick explorer - Choose what to send".into(),
+            title: t("Carrick explorer - Choose what to send").into(),
             anchor: None,
             before_click: None,
             title_bar_told: false,
@@ -155,7 +159,7 @@ impl Browser {
                 true
             }
             Err(e) => {
-                self.problem = Some(format!("Could not open {}: {e}", dir.display()));
+                self.problem = Some(tf("Could not open {0}: {1}", &[&dir.display(), &e]));
                 false
             }
         }
@@ -247,7 +251,7 @@ impl Browser {
     /// "3 selected — 1 file, 2 folders · 38.0 GiB".
     pub fn summary(&self) -> String {
         if self.picked.is_empty() {
-            return "Click to select, Ctrl or Shift for more. Double-click a folder to open it.".to_string();
+            return t("Click to select, Ctrl or Shift for more. Double-click a folder to open it.").to_string();
         }
         let folders = self.picked.iter().filter(|(_, d)| *d).count();
         let files = self.picked.len() - folders;
@@ -271,23 +275,12 @@ impl Browser {
                 total += std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
             }
         }
-        let plural = |n: usize, one: &str| {
-            if n == 1 {
-                format!("1 {one}")
-            } else {
-                format!("{n} {one}s")
-            }
-        };
-        let size = if counting {
-            "counting…".to_string()
-        } else {
-            fmt::bytes(total)
-        };
+        let size = if counting { t("counting…").to_string() } else { fmt::bytes(total) };
         format!(
-            "{} selected — {}, {} · {size}",
-            self.picked.len(),
-            plural(files, "file"),
-            plural(folders, "folder")
+            "{} — {}, {} · {size}",
+            tn(self.picked.len() as u64, "1 selected", "{0} selected", &[]),
+            fmt::files(files as u64),
+            tn(folders as u64, "1 folder", "{0} folders", &[])
         )
     }
 
@@ -379,27 +372,24 @@ impl Browser {
             .filter(|until| now < *until && self.picked.is_empty());
         ui.horizontal(|ui| {
             if let Some(until) = note {
-                ui.label(RichText::new(format!("⚠ {NOTHING_PICKED}")).color(ui.visuals().error_fg_color));
+                ui.label(RichText::new(format!("⚠ {}", t(NOTHING_PICKED))).color(ui.visuals().error_fg_color));
                 ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(until - now));
             } else {
                 ui.label(RichText::new(self.summary()).color(look::weak(ui)));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let (add, pressed_anyway) =
-                    look::gradient_pressable(ui, !self.picked.is_empty(), "Add to send", vec2(0.0, 30.0));
+                    look::gradient_pressable(ui, !self.picked.is_empty(), t("Add to send"), vec2(0.0, 30.0));
                 if add.clicked() {
                     outcome = Outcome::Add(self.chosen());
                 }
                 if pressed_anyway {
                     ui.data_mut(|d| d.insert_temp(note_id, now + NOTE_SECONDS));
                 }
-                if ui.button("Cancel").clicked() {
+                if look::button(ui, t("Cancel")).clicked() {
                     outcome = Outcome::Cancel;
                 }
-                if ui
-                    .add_enabled(!self.picked.is_empty(), egui::Button::new("Clear"))
-                    .clicked()
-                {
+                if look::button_ex(ui, !self.picked.is_empty(), t("Clear"), None, vec2(0.0, 0.0)).clicked() {
                     self.picked.clear();
                 }
             });
@@ -410,14 +400,14 @@ impl Browser {
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(!self.back.is_empty(), egui::Button::new("⬅"))
-                .on_hover_text("Back")
+                .on_hover_text(t("Back"))
                 .clicked()
             {
                 self.go_back();
             }
             if ui
                 .add_enabled(self.cwd.parent().is_some(), egui::Button::new("⬆"))
-                .on_hover_text("Up one folder")
+                .on_hover_text(t("Up one folder"))
                 .clicked()
             {
                 self.up();
@@ -425,7 +415,7 @@ impl Browser {
             // As in Windows' File Explorer: the trail takes the middle and the
             // search box sits at the right edge, named after the folder.
             let search_w = (ui.available_width() * 0.3).clamp(160.0, 280.0);
-            let hint = format!("🔍 Search {}", crumb(&self.cwd));
+            let hint = format!("🔍 {}", tf("Search {0}", &[&crumb(&self.cwd)]));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add(
                     TextEdit::singleline(&mut self.search)
@@ -471,15 +461,15 @@ impl Browser {
 
     fn places(&mut self, ui: &mut Ui) {
         let mut go = None;
-        for (title, list) in [("Quick", &self.places), ("Drives", &self.drives)] {
+        for (title, list) in [(k("Quick"), &self.places), (k("Drives"), &self.drives)] {
             if list.is_empty() {
                 continue;
             }
-            ui.label(RichText::new(title).small().color(look::weak(ui)));
+            ui.label(RichText::new(t(title)).small().color(look::weak(ui)));
             for (name, path) in list {
                 let icon = if title == "Drives" { "🖴" } else { "🗀" };
                 if ui
-                    .selectable_label(&self.cwd == path, format!("{icon} {name}"))
+                    .selectable_label(&self.cwd == path, format!("{icon} {}", i18n::t_any(name)))
                     .clicked()
                 {
                     go = Some(path.clone());
@@ -507,7 +497,7 @@ impl Browser {
         // The header, with a box that ticks everything shown.
         ui.horizontal(|ui| {
             let mut all = !shown.is_empty() && shown.iter().all(|e| self.is_picked(&e.path));
-            let select_all = egui::Checkbox::new(&mut all, RichText::new("Select all").small().color(weak));
+            let select_all = egui::Checkbox::new(&mut all, RichText::new(t("Select all")).small().color(weak));
             if ui.add_enabled(!shown.is_empty(), select_all).changed() {
                 for e in &shown {
                     self.set_picked(&e.path, e.dir, all, &ctx);
@@ -516,17 +506,17 @@ impl Browser {
             columns(
                 ui,
                 RichText::new(""),
-                RichText::new("Size").small().color(weak),
-                RichText::new("Modified").small().color(weak),
+                RichText::new(t("Size")).small().color(weak),
+                RichText::new(t("Modified")).small().color(weak),
             );
         });
         ui.separator();
         if shown.is_empty() {
             ui.label(
                 RichText::new(if self.entries.is_empty() {
-                    "This folder is empty."
+                    t("This folder is empty.")
                 } else {
-                    "Nothing here matches."
+                    t("Nothing here matches.")
                 })
                 .color(weak),
             );
@@ -581,7 +571,7 @@ impl Browser {
                             (false, Some(n)) => fmt::bytes(n),
                             (true, _) if on => match sizes.get(&e.path).copied().flatten() {
                                 Some(n) => fmt::bytes(n),
-                                None => "counting…".to_string(),
+                                None => t("counting…").to_string(),
                             },
                             _ => String::new(),
                         };
@@ -714,14 +704,14 @@ fn places() -> Vec<(String, PathBuf)> {
     let Some(dirs) = directories::UserDirs::new() else {
         return Vec::new();
     };
-    let mut places = vec![("Home".to_string(), dirs.home_dir().to_path_buf())];
+    let mut places = vec![(k("Home").to_string(), dirs.home_dir().to_path_buf())];
     for (name, dir) in [
-        ("Desktop", dirs.desktop_dir()),
-        ("Documents", dirs.document_dir()),
-        ("Downloads", dirs.download_dir()),
-        ("Pictures", dirs.picture_dir()),
-        ("Videos", dirs.video_dir()),
-        ("Music", dirs.audio_dir()),
+        (k("Desktop"), dirs.desktop_dir()),
+        (k("Documents"), dirs.document_dir()),
+        (k("Downloads"), dirs.download_dir()),
+        (k("Pictures"), dirs.picture_dir()),
+        (k("Videos"), dirs.video_dir()),
+        (k("Music"), dirs.audio_dir()),
     ] {
         if let Some(dir) = dir.filter(|d| d.is_dir()) {
             places.push((name.to_string(), dir.to_path_buf()));
@@ -740,13 +730,13 @@ fn drives() -> Vec<(String, PathBuf)> {
             .filter(|p| p.is_dir())
             .map(|p| {
                 (
-                    format!("Disk ({})", p.display().to_string().trim_end_matches('\\')),
+                    tf("Disk ({0})", &[&p.display().to_string().trim_end_matches('\\')]),
                     p,
                 )
             })
             .collect()
     } else {
-        let mut drives = vec![("Computer".to_string(), PathBuf::from("/"))];
+        let mut drives = vec![(k("Computer").to_string(), PathBuf::from("/"))];
         let user = std::env::var("USER").unwrap_or_default();
         for base in [
             PathBuf::from("/media").join(&user),

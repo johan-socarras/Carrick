@@ -20,7 +20,10 @@ use carrick_core::{
     CancellationToken,
 };
 
-use crate::fmt;
+use crate::{
+    fmt,
+    i18n::{t, tf, tn},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -395,12 +398,12 @@ impl JobView {
                 for r in &mut self.receivers {
                     r.done = false;
                 }
-                let what = if added == 1 { "1 item added".to_string() } else { format!("{added} items added") };
-                self.added = Some(Ok(format!("{what}: whoever has the code gets them too.")));
+                let what = tn(added as u64, "1 item added", "{0} items added", &[]);
+                self.added = Some(Ok(format!("{what}: {}", t("whoever has the code gets them too."))));
             }
             Event::AddFailed { reason } => {
                 self.adding = None;
-                self.added = Some(Err(format!("Not added: {reason}")));
+                self.added = Some(Err(tf("Not added: {0}", &[&crate::i18n::t_any(&reason)])));
             }
             Event::ReceiverLeft { receiver } => {
                 // Gone, paused or cut off: its clock stops until bytes come
@@ -529,10 +532,10 @@ impl JobView {
     pub fn title(&self) -> String {
         let what = if self.name.is_empty() { "…" } else { &self.name };
         match (self.kind, self.phase == Phase::Done) {
-            (Kind::Send, false) => format!("Sending {what}"),
-            (Kind::Send, true) => format!("Sent {what}"),
-            (Kind::Receive, false) => format!("Receiving {what}"),
-            (Kind::Receive, true) => format!("Received {what}"),
+            (Kind::Send, false) => tf("Sending {0}", &[&what]),
+            (Kind::Send, true) => tf("Sent {0}", &[&what]),
+            (Kind::Receive, false) => tf("Receiving {0}", &[&what]),
+            (Kind::Receive, true) => tf("Received {0}", &[&what]),
         }
     }
 }
@@ -585,13 +588,13 @@ impl Job {
                 if notify {
                     if let Event::AlreadyExist { files, .. } = &event {
                         system::notify(
-                            "Carrick is waiting for you",
-                            &format!("{files} file(s) already exist with different content: replace, skip or keep both?"),
+                            t("Carrick is waiting for you"),
+                            &tn(*files, "1 file already exists with different content: replace, skip or keep both?", "{0} files already exist with different content: replace, skip or keep both?", &[]),
                         );
                     }
                     if let Event::ReceiverDone { receiver } = &event {
                         let name = shown.lock().expect("view").name.clone();
-                        system::notify("Carrick: a receiver has everything", &format!("{name} arrived complete at {receiver}"));
+                        system::notify(t("Carrick: a receiver has everything"), &tf("{0} arrived complete at {1}", &[&name, receiver]));
                     }
                 }
                 shown.lock().expect("view").apply(event, Instant::now());
@@ -654,15 +657,15 @@ impl Job {
 fn tell(view: &JobView, outcome: &Result<Finish>) {
     match outcome {
         Ok(Finish::Received(ReceiveOutcome::Completed { files, bytes, dest, .. })) => system::notify(
-            "Carrick: transfer received",
-            &format!("{}, {}, saved in {}", fmt::files(*files), fmt::bytes(*bytes), dest.display()),
+            t("Carrick: transfer received"),
+            &tf("{0}, {1}, saved in {2}", &[&fmt::files(*files), &fmt::bytes(*bytes), &dest.display()]),
         ),
         Err(e) => {
-            let what = match view.kind {
-                Kind::Send => "sending",
-                Kind::Receive => "receiving",
+            let title = match view.kind {
+                Kind::Send => t("Carrick: sending failed"),
+                Kind::Receive => t("Carrick: receiving failed"),
             };
-            system::notify(&format!("Carrick: {what} failed"), &format!("{e:#}"));
+            system::notify(title, &crate::i18n::t_any(&format!("{e:#}")));
         }
         _ => {}
     }

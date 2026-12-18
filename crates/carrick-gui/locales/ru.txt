@@ -1,0 +1,956 @@
+# Carrick, русский. Каждый текст по-английски и под ним, после «= », перевод.
+# {0}, {1}… подставляются; тексты с числом дают три формы через « | » (1, 21… | 2–4, 22… | 5–20, 0…).
+
+%b %-d, %-I:%M:%S %p
+= %-d %b, %H:%M:%S
+
+%b %-d, %Y, %-I:%M %p
+= %-d %b %Y, %H:%M
+
+%b %-d, %Y, %-I:%M:%S %p
+= %-d %b %Y, %H:%M:%S
+
+(not listed yet)
+= (список ещё не получен)
+
++ Add files…
+= + Добавить файлы…
+
+A notification of the system, also while the window is minimized.
+= Системное уведомление, даже когда окно свёрнуто.
+
+About
+= О программе
+
+Add to send
+= Добавить к отправке
+
+Adding files: preparing {0} of {1}…
+= Добавление файлов: подготовлено {0} из {1}…
+
+Adds more files or folders to this send, after what it has. The code stays the same: whoever is copying gets them too, and whoever already has everything gets only the new ones by entering the code again.
+= Добавляет к этой отправке ещё файлы или папки. Код остаётся тем же: кто сейчас копирует, получит и их, а кто уже получил всё, получит только новые, введя код ещё раз.
+
+Appearance
+= Оформление
+
+As the system is
+= Как в системе
+
+Ask before closing while something is copying
+= Спрашивать перед закрытием, если идёт копирование
+
+Ask me
+= Спросить меня
+
+Average · peak
+= Среднее · пик
+
+Back
+= Назад
+
+Cancel
+= Отмена
+
+Cancel it
+= Отменить
+
+Cancel it? It can no longer be resumed; your files are not touched.
+= Отменить? Продолжить будет нельзя; ваши файлы не затрагиваются.
+
+Cancel it? Nobody can receive it with this code any more; your files are not touched.
+= Отменить? Никто больше не сможет получить это по этому коду; ваши файлы не затрагиваются.
+
+Cancel it? What has not become whole files is deleted; the files already saved stay.
+= Отменить? То, что ещё не стало целыми файлами, удаляется; уже сохранённые файлы остаются.
+
+Carrick 0.4.0 did not keep where these files were.
+= Carrick 0.4.0 не сохранил, где лежали эти файлы.
+
+Carrick explorer - Add to {0}
+= Проводник Carrick - Добавить к {0}
+
+Carrick explorer - Choose what to send
+= Проводник Carrick - Выберите, что отправить
+
+Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
+= Carrick построен на библиотеках с открытым кодом, среди них iroh и iroh-blobs от n0 и egui. Их лицензии поставляются с Carrick в файле THIRD-PARTY-LICENSES.txt.
+
+Carrick is waiting for you
+= Carrick ждёт вас
+
+Carrick or the computer closed while they were running. What arrived is kept.
+= Carrick или компьютер закрылся, пока они шли. Всё, что пришло, сохранено.
+
+Carrick remembers the choice.
+= Carrick запоминает выбор.
+
+Carrick {0} is downloaded and its signature checks out. It installs when no transfer is running on this computer, and the window opens again.
+= Carrick {0} загружен, подпись верна. Он установится, когда на этом компьютере не будет передач, и окно откроется снова.
+
+Carrick {0} is out
+= Вышел Carrick {0}
+
+Carrick {0} is out.
+= Вышел Carrick {0}.
+
+Carrick {0} is out. This copy cannot install it by itself: get it from its page.
+= Вышел Carrick {0}. Эта копия не может установить его сама: скачайте его со страницы.
+
+Carrick {0} is out. Update now downloads it, checks its signature and installs it when no transfer is running; the window opens again. You can go back to this version afterwards.
+= Вышел Carrick {0}. «Обновить сейчас» скачивает его, проверяет подпись и устанавливает, когда нет передач; окно откроется снова. Потом можно вернуться к этой версии.
+
+Carrick: a receiver has everything
+= Carrick: получатель получил всё
+
+Carrick: receiving failed
+= Carrick: приём не удался
+
+Carrick: sending failed
+= Carrick: отправка не удалась
+
+Carrick: transfer received
+= Carrick: передача получена
+
+Carrick: {0} transfers running
+= Carrick: идёт {0} передача | Carrick: идут {0} передачи | Carrick: идёт {0} передач
+
+Checking what is already here
+= Проверка того, что уже есть
+
+Choose files or a folder to send first.
+= Сначала выберите файлы или папку для отправки.
+
+Choose in PC…
+= Выбрать на ПК…
+
+Choose where to save
+= Выберите, куда сохранить
+
+Choose where to save first.
+= Сначала выберите, куда сохранить.
+
+Choose…
+= Выбрать…
+
+Classic
+= Классический
+
+Classic is how Carrick looked until 0.4.1. Light and dark work with both.
+= Классический — так Carrick выглядел до 0.4.1. Светлая и тёмная темы подходят к обоим.
+
+Clear
+= Очистить
+
+Click to select, Ctrl or Shift for more. Double-click a folder to open it.
+= Щёлкните, чтобы выбрать; с Ctrl или Shift — несколько. Двойной щелчок открывает папку.
+
+Code
+= Код
+
+Computer
+= Компьютер
+
+Connected. Looking for the fastest path, up to {0} s, before the copy starts…
+= Соединено. Ищу самый быстрый путь, до {0} с, перед началом копирования…
+
+Copied
+= Скопировано
+
+Copy code
+= Копировать код
+
+Copy long code
+= Копировать длинный код
+
+Copy terminal command
+= Копировать команду терминала
+
+Copyright © 2026 {0}. Carrick is free software, licensed under the MIT licence or the Apache License 2.0, at your option.
+= Copyright © 2026 {0}. Carrick — свободная программа под лицензией MIT или Apache License 2.0, на ваш выбор.
+
+Could not cancel that transfer: {0}
+= Не удалось отменить эту передачу: {0}
+
+Could not change how Carrick starts: {0}
+= Не удалось изменить запуск Carrick: {0}
+
+Could not open {0}: {1}
+= Не удалось открыть {0}: {1}
+
+Could not read that transfer: {0}
+= Не удалось прочитать эту передачу: {0}
+
+Could not read the list of transfers: {0}
+= Не удалось прочитать список передач: {0}
+
+Could not save the settings: {0}
+= Не удалось сохранить настройки: {0}
+
+Could not update: {0}
+= Не удалось обновить: {0}
+
+Dark
+= Тёмная
+
+Desktop
+= Рабочий стол
+
+Direct
+= Напрямую
+
+Direct, computer to computer
+= Напрямую, от компьютера к компьютеру
+
+Disk ({0})
+= Диск ({0})
+
+Do not send this
+= Не отправлять это
+
+Documents
+= Документы
+
+Don't close
+= Не закрывать
+
+Done: saved in {0}
+= Готово: сохранено в {0}
+
+Done: {0} receivers have everything.
+= Готово: {0} получатель получил всё. | Готово: {0} получателя получили всё. | Готово: {0} получателей получили всё.
+
+Downloading Carrick {0} and checking its signature…
+= Загрузка Carrick {0} и проверка подписи…
+
+Downloads
+= Загрузки
+
+Downloads it, checks its signature, and installs it when no transfer is running; the window opens again
+= Скачивает, проверяет подпись и устанавливает, когда нет передач; окно откроется снова
+
+Drives
+= Диски
+
+Drop files or a folder here
+= Перетащите сюда файлы или папку
+
+Drop to send
+= Отпустите, чтобы отправить
+
+Ended
+= Конец
+
+Everything is here. Still passing pieces to other receivers; Ctrl+C stops.
+= Всё уже здесь. Ещё передаю части другим получателям; Ctrl+C останавливает.
+
+Failed: {0}
+= Ошибка: {0}
+
+Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext.
+= Файлы, которые уже здесь и совпадают, не передаются. «Оставить оба» сохраняет новый рядом со старым как имя (2).ext.
+
+Files cannot be added to that send: its record is gone.
+= К этой отправке нельзя добавить файлы: её запись пропала.
+
+Finished
+= Завершённые
+
+Folders used lately
+= Недавно использованные папки
+
+For Carrick on the other computer
+= Для Carrick на другом компьютере
+
+General
+= Общие
+
+Get it
+= Скачать
+
+Go back to Carrick {0}? The window closes, that version is installed, and the window opens again. Transfers and settings stay as they are.
+= Вернуться к Carrick {0}? Окно закроется, эта версия установится, и окно откроется снова. Передачи и настройки останутся как есть.
+
+Go back to {0}
+= Вернуться к {0}
+
+Goes before the others in line; the one sending now pauses and carries on after
+= Встаёт в очереди перед остальными; текущая отправка приостановится и продолжится после
+
+Going back to this version will not be possible: {0}
+= Вернуться к этой версии будет нельзя: {0}
+
+History
+= История
+
+Home
+= Домашняя папка
+
+If a file already exists:
+= Если файл уже существует:
+
+If you close Carrick the copies pause and the offers stop; you can resume them the next time you open it.
+= Если закрыть Carrick, копирование приостановится, а предложения прекратятся; продолжить можно при следующем запуске.
+
+If you close Carrick they pause, and you can resume them the next time you open it.
+= Если закрыть Carrick, они приостановятся, и их можно продолжить при следующем запуске.
+
+In a terminal on this computer. Ctrl+C there stops it.
+= В терминале на этом компьютере. Ctrl+C там остановит её.
+
+In another Carrick window on this computer.
+= В другом окне Carrick на этом компьютере.
+
+In line behind another send.
+= В очереди за другой отправкой.
+
+In line: it starts by itself when the send before it is done.
+= В очереди: начнётся сама, когда закончится предыдущая отправка.
+
+Install new versions by themselves
+= Устанавливать новые версии самостоятельно
+
+Installing Carrick {0}…
+= Установка Carrick {0}…
+
+Installs the version you had before the last update; transfers and settings stay as they are
+= Устанавливает версию, которая была до последнего обновления; передачи и настройки останутся как есть
+
+Interrupted
+= Прерванные
+
+Interrupted: {0}. Trying again by itself…
+= Прервано: {0}. Повторяю попытку сам…
+
+Interrupted: {0}. Trying again in {1} s…
+= Прервано: {0}. Новая попытка через {1} с…
+
+Interruptions
+= Прерывания
+
+It carries on when they resume it there; keep Carrick open.
+= Копирование продолжится, когда получатель возобновит его у себя; не закрывайте Carrick.
+
+Keep both
+= Оставить оба
+
+Keep copying in the background
+= Копировать в фоне
+
+Keep copying, minimized
+= Копировать в свёрнутом окне
+
+Keep it
+= Оставить
+
+Keep offering in the background
+= Предлагать в фоне
+
+Keep offering, minimized
+= Предлагать в свёрнутом окне
+
+Language
+= Язык
+
+Later
+= Позже
+
+Licence
+= Лицензия
+
+Light
+= Светлая
+
+Look for new versions
+= Искать новые версии
+
+Look now
+= Проверить сейчас
+
+Looking for a newer version…
+= Поиск новой версии…
+
+Looking for the sender again (attempt {0})…
+= Снова ищу отправителя (попытка {0})…
+
+Looking for the sender…
+= Поиск отправителя…
+
+Modified
+= Изменён
+
+Music
+= Музыка
+
+No direct path was found yet, so it started through the relay; Carrick keeps looking and moves over by itself if one appears.
+= Прямой путь пока не найден, поэтому передача началась через ретранслятор; Carrick продолжает искать и сам перейдёт, если путь появится.
+
+No transfer has ended on this computer yet.
+= На этом компьютере ещё не завершилась ни одна передача.
+
+None
+= Нет
+
+Not added: {0}
+= Не добавлено: {0}
+
+Not found next to this copy of Carrick (it comes with the installers).
+= Не найден рядом с этой копией Carrick (он идёт с установщиками).
+
+Not now
+= Не сейчас
+
+Nothing here matches.
+= Здесь ничего не подходит.
+
+Nothing is being copied right now. What you send or receive appears here, as it goes.
+= Сейчас ничего не копируется. То, что вы отправляете или получаете, появится здесь по ходу.
+
+Notify me when a transfer ends, fails or needs an answer
+= Сообщать, когда передача завершится, не удастся или потребует ответа
+
+Now
+= Сейчас
+
+Off: Carrick asks you when it opens.
+= Выкл.: Carrick спросит при запуске.
+
+Off: Carrick shows Update now and waits for you. On: it downloads a new version, checks its signature and installs it when no transfer is running.
+= Выкл.: Carrick показывает «Обновить сейчас» и ждёт вас. Вкл.: скачивает новую версию, проверяет подпись и устанавливает, когда нет передач.
+
+Off: closing pauses what is copying, and it can be resumed the next time.
+= Выкл.: закрытие приостанавливает копирование, его можно продолжить в следующий раз.
+
+On GitHub, when the window opens and then once a day.
+= На GitHub, при открытии окна и затем раз в день.
+
+On the other computer, open Carrick, choose Receive and enter this code:
+= На другом компьютере откройте Carrick, выберите «Получить» и введите этот код:
+
+On the other computer, open Carrick, choose Receive and paste this long code:
+= На другом компьютере откройте Carrick, выберите «Получить» и вставьте этот длинный код:
+
+Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.
+= Только если перезагрузка или отключение питания прервали передачу: Carrick откроется свёрнутым и продолжит её или сообщит вам. Иначе он не запускается.
+
+Open Carrick to resume{0}.
+= Откройте Carrick, чтобы продолжить{0}.
+
+Open folder
+= Открыть папку
+
+Open in Explorer
+= Открыть в Проводнике
+
+Open the folder when a receive finishes
+= Открывать папку по окончании приёма
+
+Open the third-party licences
+= Открыть лицензии сторонних библиотек
+
+Opens the folder the files were saved in
+= Открывает папку, куда сохранены файлы
+
+Or, without the window: in PowerShell or a terminal on the other computer, run
+= Или без окна: в PowerShell или терминале на другом компьютере выполните
+
+Pause
+= Пауза
+
+Pause and close
+= Приостановить и закрыть
+
+Paused at {0}%. What arrived is kept; Resume carries on from there.
+= Пауза на {0}%. Всё, что пришло, сохранено; «Продолжить» продолжит отсюда.
+
+Paused while another send goes first.
+= Пауза, пока идёт другая отправка.
+
+Paused. Resume offers it again with the same code; the receivers wait.
+= Пауза. «Продолжить» снова предложит по тому же коду; получатели ждут.
+
+Paused. What arrived is kept; Resume carries on from there.
+= Пауза. Всё, что пришло, сохранено; «Продолжить» продолжит отсюда.
+
+Paused: another send goes first. It carries on by itself after; its receivers wait.
+= Пауза: сначала идёт другая отправка. Потом продолжится сама; её получатели ждут.
+
+Pictures
+= Изображения
+
+Please select files or folders first.
+= Сначала выберите файлы или папки.
+
+Preparing: {0} of {1}
+= Подготовка: {0} из {1}
+
+Quick
+= Быстрый доступ
+
+Quit Carrick
+= Выйти из Carrick
+
+Receive
+= Получить
+
+Received
+= Получено
+
+Received {0}
+= Получено: {0}
+
+Receiver {0}
+= Получатель {0}
+
+Receivers
+= Получатели
+
+Receiving
+= Приём
+
+Receiving {0}
+= Приём: {0}
+
+Recent folders
+= Недавние папки
+
+Relay
+= Ретранслятор
+
+Remove
+= Убрать
+
+Remove from list
+= Убрать из списка
+
+Replace them
+= Заменить
+
+Resume
+= Продолжить
+
+Resume all
+= Продолжить все
+
+Resume interrupted transfers by themselves
+= Продолжать прерванные передачи самостоятельно
+
+Route
+= Путь
+
+Save to
+= Сохранить в
+
+Saved in
+= Сохранено в
+
+Saving files: {0} of {1}
+= Сохранение файлов: {0} из {1}
+
+Search {0}
+= Поиск в {0}
+
+See Settings, Updates
+= См. Настройки, Обновления
+
+Select all
+= Выбрать все
+
+Send
+= Отправить
+
+Send files and folders from one computer to another: directly when the networks allow it, encrypted end to end, verified piece by piece, and carrying on by itself after a dropped connection.
+= Отправляйте файлы и папки с одного компьютера на другой: напрямую, когда сети позволяют, со сквозным шифрованием, с проверкой каждой части и с продолжением после обрыва связи.
+
+Send this first
+= Отправить это первым
+
+Sending
+= Отправка
+
+Sending to {0} receivers
+= Отправка {0} получателю | Отправка {0} получателям | Отправка {0} получателям
+
+Sending {0}
+= Отправка: {0}
+
+Sent
+= Отправлено
+
+Sent {0}
+= Отправлено: {0}
+
+Settings
+= Настройки
+
+Show Carrick
+= Показать Carrick
+
+Show files
+= Показать файлы
+
+Size
+= Размер
+
+Skip them
+= Пропустить
+
+Some files already exist with different content: it is waiting for an answer there.
+= Некоторые файлы уже существуют с другим содержимым: там ждут ответа.
+
+Someone already has everything; nobody else can come for it after
+= Кто-то уже получил всё; после этого больше никто не сможет получить
+
+Start receiving
+= Начать приём
+
+Start sending
+= Начать отправку
+
+Start when I log in
+= Запускать при входе в систему
+
+Start with Windows
+= Запускать вместе с Windows
+
+Started
+= Начало
+
+Starting…
+= Запуск…
+
+Still on offer until you stop it.
+= Предлагается, пока вы не остановите.
+
+Still on offer.
+= Всё ещё предлагается.
+
+Stop it for good
+= Остановить совсем
+
+Stop offering
+= Перестать предлагать
+
+Stop offering and close
+= Перестать предлагать и закрыть
+
+Stopped before the end, when Carrick or the computer closed. Resume carries on where it was.
+= Остановились до конца, когда закрылся Carrick или компьютер. «Продолжить» продолжит с того же места.
+
+Stopping…
+= Остановка…
+
+Stops it for now: what arrived is kept, and Resume carries on
+= Останавливает на время: всё, что пришло, сохранено, и «Продолжить» продолжит
+
+Style
+= Стиль
+
+Take it off this list
+= Убрать из этого списка
+
+Takes them off this list; History keeps them
+= Убирает их из этого списка; История их сохраняет
+
+Terminal
+= Терминал
+
+That transfer can no longer be resumed: its record is gone.
+= Эту передачу уже нельзя продолжить: её запись пропала.
+
+The copy waits until you choose. Files that are identical never travel.
+= Копирование ждёт вашего выбора. Одинаковые файлы не передаются.
+
+The last transfers that ended well on this computer.
+= Последние успешно завершённые передачи на этом компьютере.
+
+The other computer's network does not let direct connections out (it blocks UDP), so the data goes through the relay.
+= Сеть другого компьютера не выпускает прямые соединения (блокирует UDP), поэтому данные идут через ретранслятор.
+
+The receiver has everything.
+= Получатель получил всё.
+
+The receiver paused the copy on their side at {0}%.
+= Получатель приостановил копирование у себя на {0}%.
+
+The sender added files; they come too.
+= Отправитель добавил файлы; они тоже придут.
+
+The window goes to the taskbar and the offer stays open
+= Окно уходит на панель задач, предложение остаётся открытым
+
+The window goes to the taskbar and the transfers carry on
+= Окно уходит на панель задач, передачи продолжаются
+
+The window hides and the offer stays open. Carrick's icon stays next to the clock: click it to see it again.
+= Окно скрывается, предложение остаётся открытым. Значок Carrick остаётся рядом с часами: щёлкните его, чтобы снова увидеть окно.
+
+The window hides and the transfers carry on. Carrick's icon stays next to the clock: click it to see them again.
+= Окно скрывается, передачи продолжаются. Значок Carrick остаётся рядом с часами: щёлкните его, чтобы снова их увидеть.
+
+The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.
+= Слова кодов взяты из EFF Large Wordlist for Passphrases от Electronic Frontier Foundation по лицензии CC BY 3.0 US. Carrick использует его без четырёх слов с дефисом.
+
+They carry on where they were{0}.
+= Они продолжаются с того же места{0}.
+
+Third-party software
+= Сторонние программы
+
+This computer's network does not let direct connections out (it blocks UDP), so the data goes through the relay.
+= Сеть этого компьютера не выпускает прямые соединения (блокирует UDP), поэтому данные идут через ретранслятор.
+
+This folder is empty.
+= Эта папка пуста.
+
+This folder no longer exists: {0}
+= Этой папки больше нет: {0}
+
+This is the newest version.
+= Это самая новая версия.
+
+Through a relay
+= Через ретранслятор
+
+To send:
+= Отправить:
+
+Took
+= Заняло
+
+Transfers
+= Передачи
+
+Transfers shown in History
+= Передач в Истории
+
+Travelled
+= Передано
+
+Type or paste the four words the sender sees, or the long code.
+= Введите или вставьте четыре слова, которые видит отправитель, или длинный код.
+
+Type the code from the other computer first.
+= Сначала введите код с другого компьютера.
+
+Under 1 s
+= Меньше 1 с
+
+Up one folder
+= На уровень вверх
+
+Update now
+= Обновить сейчас
+
+Updates
+= Обновления
+
+Updating to {0}
+= Обновление до {0}
+
+Version {0}
+= Версия {0}
+
+Videos
+= Видео
+
+Waiting for someone to enter the code.
+= Ждём, пока кто-нибудь введёт код.
+
+Waiting for someone to enter the code. Keep Carrick open until they have everything.
+= Ждём, пока кто-нибудь введёт код. Не закрывайте Carrick, пока всё не будет получено.
+
+Waiting for someone to enter the long code. Keep Carrick open until they have everything.
+= Ждём, пока кто-нибудь вставит длинный код. Не закрывайте Carrick, пока всё не будет получено.
+
+Waiting for your answer…
+= Ждём вашего ответа…
+
+What is new
+= Что нового
+
+Whoever has the code can still take it while Carrick is open. If you close, the offer stops; you can offer it again later with the same code.
+= Тот, у кого есть код, может получить это, пока Carrick открыт. Если закрыть, предложение прекратится; позже можно предложить снова с тем же кодом.
+
+Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes.
+= Те, у кого есть коды, могут получить это, пока Carrick открыт. Если закрыть, предложения прекратятся; позже можно предложить снова с теми же кодами.
+
+With
+= С кем
+
+Without pressing {0}.
+= Без нажатия «{0}».
+
+average {0}/s
+= в среднем {0}/с
+
+carrick receive and the long code
+= carrick receive и длинный код
+
+code {0}
+= код {0}
+
+counting…
+= подсчёт…
+
+direct
+= напрямую
+
+disconnected
+= отключён
+
+has everything
+= получил всё
+
+into {0}
+= в {0}
+
+just now
+= только что
+
+no relay reachable yet; receivers on this network can still connect
+= ретрансляторы пока недоступны; получатели в этой сети всё равно могут подключиться
+
+now {0}/s
+= сейчас {0}/с
+
+off
+= выкл
+
+on
+= вкл
+
+or
+= или
+
+paused there at {0}%
+= пауза там на {0}%
+
+still encrypted end to end. The free public relays are slow on purpose.
+= шифрование по-прежнему сквозное. Бесплатные публичные ретрансляторы медленные намеренно.
+
+through a relay
+= через ретранслятор
+
+took {0}
+= заняло {0}
+
+transfers shown in History
+= передач в Истории
+
+whoever has the code gets them too.
+= у кого есть код, тот получит и их.
+
+with a long code
+= с длинным кодом
+
+yesterday
+= вчера
+
+{0} (all)
+= {0} (всё)
+
+{0} already existed with different content; the incoming ones were saved beside them, like {1}.
+= {0} уже существовали с другим содержимым; новые сохранены рядом, например {1}.
+
+{0} arrived complete at {1}
+= {1} получил {0} полностью
+
+{0} copying and {1} on offer
+= копируется: {0}; предлагается: {1}
+
+{0} days ago
+= {0} день назад | {0} дня назад | {0} дней назад
+
+{0} files
+= {0} файл | {0} файла | {0} файлов
+
+{0} files already exist here with different content ({1}), like {2}.
+= {0} файл уже есть здесь с другим содержимым ({1}), например {2}. | {0} файла уже есть здесь с другим содержимым ({1}), например {2}. | {0} файлов уже есть здесь с другим содержимым ({1}), например {2}.
+
+{0} files already exist with different content: replace, skip or keep both?
+= {0} файл уже есть с другим содержимым: заменить, пропустить или оставить оба? | {0} файла уже есть с другим содержимым: заменить, пропустить или оставить оба? | {0} файлов уже есть с другим содержимым: заменить, пропустить или оставить оба?
+
+{0} folders
+= {0} папка | {0} папки | {0} папок
+
+{0} got everything
+= {0} получил всё | {0} получили всё | {0} получили всё
+
+{0} h ago
+= {0} ч назад
+
+{0} h {1} min
+= {0} ч {1} мин
+
+{0} h {1} min {2} s
+= {0} ч {1} мин {2} с
+
+{0} interrupted transfers resumed
+= {0} прерванная передача продолжена | {0} прерванные передачи продолжены | {0} прерванных передач продолжено
+
+{0} items added
+= добавлен {0} элемент | добавлено {0} элемента | добавлено {0} элементов
+
+{0} left
+= осталось {0}
+
+{0} min
+= {0} мин
+
+{0} min ago
+= {0} мин назад
+
+{0} min {1} s
+= {0} мин {1} с
+
+{0} of {1}
+= {0} из {1}
+
+{0} receivers paused the copy on their side.
+= {0} получатель приостановил копирование у себя. | {0} получателя приостановили копирование у себя. | {0} получателей приостановили копирование у себя.
+
+{0} s
+= {0} с
+
+{0} selected
+= выбран {0} | выбрано {0} | выбрано {0}
+
+{0} sends are
+= {0} отправка | {0} отправки | {0} отправок
+
+{0} sends are still on offer
+= {0} отправка всё ещё предлагается | {0} отправки всё ещё предлагаются | {0} отправок всё ещё предлагаются
+
+{0} so far
+= {0} пока
+
+{0} transfers
+= {0} передача | {0} передачи | {0} передач
+
+{0} transfers are
+= {0} передача | {0} передачи | {0} передач
+
+{0} transfers are still running
+= {0} передача ещё идёт | {0} передачи ещё идут | {0} передач ещё идут
+
+{0} transfers were interrupted
+= {0} передача была прервана | {0} передачи были прерваны | {0} передач были прерваны
+
+{0} unless you change it; up to {1}.
+= {0}, если не изменить; до {1}.
+
+{0}, resumed
+= {0}, продолжено
+
+{0}, {1}, already here and identical: they did not travel.
+= {0}, {1}, уже здесь и совпадают: не передавались.
+
+{0}, {1}, saved in {2}
+= {0}, {1}, сохранено в {2}
+
+{0}; the rest was there
+= {0}; остальное уже было
+
+{1} of {0} receivers have everything.
+= Всё получили: {1} из {0}.

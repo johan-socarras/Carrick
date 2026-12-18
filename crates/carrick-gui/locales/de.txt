@@ -1,0 +1,956 @@
+# Carrick, Deutsch. Jeder Text auf Englisch und darunter, nach „= “, die Übersetzung.
+# {0}, {1} … werden ausgefüllt; Texte mit einer Zahl geben ihre Formen durch „ | “ getrennt an (eins | mehrere).
+
+%b %-d, %-I:%M:%S %p
+= %-d. %b, %H:%M:%S
+
+%b %-d, %Y, %-I:%M %p
+= %-d. %b %Y, %H:%M
+
+%b %-d, %Y, %-I:%M:%S %p
+= %-d. %b %Y, %H:%M:%S
+
+(not listed yet)
+= (noch nicht aufgelistet)
+
++ Add files…
+= + Dateien hinzufügen…
+
+A notification of the system, also while the window is minimized.
+= Eine Systembenachrichtigung, auch wenn das Fenster minimiert ist.
+
+About
+= Über
+
+Add to send
+= Zum Senden hinzufügen
+
+Adding files: preparing {0} of {1}…
+= Dateien werden hinzugefügt: {0} von {1} vorbereitet…
+
+Adds more files or folders to this send, after what it has. The code stays the same: whoever is copying gets them too, and whoever already has everything gets only the new ones by entering the code again.
+= Fügt dieser Sendung weitere Dateien oder Ordner hinzu. Der Code bleibt gleich: Wer gerade kopiert, bekommt sie auch, und wer schon alles hat, bekommt nur die neuen, wenn er den Code erneut eingibt.
+
+Appearance
+= Darstellung
+
+As the system is
+= Wie das System
+
+Ask before closing while something is copying
+= Vor dem Schließen fragen, wenn noch kopiert wird
+
+Ask me
+= Mich fragen
+
+Average · peak
+= Mittel · Spitze
+
+Back
+= Zurück
+
+Cancel
+= Abbrechen
+
+Cancel it
+= Abbrechen
+
+Cancel it? It can no longer be resumed; your files are not touched.
+= Abbrechen? Es kann dann nicht mehr fortgesetzt werden; Ihre Dateien bleiben unberührt.
+
+Cancel it? Nobody can receive it with this code any more; your files are not touched.
+= Abbrechen? Niemand kann es dann mehr mit diesem Code empfangen; Ihre Dateien bleiben unberührt.
+
+Cancel it? What has not become whole files is deleted; the files already saved stay.
+= Abbrechen? Was noch keine vollständigen Dateien sind, wird gelöscht; bereits gespeicherte Dateien bleiben.
+
+Carrick 0.4.0 did not keep where these files were.
+= Carrick 0.4.0 hat nicht gespeichert, wo diese Dateien lagen.
+
+Carrick explorer - Add to {0}
+= Carrick-Explorer - Zu {0} hinzufügen
+
+Carrick explorer - Choose what to send
+= Carrick-Explorer - Auswählen, was gesendet wird
+
+Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
+= Carrick basiert auf Open-Source-Bibliotheken, darunter iroh und iroh-blobs von n0 sowie egui. Ihre Lizenzen liegen Carrick in THIRD-PARTY-LICENSES.txt bei.
+
+Carrick is waiting for you
+= Carrick wartet auf Sie
+
+Carrick or the computer closed while they were running. What arrived is kept.
+= Carrick oder der Computer wurde geschlossen, während sie liefen. Was angekommen ist, bleibt erhalten.
+
+Carrick remembers the choice.
+= Carrick merkt sich die Auswahl.
+
+Carrick {0} is downloaded and its signature checks out. It installs when no transfer is running on this computer, and the window opens again.
+= Carrick {0} ist heruntergeladen und die Signatur stimmt. Es wird installiert, sobald auf diesem Computer keine Übertragung läuft, und das Fenster öffnet sich wieder.
+
+Carrick {0} is out
+= Carrick {0} ist da
+
+Carrick {0} is out.
+= Carrick {0} ist da.
+
+Carrick {0} is out. This copy cannot install it by itself: get it from its page.
+= Carrick {0} ist da. Diese Kopie kann es nicht selbst installieren: Laden Sie es von seiner Seite herunter.
+
+Carrick {0} is out. Update now downloads it, checks its signature and installs it when no transfer is running; the window opens again. You can go back to this version afterwards.
+= Carrick {0} ist da. „Jetzt aktualisieren“ lädt es herunter, prüft die Signatur und installiert es, sobald keine Übertragung läuft; das Fenster öffnet sich wieder. Danach können Sie zu dieser Version zurückkehren.
+
+Carrick: a receiver has everything
+= Carrick: Ein Empfänger hat alles
+
+Carrick: receiving failed
+= Carrick: Empfangen fehlgeschlagen
+
+Carrick: sending failed
+= Carrick: Senden fehlgeschlagen
+
+Carrick: transfer received
+= Carrick: Übertragung empfangen
+
+Carrick: {0} transfers running
+= Carrick: 1 Übertragung läuft | Carrick: {0} Übertragungen laufen
+
+Checking what is already here
+= Prüfe, was schon da ist
+
+Choose files or a folder to send first.
+= Wählen Sie zuerst Dateien oder einen Ordner zum Senden.
+
+Choose in PC…
+= Auf dem PC auswählen…
+
+Choose where to save
+= Speicherort wählen
+
+Choose where to save first.
+= Wählen Sie zuerst einen Speicherort.
+
+Choose…
+= Auswählen…
+
+Classic
+= Klassisch
+
+Classic is how Carrick looked until 0.4.1. Light and dark work with both.
+= Klassisch ist das Aussehen von Carrick bis 0.4.1. Hell und Dunkel gehen mit beiden.
+
+Clear
+= Leeren
+
+Click to select, Ctrl or Shift for more. Double-click a folder to open it.
+= Zum Auswählen klicken, mit Strg oder Umschalt mehrere. Doppelklick öffnet einen Ordner.
+
+Code
+= Code
+
+Computer
+= Computer
+
+Connected. Looking for the fastest path, up to {0} s, before the copy starts…
+= Verbunden. Suche den schnellsten Weg, bis zu {0} s, bevor das Kopieren beginnt…
+
+Copied
+= Kopiert
+
+Copy code
+= Code kopieren
+
+Copy long code
+= Langen Code kopieren
+
+Copy terminal command
+= Terminal-Befehl kopieren
+
+Copyright © 2026 {0}. Carrick is free software, licensed under the MIT licence or the Apache License 2.0, at your option.
+= Copyright © 2026 {0}. Carrick ist freie Software, lizenziert unter der MIT-Lizenz oder der Apache License 2.0, nach Ihrer Wahl.
+
+Could not cancel that transfer: {0}
+= Diese Übertragung konnte nicht abgebrochen werden: {0}
+
+Could not change how Carrick starts: {0}
+= Der Start von Carrick konnte nicht geändert werden: {0}
+
+Could not open {0}: {1}
+= {0} konnte nicht geöffnet werden: {1}
+
+Could not read that transfer: {0}
+= Diese Übertragung konnte nicht gelesen werden: {0}
+
+Could not read the list of transfers: {0}
+= Die Liste der Übertragungen konnte nicht gelesen werden: {0}
+
+Could not save the settings: {0}
+= Die Einstellungen konnten nicht gespeichert werden: {0}
+
+Could not update: {0}
+= Aktualisierung fehlgeschlagen: {0}
+
+Dark
+= Dunkel
+
+Desktop
+= Desktop
+
+Direct
+= Direkt
+
+Direct, computer to computer
+= Direkt, von Computer zu Computer
+
+Disk ({0})
+= Laufwerk ({0})
+
+Do not send this
+= Das nicht senden
+
+Documents
+= Dokumente
+
+Don't close
+= Nicht schließen
+
+Done: saved in {0}
+= Fertig: gespeichert in {0}
+
+Done: {0} receivers have everything.
+= Fertig: 1 Empfänger hat alles. | Fertig: {0} Empfänger haben alles.
+
+Downloading Carrick {0} and checking its signature…
+= Carrick {0} wird heruntergeladen und die Signatur geprüft…
+
+Downloads
+= Downloads
+
+Downloads it, checks its signature, and installs it when no transfer is running; the window opens again
+= Lädt es herunter, prüft die Signatur und installiert es, sobald keine Übertragung läuft; das Fenster öffnet sich wieder
+
+Drives
+= Laufwerke
+
+Drop files or a folder here
+= Dateien oder einen Ordner hier ablegen
+
+Drop to send
+= Zum Senden ablegen
+
+Ended
+= Ende
+
+Everything is here. Still passing pieces to other receivers; Ctrl+C stops.
+= Alles ist da. Gibt noch Teile an andere Empfänger weiter; Strg+C beendet das.
+
+Failed: {0}
+= Fehlgeschlagen: {0}
+
+Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext.
+= Dateien, die schon identisch hier sind, werden nie übertragen. „Beide behalten“ speichert die neue neben der alten, als Name (2).ext.
+
+Files cannot be added to that send: its record is gone.
+= Zu dieser Sendung können keine Dateien hinzugefügt werden: Ihr Eintrag ist weg.
+
+Finished
+= Fertig
+
+Folders used lately
+= Zuletzt verwendete Ordner
+
+For Carrick on the other computer
+= Für Carrick auf dem anderen Computer
+
+General
+= Allgemein
+
+Get it
+= Herunterladen
+
+Go back to Carrick {0}? The window closes, that version is installed, and the window opens again. Transfers and settings stay as they are.
+= Zu Carrick {0} zurückkehren? Das Fenster schließt sich, diese Version wird installiert und das Fenster öffnet sich wieder. Übertragungen und Einstellungen bleiben, wie sie sind.
+
+Go back to {0}
+= Zurück zu {0}
+
+Goes before the others in line; the one sending now pauses and carries on after
+= Kommt vor den anderen in der Warteschlange dran; die laufende pausiert und macht danach weiter
+
+Going back to this version will not be possible: {0}
+= Eine Rückkehr zu dieser Version wird nicht möglich sein: {0}
+
+History
+= Verlauf
+
+Home
+= Persönlicher Ordner
+
+If a file already exists:
+= Wenn eine Datei schon existiert:
+
+If you close Carrick the copies pause and the offers stop; you can resume them the next time you open it.
+= Wenn Sie Carrick schließen, pausieren die Kopien und die Angebote enden; Sie können sie beim nächsten Öffnen fortsetzen.
+
+If you close Carrick they pause, and you can resume them the next time you open it.
+= Wenn Sie Carrick schließen, pausieren sie, und Sie können sie beim nächsten Öffnen fortsetzen.
+
+In a terminal on this computer. Ctrl+C there stops it.
+= In einem Terminal auf diesem Computer. Strg+C dort beendet sie.
+
+In another Carrick window on this computer.
+= In einem anderen Carrick-Fenster auf diesem Computer.
+
+In line behind another send.
+= In der Warteschlange hinter einer anderen Sendung.
+
+In line: it starts by itself when the send before it is done.
+= In der Warteschlange: Sie startet von selbst, wenn die vorherige Sendung fertig ist.
+
+Install new versions by themselves
+= Neue Versionen selbst installieren
+
+Installing Carrick {0}…
+= Carrick {0} wird installiert…
+
+Installs the version you had before the last update; transfers and settings stay as they are
+= Installiert die Version, die Sie vor dem letzten Update hatten; Übertragungen und Einstellungen bleiben, wie sie sind
+
+Interrupted
+= Unterbrochen
+
+Interrupted: {0}. Trying again by itself…
+= Unterbrochen: {0}. Versucht es selbst erneut…
+
+Interrupted: {0}. Trying again in {1} s…
+= Unterbrochen: {0}. Neuer Versuch in {1} s…
+
+Interruptions
+= Unterbrechungen
+
+It carries on when they resume it there; keep Carrick open.
+= Es geht weiter, sobald der Empfänger fortsetzt; lassen Sie Carrick offen.
+
+Keep both
+= Beide behalten
+
+Keep copying in the background
+= Im Hintergrund weiterkopieren
+
+Keep copying, minimized
+= Minimiert weiterkopieren
+
+Keep it
+= Behalten
+
+Keep offering in the background
+= Im Hintergrund weiter anbieten
+
+Keep offering, minimized
+= Minimiert weiter anbieten
+
+Language
+= Sprache
+
+Later
+= Später
+
+Licence
+= Lizenz
+
+Light
+= Hell
+
+Look for new versions
+= Nach neuen Versionen suchen
+
+Look now
+= Jetzt suchen
+
+Looking for a newer version…
+= Suche nach einer neueren Version…
+
+Looking for the sender again (attempt {0})…
+= Suche erneut nach dem Absender (Versuch {0})…
+
+Looking for the sender…
+= Suche nach dem Absender…
+
+Modified
+= Geändert
+
+Music
+= Musik
+
+No direct path was found yet, so it started through the relay; Carrick keeps looking and moves over by itself if one appears.
+= Noch kein direkter Weg gefunden, daher läuft es zunächst über das Relay; Carrick sucht weiter und wechselt von selbst, wenn einer auftaucht.
+
+No transfer has ended on this computer yet.
+= Auf diesem Computer ist noch keine Übertragung beendet worden.
+
+None
+= Keine
+
+Not added: {0}
+= Nicht hinzugefügt: {0}
+
+Not found next to this copy of Carrick (it comes with the installers).
+= Nicht neben dieser Carrick-Kopie gefunden (sie liegt den Installern bei).
+
+Not now
+= Nicht jetzt
+
+Nothing here matches.
+= Hier passt nichts.
+
+Nothing is being copied right now. What you send or receive appears here, as it goes.
+= Gerade wird nichts kopiert. Was Sie senden oder empfangen, erscheint hier, während es läuft.
+
+Notify me when a transfer ends, fails or needs an answer
+= Benachrichtigen, wenn eine Übertragung endet, fehlschlägt oder eine Antwort braucht
+
+Now
+= Jetzt
+
+Off: Carrick asks you when it opens.
+= Aus: Carrick fragt Sie beim Öffnen.
+
+Off: Carrick shows Update now and waits for you. On: it downloads a new version, checks its signature and installs it when no transfer is running.
+= Aus: Carrick zeigt „Jetzt aktualisieren“ und wartet auf Sie. An: Es lädt die neue Version herunter, prüft die Signatur und installiert sie, sobald keine Übertragung läuft.
+
+Off: closing pauses what is copying, and it can be resumed the next time.
+= Aus: Schließen pausiert laufende Kopien, die beim nächsten Mal fortgesetzt werden können.
+
+On GitHub, when the window opens and then once a day.
+= Auf GitHub, beim Öffnen des Fensters und dann einmal täglich.
+
+On the other computer, open Carrick, choose Receive and enter this code:
+= Öffnen Sie auf dem anderen Computer Carrick, wählen Sie Empfangen und geben Sie diesen Code ein:
+
+On the other computer, open Carrick, choose Receive and paste this long code:
+= Öffnen Sie auf dem anderen Computer Carrick, wählen Sie Empfangen und fügen Sie diesen langen Code ein:
+
+Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.
+= Nur wenn ein Neustart oder Stromausfall eine Übertragung unterbrochen hat: Carrick öffnet sich minimiert und setzt sie fort oder sagt Ihnen Bescheid. Sonst startet es nicht.
+
+Open Carrick to resume{0}.
+= Öffnen Sie Carrick zum Fortsetzen{0}.
+
+Open folder
+= Ordner öffnen
+
+Open in Explorer
+= Im Explorer öffnen
+
+Open the folder when a receive finishes
+= Ordner öffnen, wenn ein Empfang fertig ist
+
+Open the third-party licences
+= Lizenzen von Drittanbietern öffnen
+
+Opens the folder the files were saved in
+= Öffnet den Ordner, in dem die Dateien gespeichert wurden
+
+Or, without the window: in PowerShell or a terminal on the other computer, run
+= Oder ohne Fenster: in PowerShell oder einem Terminal auf dem anderen Computer ausführen
+
+Pause
+= Pause
+
+Pause and close
+= Pausieren und schließen
+
+Paused at {0}%. What arrived is kept; Resume carries on from there.
+= Pausiert bei {0} %. Was angekommen ist, bleibt; „Fortsetzen“ macht dort weiter.
+
+Paused while another send goes first.
+= Pausiert, während eine andere Sendung zuerst läuft.
+
+Paused. Resume offers it again with the same code; the receivers wait.
+= Pausiert. „Fortsetzen“ bietet es mit demselben Code wieder an; die Empfänger warten.
+
+Paused. What arrived is kept; Resume carries on from there.
+= Pausiert. Was angekommen ist, bleibt; „Fortsetzen“ macht dort weiter.
+
+Paused: another send goes first. It carries on by itself after; its receivers wait.
+= Pausiert: Eine andere Sendung geht vor. Sie macht danach von selbst weiter; ihre Empfänger warten.
+
+Pictures
+= Bilder
+
+Please select files or folders first.
+= Bitte zuerst Dateien oder Ordner auswählen.
+
+Preparing: {0} of {1}
+= Vorbereitung: {0} von {1}
+
+Quick
+= Schnellzugriff
+
+Quit Carrick
+= Carrick beenden
+
+Receive
+= Empfangen
+
+Received
+= Empfangen
+
+Received {0}
+= Empfangen: {0}
+
+Receiver {0}
+= Empfänger {0}
+
+Receivers
+= Empfänger
+
+Receiving
+= Empfängt
+
+Receiving {0}
+= Empfange {0}
+
+Recent folders
+= Letzte Ordner
+
+Relay
+= Relay
+
+Remove
+= Entfernen
+
+Remove from list
+= Aus der Liste entfernen
+
+Replace them
+= Ersetzen
+
+Resume
+= Fortsetzen
+
+Resume all
+= Alle fortsetzen
+
+Resume interrupted transfers by themselves
+= Unterbrochene Übertragungen selbst fortsetzen
+
+Route
+= Verbindung
+
+Save to
+= Speichern in
+
+Saved in
+= Gespeichert in
+
+Saving files: {0} of {1}
+= Dateien werden gespeichert: {0} von {1}
+
+Search {0}
+= {0} durchsuchen
+
+See Settings, Updates
+= Siehe Einstellungen, Updates
+
+Select all
+= Alle auswählen
+
+Send
+= Senden
+
+Send files and folders from one computer to another: directly when the networks allow it, encrypted end to end, verified piece by piece, and carrying on by itself after a dropped connection.
+= Senden Sie Dateien und Ordner von einem Computer zum anderen: direkt, wenn die Netzwerke es erlauben, Ende-zu-Ende verschlüsselt, Stück für Stück geprüft und nach einem Verbindungsabbruch von selbst weiter.
+
+Send this first
+= Das zuerst senden
+
+Sending
+= Sendet
+
+Sending to {0} receivers
+= Sende an 1 Empfänger | Sende an {0} Empfänger
+
+Sending {0}
+= Sende {0}
+
+Sent
+= Gesendet
+
+Sent {0}
+= Gesendet: {0}
+
+Settings
+= Einstellungen
+
+Show Carrick
+= Carrick anzeigen
+
+Show files
+= Dateien anzeigen
+
+Size
+= Größe
+
+Skip them
+= Überspringen
+
+Some files already exist with different content: it is waiting for an answer there.
+= Einige Dateien existieren schon mit anderem Inhalt: dort wird auf eine Antwort gewartet.
+
+Someone already has everything; nobody else can come for it after
+= Jemand hat schon alles; danach kann niemand mehr empfangen
+
+Start receiving
+= Empfang starten
+
+Start sending
+= Senden starten
+
+Start when I log in
+= Beim Anmelden starten
+
+Start with Windows
+= Mit Windows starten
+
+Started
+= Beginn
+
+Starting…
+= Startet…
+
+Still on offer until you stop it.
+= Bleibt angeboten, bis Sie es beenden.
+
+Still on offer.
+= Noch angeboten.
+
+Stop it for good
+= Endgültig beenden
+
+Stop offering
+= Nicht mehr anbieten
+
+Stop offering and close
+= Nicht mehr anbieten und schließen
+
+Stopped before the end, when Carrick or the computer closed. Resume carries on where it was.
+= Vor dem Ende gestoppt, als Carrick oder der Computer geschlossen wurde. „Fortsetzen“ macht dort weiter.
+
+Stopping…
+= Wird gestoppt…
+
+Stops it for now: what arrived is kept, and Resume carries on
+= Stoppt es vorerst: Was angekommen ist, bleibt, und „Fortsetzen“ macht weiter
+
+Style
+= Stil
+
+Take it off this list
+= Von dieser Liste nehmen
+
+Takes them off this list; History keeps them
+= Nimmt sie von dieser Liste; der Verlauf behält sie
+
+Terminal
+= Terminal
+
+That transfer can no longer be resumed: its record is gone.
+= Diese Übertragung kann nicht mehr fortgesetzt werden: Ihr Eintrag ist weg.
+
+The copy waits until you choose. Files that are identical never travel.
+= Das Kopieren wartet auf Ihre Wahl. Identische Dateien werden nie übertragen.
+
+The last transfers that ended well on this computer.
+= Die letzten erfolgreichen Übertragungen auf diesem Computer.
+
+The other computer's network does not let direct connections out (it blocks UDP), so the data goes through the relay.
+= Das Netzwerk des anderen Computers lässt keine direkten Verbindungen nach außen zu (es blockiert UDP), daher gehen die Daten über das Relay.
+
+The receiver has everything.
+= Der Empfänger hat alles.
+
+The receiver paused the copy on their side at {0}%.
+= Der Empfänger hat das Kopieren auf seiner Seite bei {0} % pausiert.
+
+The sender added files; they come too.
+= Der Absender hat Dateien hinzugefügt; sie kommen auch.
+
+The window goes to the taskbar and the offer stays open
+= Das Fenster geht in die Taskleiste und das Angebot bleibt offen
+
+The window goes to the taskbar and the transfers carry on
+= Das Fenster geht in die Taskleiste und die Übertragungen laufen weiter
+
+The window hides and the offer stays open. Carrick's icon stays next to the clock: click it to see it again.
+= Das Fenster wird ausgeblendet und das Angebot bleibt offen. Das Carrick-Symbol bleibt neben der Uhr: Klicken Sie darauf, um es wieder zu sehen.
+
+The window hides and the transfers carry on. Carrick's icon stays next to the clock: click it to see them again.
+= Das Fenster wird ausgeblendet und die Übertragungen laufen weiter. Das Carrick-Symbol bleibt neben der Uhr: Klicken Sie darauf, um sie wieder zu sehen.
+
+The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.
+= Die Wörter der Codes stammen aus der EFF Large Wordlist for Passphrases der Electronic Frontier Foundation, lizenziert unter CC BY 3.0 US. Carrick verwendet sie ohne ihre vier Wörter mit Bindestrich.
+
+They carry on where they were{0}.
+= Sie machen dort weiter, wo sie waren{0}.
+
+Third-party software
+= Software von Drittanbietern
+
+This computer's network does not let direct connections out (it blocks UDP), so the data goes through the relay.
+= Das Netzwerk dieses Computers lässt keine direkten Verbindungen nach außen zu (es blockiert UDP), daher gehen die Daten über das Relay.
+
+This folder is empty.
+= Dieser Ordner ist leer.
+
+This folder no longer exists: {0}
+= Dieser Ordner existiert nicht mehr: {0}
+
+This is the newest version.
+= Das ist die neueste Version.
+
+Through a relay
+= Über ein Relay
+
+To send:
+= Zu senden:
+
+Took
+= Dauer
+
+Transfers
+= Übertragungen
+
+Transfers shown in History
+= Im Verlauf angezeigte Übertragungen
+
+Travelled
+= Übertragen
+
+Type or paste the four words the sender sees, or the long code.
+= Geben Sie die vier Wörter ein, die der Absender sieht, oder fügen Sie den langen Code ein.
+
+Type the code from the other computer first.
+= Geben Sie zuerst den Code vom anderen Computer ein.
+
+Under 1 s
+= Unter 1 s
+
+Up one folder
+= Eine Ebene höher
+
+Update now
+= Jetzt aktualisieren
+
+Updates
+= Updates
+
+Updating to {0}
+= Aktualisiere auf {0}
+
+Version {0}
+= Version {0}
+
+Videos
+= Videos
+
+Waiting for someone to enter the code.
+= Warte darauf, dass jemand den Code eingibt.
+
+Waiting for someone to enter the code. Keep Carrick open until they have everything.
+= Warte darauf, dass jemand den Code eingibt. Lassen Sie Carrick offen, bis alles angekommen ist.
+
+Waiting for someone to enter the long code. Keep Carrick open until they have everything.
+= Warte darauf, dass jemand den langen Code einfügt. Lassen Sie Carrick offen, bis alles angekommen ist.
+
+Waiting for your answer…
+= Warte auf Ihre Antwort…
+
+What is new
+= Neuigkeiten
+
+Whoever has the code can still take it while Carrick is open. If you close, the offer stops; you can offer it again later with the same code.
+= Wer den Code hat, kann es noch holen, solange Carrick offen ist. Wenn Sie schließen, endet das Angebot; Sie können es später mit demselben Code wieder anbieten.
+
+Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes.
+= Wer die Codes hat, kann sie noch holen, solange Carrick offen ist. Wenn Sie schließen, enden die Angebote; Sie können sie später mit denselben Codes wieder anbieten.
+
+With
+= Mit
+
+Without pressing {0}.
+= Ohne „{0}“ zu drücken.
+
+average {0}/s
+= Mittel {0}/s
+
+carrick receive and the long code
+= carrick receive und der lange Code
+
+code {0}
+= Code {0}
+
+counting…
+= zähle…
+
+direct
+= direkt
+
+disconnected
+= getrennt
+
+has everything
+= hat alles
+
+into {0}
+= nach {0}
+
+just now
+= gerade eben
+
+no relay reachable yet; receivers on this network can still connect
+= noch kein Relay erreichbar; Empfänger in diesem Netzwerk können sich trotzdem verbinden
+
+now {0}/s
+= jetzt {0}/s
+
+off
+= aus
+
+on
+= an
+
+or
+= oder
+
+paused there at {0}%
+= dort pausiert bei {0} %
+
+still encrypted end to end. The free public relays are slow on purpose.
+= trotzdem Ende-zu-Ende verschlüsselt. Die kostenlosen öffentlichen Relays sind absichtlich langsam.
+
+through a relay
+= über ein Relay
+
+took {0}
+= dauerte {0}
+
+transfers shown in History
+= im Verlauf angezeigte Übertragungen
+
+whoever has the code gets them too.
+= wer den Code hat, bekommt sie auch.
+
+with a long code
+= mit langem Code
+
+yesterday
+= gestern
+
+{0} (all)
+= {0} (alles)
+
+{0} already existed with different content; the incoming ones were saved beside them, like {1}.
+= {0} existierten schon mit anderem Inhalt; die neuen wurden daneben gespeichert, etwa {1}.
+
+{0} arrived complete at {1}
+= {0} ist vollständig bei {1} angekommen
+
+{0} copying and {1} on offer
+= Kopieren: {0}. Angeboten: {1}.
+
+{0} days ago
+= vor 1 Tag | vor {0} Tagen
+
+{0} files
+= 1 Datei | {0} Dateien
+
+{0} files already exist here with different content ({1}), like {2}.
+= 1 Datei existiert hier schon mit anderem Inhalt ({1}), etwa {2}. | {0} Dateien existieren hier schon mit anderem Inhalt ({1}), etwa {2}.
+
+{0} files already exist with different content: replace, skip or keep both?
+= 1 Datei existiert schon mit anderem Inhalt: ersetzen, überspringen oder beide behalten? | {0} Dateien existieren schon mit anderem Inhalt: ersetzen, überspringen oder beide behalten?
+
+{0} folders
+= 1 Ordner | {0} Ordner
+
+{0} got everything
+= 1 hat alles bekommen | {0} haben alles bekommen
+
+{0} h ago
+= vor {0} Std.
+
+{0} h {1} min
+= {0} Std. {1} Min.
+
+{0} h {1} min {2} s
+= {0} Std. {1} Min. {2} s
+
+{0} interrupted transfers resumed
+= 1 unterbrochene Übertragung fortgesetzt | {0} unterbrochene Übertragungen fortgesetzt
+
+{0} items added
+= 1 Element hinzugefügt | {0} Elemente hinzugefügt
+
+{0} left
+= noch {0}
+
+{0} min
+= {0} Min.
+
+{0} min ago
+= vor {0} Min.
+
+{0} min {1} s
+= {0} Min. {1} s
+
+{0} of {1}
+= {0} von {1}
+
+{0} receivers paused the copy on their side.
+= 1 Empfänger hat das Kopieren auf seiner Seite pausiert. | {0} Empfänger haben das Kopieren auf ihrer Seite pausiert.
+
+{0} s
+= {0} s
+
+{0} selected
+= 1 ausgewählt | {0} ausgewählt
+
+{0} sends are
+= 1 Sendung | {0} Sendungen
+
+{0} sends are still on offer
+= 1 Sendung wird noch angeboten | {0} Sendungen werden noch angeboten
+
+{0} so far
+= bisher {0}
+
+{0} transfers
+= 1 Übertragung | {0} Übertragungen
+
+{0} transfers are
+= 1 Übertragung | {0} Übertragungen
+
+{0} transfers are still running
+= 1 Übertragung läuft noch | {0} Übertragungen laufen noch
+
+{0} transfers were interrupted
+= 1 Übertragung wurde unterbrochen | {0} Übertragungen wurden unterbrochen
+
+{0} unless you change it; up to {1}.
+= {0}, wenn Sie es nicht ändern; bis zu {1}.
+
+{0}, resumed
+= {0}, fortgesetzt
+
+{0}, {1}, already here and identical: they did not travel.
+= {0}, {1}, schon hier und identisch: sie wurden nicht übertragen.
+
+{0}, {1}, saved in {2}
+= {0}, {1}, gespeichert in {2}
+
+{0}; the rest was there
+= {0}; der Rest war schon da
+
+{1} of {0} receivers have everything.
+= {1} von 1 Empfänger hat alles. | {1} von {0} Empfängern haben alles.

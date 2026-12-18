@@ -7,6 +7,7 @@
 pub mod app;
 pub mod browser;
 pub mod fmt;
+pub mod i18n;
 pub mod job;
 mod look;
 pub mod prefs;

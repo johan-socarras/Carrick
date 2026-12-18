@@ -2,13 +2,16 @@
 //! Carrick with the computer.
 //!
 //! The choices live in `carrick-gui.settings` in Carrick's data folder, one
-//! `name=on` or `name=off` per line, and `history-shows=<n>`. Starting with the computer is not kept
+//! `name=on` or `name=off` per line, `history-shows=<n>`, `style=classic` or
+//! `style=terminal`, and `language=<code>` (none: as the system is). Starting with the computer is not kept
 //! there: it is whatever the system says (the Run key of the user on Windows,
 //! an autostart entry on Linux), so turning it off elsewhere shows here too.
 
 use std::path::PathBuf;
 
 use carrick_core::home::Home;
+
+use crate::i18n::Lang;
 
 /// The argument the system starts Carrick with when the person logs in.
 pub const BACKGROUND: &str = "--background";
@@ -25,6 +28,10 @@ pub struct Prefs {
     pub ask_before_closing: bool,
     /// How many finished transfers History shows, from 1 to HISTORY_KEEPS.
     pub history_shows: usize,
+    /// The Terminal style instead of the Classic one.
+    pub terminal: bool,
+    /// The language chosen; None: as the system is.
+    pub language: Option<Lang>,
 }
 
 /// What History shows unless Settings says otherwise.
@@ -32,7 +39,7 @@ pub const HISTORY_SHOWS: usize = 3;
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { resume_by_itself: false, notify: true, open_when_received: false, ask_before_closing: true, history_shows: HISTORY_SHOWS }
+        Self { resume_by_itself: false, notify: true, open_when_received: false, ask_before_closing: true, history_shows: HISTORY_SHOWS, terminal: false, language: None }
     }
 }
 
@@ -52,6 +59,8 @@ impl Prefs {
                 "notify" => prefs.notify = on,
                 "open-when-received" => prefs.open_when_received = on,
                 "ask-before-closing" => prefs.ask_before_closing = on,
+                "style" => prefs.terminal = value.trim() == "terminal",
+                "language" => prefs.language = Lang::from_code(value.trim()),
                 "history-shows" => {
                     if let Ok(n) = value.trim().parse::<usize>() {
                         prefs.history_shows = n.clamp(1, carrick_core::running::HISTORY_KEEPS);
@@ -66,12 +75,14 @@ impl Prefs {
     pub fn write(&self, home: &Home) -> std::io::Result<()> {
         let word = |on: bool| if on { "on" } else { "off" };
         let text = format!(
-            "resume-by-itself={}\nnotify={}\nopen-when-received={}\nask-before-closing={}\nhistory-shows={}\n",
+            "resume-by-itself={}\nnotify={}\nopen-when-received={}\nask-before-closing={}\nhistory-shows={}\nstyle={}\nlanguage={}\n",
             word(self.resume_by_itself),
             word(self.notify),
             word(self.open_when_received),
             word(self.ask_before_closing),
-            self.history_shows
+            self.history_shows,
+            if self.terminal { "terminal" } else { "classic" },
+            self.language.map(Lang::code).unwrap_or("system")
         );
         std::fs::write(Self::file(home), text)
     }
@@ -88,9 +99,9 @@ pub fn anything_interrupted(home: &Home) -> bool {
 /// How the system calls starting with it, for the Settings screen.
 pub fn start_label() -> &'static str {
     if cfg!(windows) {
-        "Start with Windows"
+        crate::i18n::k("Start with Windows")
     } else {
-        "Start when I log in"
+        crate::i18n::k("Start when I log in")
     }
 }
 
@@ -183,7 +194,7 @@ mod tests {
         let home = Home::at(tmp.path()).unwrap();
         assert_eq!(Prefs::read(&home), Prefs::default());
         assert_eq!(Prefs::read(&home).history_shows, 3);
-        let chosen = Prefs { resume_by_itself: true, notify: false, open_when_received: true, ask_before_closing: false, history_shows: 12 };
+        let chosen = Prefs { resume_by_itself: true, notify: false, open_when_received: true, ask_before_closing: false, history_shows: 12, terminal: true, language: Some(crate::i18n::Lang::Ja) };
         chosen.write(&home).unwrap();
         assert_eq!(Prefs::read(&home), chosen);
     }

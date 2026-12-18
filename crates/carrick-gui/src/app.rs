@@ -25,6 +25,7 @@ use carrick_core::{
 
 
 use crate::{
+    i18n::{self, k, t, tf, tn, Lang},
     prefs::{self, Prefs},
     browser::{Browser, Outcome},
     job::Pace,
@@ -299,6 +300,9 @@ impl App {
     /// Draws the whole window. eframe calls it every frame, and so do the tests.
     pub fn show(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        // The style and the language chosen, before anything is drawn.
+        look::set_style(&ctx, self.prefs.terminal);
+        i18n::apply(&ctx, self.prefs.language, self.settings.system);
         // The theme chosen last time, then saved whenever it changes.
         let theme = *self.theme.get_or_insert_with(|| {
             let saved = read_theme(&self.settings.home);
@@ -419,12 +423,12 @@ impl App {
                 self.resume(ctx, record);
             }
             if self.notifies() {
-                let what = if count == 1 { "1 interrupted transfer resumed".to_string() } else { format!("{count} interrupted transfers resumed") };
-                carrick_core::system::notify(&format!("Carrick: {what}"), &format!("They carry on where they were{list}."));
+                let what = tn(count as u64, "1 interrupted transfer resumed", "{0} interrupted transfers resumed", &[]);
+                carrick_core::system::notify(&format!("Carrick: {what}"), &tf("They carry on where they were{0}.", &[&list]));
             }
         } else if self.settings.background && self.notifies() {
-            let what = if count == 1 { "1 transfer was interrupted".to_string() } else { format!("{count} transfers were interrupted") };
-            carrick_core::system::notify(&format!("Carrick: {what}"), &format!("Open Carrick to resume{list}."));
+            let what = tn(count as u64, "1 transfer was interrupted", "{0} transfers were interrupted", &[]);
+            carrick_core::system::notify(&format!("Carrick: {what}"), &tf("Open Carrick to resume{0}.", &[&list]));
         }
     }
 
@@ -447,7 +451,7 @@ impl App {
             self.opened = Some(dest.clone());
             if self.open_folders {
                 if let Err(e) = open_in_system(&dest) {
-                    self.problem = Some(format!("Could not open {}: {e}", dest.display()));
+                    self.problem = Some(tf("Could not open {0}: {1}", &[&dest.display(), &e]));
                 }
             }
         }
@@ -514,10 +518,10 @@ impl App {
                 if look::brand(ui, wording.keep).on_hover_text(wording.keep_how).clicked() {
                     answer = Some(CloseAnswer::Minimize);
                 }
-                if ui.button(wording.close).clicked() {
+                if look::button(ui, wording.close).clicked() {
                     answer = Some(CloseAnswer::PauseAndClose);
                 }
-                if ui.button("Don't close").clicked() {
+                if look::button(ui, t("Don't close")).clicked() {
                     answer = Some(CloseAnswer::Stay);
                 }
             });
@@ -568,32 +572,33 @@ impl App {
             // The knot goes back to the main screen from History or About.
             look::knot(ui);
             ui.add_space(6.0);
-            if look::tab(ui, self.screen == Screen::Home, "Transfers", "Transfers").clicked() {
+            if look::tab(ui, self.screen == Screen::Home, "Transfers", t("Transfers")).clicked() {
                 self.screen = Screen::Home;
                 self.scanned = None;
             }
-            if look::tab(ui, self.screen == Screen::History, "History", "History").clicked() {
+            if look::tab(ui, self.screen == Screen::History, "History", t("History")).clicked() {
                 self.screen = Screen::History;
                 self.history = self.settings.home.history();
                 self.history.truncate(self.prefs.history_shows);
             }
             // On the right: Settings, which holds the look, updates and About.
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if look::tab(ui, self.screen == Screen::Settings, "Settings", "Settings").clicked() {
+                // A gear, the same in every language; its name shows on hover.
+                if look::tab(ui, self.screen == Screen::Settings, "Settings", SETTINGS_ICON).on_hover_text(t("Settings")).clicked() {
                     self.screen = Screen::Settings;
                     self.starts_with_system = None;
                 }
                 let news = match self.updater.as_ref().map(Updater::state) {
                     Some(UpdateState::Downloading { version } | UpdateState::Ready { version, .. }) => {
-                        Some(format!("Updating to {version}"))
+                        Some(tf("Updating to {0}", &[&version]))
                     }
                     Some(UpdateState::Available { version, .. }) if !self.updater.as_ref().is_some_and(|u| u.later) => {
-                        Some(format!("Carrick {version} is out"))
+                        Some(tf("Carrick {0} is out", &[&version]))
                     }
                     _ => None,
                 };
                 if let Some(news) = news {
-                    if ui.link(RichText::new(news).small().color(look::good(ui))).on_hover_text("See Settings, Updates").clicked() {
+                    if ui.link(RichText::new(news).small().color(look::good(ui))).on_hover_text(t("See Settings, Updates")).clicked() {
                         self.screen = Screen::Settings;
                     }
                 }
@@ -657,8 +662,8 @@ impl App {
     /// The left column: Send or Receive, and its form.
     fn start_column(&mut self, ui: &mut Ui, hovering: bool) {
         ui.horizontal(|ui| {
-            for (mode, label) in [(Mode::Send, "Send"), (Mode::Receive, "Receive")] {
-                if look::tab(ui, self.mode == mode, label, label).clicked() {
+            for (mode, label) in [(Mode::Send, k("Send")), (Mode::Receive, k("Receive"))] {
+                if look::mode_tab(ui, self.mode == mode, label, t(label)).clicked() {
                     self.mode = mode;
                 }
             }
@@ -673,13 +678,13 @@ impl App {
     fn send_form(&mut self, ui: &mut Ui, hovering: bool) {
         let mut browse = false;
         look::drop_zone(ui, hovering, |ui| {
-            ui.label(RichText::new("Drop files or a folder here").size(18.0));
+            ui.label(RichText::new(t("Drop files or a folder here")).size(if look::terminal() { 15.0 } else { 18.0 }));
             ui.add_space(6.0);
-            ui.label(RichText::new("or").color(look::weak(ui)));
+            ui.label(RichText::new(t("or")).color(look::weak(ui)));
             ui.add_space(6.0);
             // One button for files and folders alike: Carrick's own browser.
             let busy = self.dialog.is_some() || self.browser.is_some();
-            if ui.add_enabled(!busy, egui::Button::new("Choose in PC…").min_size(egui::vec2(200.0, 34.0))).clicked() {
+            if look::button_ex(ui, !busy, t("Choose in PC…"), None, egui::vec2(200.0, 34.0)).clicked() {
                 browse = true;
             }
         });
@@ -689,14 +694,14 @@ impl App {
 
         if !self.send.paths.is_empty() {
             ui.add_space(8.0);
-            ui.label(RichText::new("To send:").strong());
+            ui.label(RichText::new(t("To send:")).strong());
             let mut remove = None;
             for (i, path) in self.send.paths.iter().enumerate() {
                 // Remove first, at the right edge; the name and the folder take
                 // what is left and are cut short there, so a long one never
                 // widens the column and pushes "Now" out of the window.
                 ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 24.0), Layout::right_to_left(Align::Center), |ui| {
-                    if ui.small_button("Remove").on_hover_text("Do not send this").clicked() {
+                    if look::small_button(ui, t("Remove")).on_hover_text(t("Do not send this")).clicked() {
                         remove = Some(i);
                     }
                     let room = ui.available_width();
@@ -725,8 +730,8 @@ impl App {
         // words also work between computers on the same network without the
         // Internet (see `carrick_core::lan`). The terminal keeps `--ticket`.
         ui.add_space(12.0);
-        let missing = self.send.paths.is_empty().then_some("Choose files or a folder to send first.");
-        if look::primary_needing(ui, missing, "Start sending") {
+        let missing = self.send.paths.is_empty().then_some(t("Choose files or a folder to send first."));
+        if look::primary_needing(ui, missing, t("Start sending")) {
             self.start_send(ui.ctx());
         }
     }
@@ -815,9 +820,9 @@ impl App {
         // The first thing to do here, so it looks like it: in the same blue
         // box the sender sees the code in, with the words large.
         look::code_frame(ui, |ui| {
-            let label = ui.label(RichText::new("Code").strong().size(17.0));
+            let label = ui.label(RichText::new(t("Code")).strong().size(17.0));
             ui.label(
-                RichText::new("Type or paste the four words the sender sees, or the long code.")
+                RichText::new(t("Type or paste the four words the sender sees, or the long code."))
                     .small()
                     .color(look::weak(ui)),
             );
@@ -833,7 +838,7 @@ impl App {
             .labelled_by(label.id);
         });
         ui.add_space(10.0);
-        let label = ui.label(RichText::new("Save to").strong());
+        let label = ui.label(RichText::new(t("Save to")).strong());
         let mut pick = false;
         let mut chosen = None;
         let mut drop_folder = None;
@@ -851,14 +856,14 @@ impl App {
                 ui.menu_button(RECENT_ICON, |ui| {
                     // A fixed width, so the crosses stay inside the window.
                     ui.set_width(400.0);
-                    ui.label(RichText::new("Recent folders").small().color(look::weak(ui)));
+                    ui.label(RichText::new(t("Recent folders")).small().color(look::weak(ui)));
                     for (i, folder) in recent.iter().enumerate() {
                         let shown = folder.display().to_string();
                         // The cross first, from the right, so a long path is
                         // cut short instead of pushing it out of sight.
                         ui.horizontal(|ui| {
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.small_button(REMOVE_ICON).on_hover_text("Take it off this list").clicked() {
+                                if ui.small_button(REMOVE_ICON).on_hover_text(t("Take it off this list")).clicked() {
                                     drop_folder = Some(i);
                                 }
                                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -873,11 +878,9 @@ impl App {
                     }
                 })
                 .response
-                .on_hover_text("Folders used lately");
+                .on_hover_text(t("Folders used lately"));
             });
-            pick = ui
-                .add_enabled(self.dialog.is_none(), egui::Button::new("Choose…").min_size(egui::vec2(button_width, 30.0)))
-                .clicked();
+            pick = look::button_ex(ui, self.dialog.is_none(), t("Choose…"), None, egui::vec2(button_width, 30.0)).clicked();
         });
         if let Some(folder) = chosen {
             self.receive.dest = folder;
@@ -891,7 +894,7 @@ impl App {
         }
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            ui.label("If a file already exists:");
+            ui.label(t("If a file already exists:"));
             egui::ComboBox::from_id_salt("existing")
                 .selected_text(existing_label(self.receive.existing))
                 .show_ui(ui, |ui| {
@@ -901,19 +904,19 @@ impl App {
                 });
         });
         ui.label(
-            RichText::new("Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext.")
+            RichText::new(t("Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext."))
                 .small()
                 .color(look::weak(ui)),
         );
         ui.add_space(8.0);
         let missing = if self.receive.code.trim().is_empty() {
-            Some("Type the code from the other computer first.")
+            Some(t("Type the code from the other computer first."))
         } else if self.receive.dest.trim().is_empty() {
-            Some("Choose where to save first.")
+            Some(t("Choose where to save first."))
         } else {
             None
         };
-        if look::primary_needing(ui, missing, "Start receiving") {
+        if look::primary_needing(ui, missing, t("Start receiving")) {
             self.start_receive(ui.ctx());
         }
     }
@@ -957,11 +960,11 @@ impl App {
 
     /// What Carrick is, its version, its licence and whose work it uses.
     fn about_section(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).strong());
-        ui.label("Send files and folders from one computer to another: directly when the networks allow it, encrypted end to end, verified piece by piece, and carrying on by itself after a dropped connection.");
+        ui.label(RichText::new(tf("Version {0}", &[&env!("CARGO_PKG_VERSION")])).strong());
+        ui.label(t("Send files and folders from one computer to another: directly when the networks allow it, encrypted end to end, verified piece by piece, and carrying on by itself after a dropped connection."));
         ui.add_space(10.0);
-        ui.label(RichText::new("Licence").strong());
-        ui.label(format!("Copyright © 2026 {AUTHOR}. Carrick is free software, licensed under the MIT licence or the Apache License 2.0, at your option."));
+        ui.label(RichText::new(t("Licence")).strong());
+        ui.label(tf("Copyright © 2026 {0}. Carrick is free software, licensed under the MIT licence or the Apache License 2.0, at your option.", &[&AUTHOR]));
         ui.hyperlink_to(REPOSITORY.trim_start_matches("https://"), REPOSITORY);
         ui.add_space(4.0);
         for (title, text) in [("MIT licence", LICENSE_MIT), ("Apache License 2.0", LICENSE_APACHE)] {
@@ -972,10 +975,10 @@ impl App {
             });
         }
         ui.add_space(10.0);
-        ui.label(RichText::new("Third-party software").strong());
-        ui.label("Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.");
+        ui.label(RichText::new(t("Third-party software")).strong());
+        ui.label(t("Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt."));
         ui.add_space(4.0);
-        ui.label(WORD_LIST_CREDIT);
+        ui.label(t(WORD_LIST_CREDIT));
         ui.horizontal_wrapped(|ui| {
             ui.hyperlink_to("eff.org/dice", "https://www.eff.org/dice");
             ui.label("·");
@@ -984,15 +987,15 @@ impl App {
         ui.add_space(4.0);
         match third_party_licences() {
             Some(path) => {
-                if ui.button("Open the third-party licences").clicked() {
+                if look::button(ui, t("Open the third-party licences")).clicked() {
                     if let Err(e) = open_in_system(&path) {
-                        self.problem = Some(format!("Could not open {}: {e}", path.display()));
+                        self.problem = Some(tf("Could not open {0}: {1}", &[&path.display(), &e]));
                     }
                 }
                 ui.label(RichText::new(path.display().to_string()).small().color(look::weak(ui)));
             }
             None => {
-                ui.label(RichText::new("Not found next to this copy of Carrick (it comes with the installers).").small().color(look::weak(ui)));
+                ui.label(RichText::new(t("Not found next to this copy of Carrick (it comes with the installers).")).small().color(look::weak(ui)));
             }
         }
     }
@@ -1008,15 +1011,15 @@ impl App {
             return;
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(format!("Carrick {version} is out.")).color(look::good(ui)));
+            ui.label(RichText::new(tf("Carrick {0} is out.", &[&version])).color(look::good(ui)));
             if installable {
-                if look::primary(ui, true, "Update now").on_hover_text("Downloads it, checks its signature, and installs it when no transfer is running; the window opens again").clicked() {
+                if look::primary(ui, true, t("Update now")).on_hover_text(t("Downloads it, checks its signature, and installs it when no transfer is running; the window opens again")).clicked() {
                     updater.update_now(&runtime, home, ui.ctx());
                 }
             } else {
-                ui.hyperlink_to("Get it", &page);
+                ui.hyperlink_to(t("Get it"), &page);
             }
-            if ui.button("Later").clicked() {
+            if look::button(ui, t("Later")).clicked() {
                 updater.later = true;
             }
         });
@@ -1031,8 +1034,8 @@ impl App {
         let window_transfers = self.running();
         let Some(updater) = &mut self.updater else { return };
         let mut on = updater.enabled;
-        let title = "Look for new versions";
-        if look::setting_row(ui, title, "On GitHub, when the window opens and then once a day.", |ui| {
+        let title = t("Look for new versions");
+        if look::setting_row(ui, title, t("On GitHub, when the window opens and then once a day."), |ui| {
             look::switch(ui, &mut on, title).changed()
         }) {
             if let Err(e) = updater.set_enabled(home, on) {
@@ -1042,11 +1045,11 @@ impl App {
         // Only a copy that can install updates by itself offers it.
         if updater.can_install() {
             let mut by_itself = updater.by_itself;
-            let title = "Install new versions by themselves";
+            let title = t("Install new versions by themselves");
             if look::setting_row(
                 ui,
                 title,
-                "Off: Carrick shows Update now and waits for you. On: it downloads a new version, checks its signature and installs it when no transfer is running.",
+                t("Off: Carrick shows Update now and waits for you. On: it downloads a new version, checks its signature and installs it when no transfer is running."),
                 |ui| look::switch(ui, &mut by_itself, title).changed(),
             ) {
                 if let Err(e) = updater.set_by_itself(home, by_itself) {
@@ -1061,48 +1064,48 @@ impl App {
     fn update_state(&mut self, ui: &mut Ui, runtime: tokio::runtime::Handle, window_transfers: usize) {
         let home = &self.settings.home;
         let Some(updater) = &mut self.updater else { return };
-        ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(ui.visuals().strong_text_color()));
+        ui.label(RichText::new(tf("Version {0}", &[&env!("CARGO_PKG_VERSION")])).color(ui.visuals().strong_text_color()));
         let state = updater.state();
         let weak = look::weak(ui);
         match &state {
             UpdateState::Idle => {}
             UpdateState::Checking => {
-                ui.label(RichText::new("Looking for a newer version…").color(weak));
+                ui.label(RichText::new(t("Looking for a newer version…")).color(weak));
             }
             UpdateState::UpToDate => {
-                ui.label(RichText::new("This is the newest version.").color(weak));
+                ui.label(RichText::new(t("This is the newest version.")).color(weak));
             }
             UpdateState::Available { version, page, installable: true } => {
-                ui.label(format!("Carrick {version} is out. Update now downloads it, checks its signature and installs it when no transfer is running; the window opens again. You can go back to this version afterwards."));
+                ui.label(tf("Carrick {0} is out. Update now downloads it, checks its signature and installs it when no transfer is running; the window opens again. You can go back to this version afterwards.", &[version]));
                 ui.horizontal(|ui| {
-                    if look::primary(ui, true, "Update now").clicked() {
+                    if look::primary(ui, true, t("Update now")).clicked() {
                         updater.update_now(&runtime, home, ui.ctx());
                     }
-                    ui.hyperlink_to("What is new", page);
+                    ui.hyperlink_to(t("What is new"), page);
                 });
             }
             UpdateState::Available { version, page, installable: false } => {
-                ui.label(format!("Carrick {version} is out. This copy cannot install it by itself: get it from its page."));
+                ui.label(tf("Carrick {0} is out. This copy cannot install it by itself: get it from its page.", &[version]));
                 ui.hyperlink_to(page.trim_start_matches("https://"), page);
             }
             UpdateState::Downloading { version } => {
-                ui.label(RichText::new(format!("Downloading Carrick {version} and checking its signature…")).color(weak));
+                ui.label(RichText::new(tf("Downloading Carrick {0} and checking its signature…", &[version])).color(weak));
             }
             UpdateState::Ready { version, .. } => {
-                ui.label(format!("Carrick {version} is downloaded and its signature checks out. It installs when no transfer is running on this computer, and the window opens again."));
+                ui.label(tf("Carrick {0} is downloaded and its signature checks out. It installs when no transfer is running on this computer, and the window opens again.", &[version]));
             }
             UpdateState::Installing { version } => {
-                ui.label(format!("Installing Carrick {version}…"));
+                ui.label(tf("Installing Carrick {0}…", &[version]));
             }
             UpdateState::Failed(why) => {
-                ui.label(RichText::new(format!("Could not update: {why}")).color(look::caution(ui)));
+                ui.label(RichText::new(tf("Could not update: {0}", &[&i18n::t_any(why)])).color(look::caution(ui)));
             }
         }
         if let (UpdateState::Ready { .. }, Some(why)) = (&state, updater.no_back()) {
-            ui.label(RichText::new(format!("Going back to this version will not be possible: {why}")).color(look::caution(ui)));
+            ui.label(RichText::new(tf("Going back to this version will not be possible: {0}", &[&i18n::t_any(&why.to_string())])).color(look::caution(ui)));
         }
         if !matches!(state, UpdateState::Checking | UpdateState::Downloading { .. } | UpdateState::Ready { .. } | UpdateState::Installing { .. })
-            && ui.button("Look now").clicked()
+            && look::button(ui, t("Look now")).clicked()
         {
             updater.look(&runtime, ui.ctx());
         }
@@ -1111,20 +1114,19 @@ impl App {
         if let (Some(previous), true, false) = (updater.previous(), updater.can_install(), busy) {
             ui.add_space(6.0);
             if !self.confirm_back {
-                if ui
-                    .button(format!("Go back to {}", previous.version))
-                    .on_hover_text("Installs the version you had before the last update; transfers and settings stay as they are")
+                if look::button(ui, &tf("Go back to {0}", &[&previous.version]))
+                    .on_hover_text(t("Installs the version you had before the last update; transfers and settings stay as they are"))
                     .clicked()
                 {
                     self.confirm_back = true;
                 }
             } else {
-                ui.label(format!(
-                    "Go back to Carrick {}? The window closes, that version is installed, and the window opens again. Transfers and settings stay as they are.",
-                    previous.version
+                ui.label(tf(
+                    "Go back to Carrick {0}? The window closes, that version is installed, and the window opens again. Transfers and settings stay as they are.",
+                    &[&previous.version],
                 ));
                 ui.horizontal(|ui| {
-                    if ui.button(format!("Go back to {}", previous.version)).clicked() {
+                    if look::button(ui, &tf("Go back to {0}", &[&previous.version])).clicked() {
                         self.confirm_back = false;
                         match updater.go_back(home, window_transfers) {
                             Ok(true) => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
@@ -1132,7 +1134,7 @@ impl App {
                             Err(e) => self.problem = Some(format!("{e:#}")),
                         }
                     }
-                    if ui.button("Cancel").clicked() {
+                    if look::button(ui, t("Cancel")).clicked() {
                         self.confirm_back = false;
                     }
                 });
@@ -1171,7 +1173,7 @@ impl App {
                 self.unfinished = unfinished;
                 self.problem = None;
             }
-            Err(e) => self.problem = Some(format!("Could not read the list of transfers: {e:#}")),
+            Err(e) => self.problem = Some(tf("Could not read the list of transfers: {0}", &[&format!("{e:#}")])),
         }
         self.history = self.settings.home.history();
         self.history.truncate(self.prefs.history_shows);
@@ -1205,17 +1207,17 @@ impl App {
             let mut answer = None;
             look::notice(ui, |ui| {
                 ui.label(
-                    RichText::new(if count == 1 { "1 transfer was interrupted".to_string() } else { format!("{count} transfers were interrupted") })
+                    RichText::new(tn(count as u64, "1 transfer was interrupted", "{0} transfers were interrupted", &[]))
                         .strong()
                         .size(15.0),
                 );
-                ui.label("Carrick or the computer closed while they were running. What arrived is kept.");
+                ui.label(t("Carrick or the computer closed while they were running. What arrived is kept."));
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if look::brand(ui, "Resume all").clicked() {
+                    if look::brand(ui, t("Resume all")).clicked() {
                         answer = Some(true);
                     }
-                    if ui.button("Not now").clicked() {
+                    if look::button(ui, t("Not now")).clicked() {
                         answer = Some(false);
                     }
                 });
@@ -1241,15 +1243,15 @@ impl App {
             .collect();
         let mut action = None;
         ui.horizontal(|ui| {
-            ui.heading("Now");
+            look::heading(ui, t("Now"));
             let count = now.len() + self.elsewhere.len();
             if count > 0 {
-                ui.label(RichText::new(if count == 1 { "1 transfer".to_string() } else { format!("{count} transfers") }).color(look::weak(ui)));
+                ui.label(RichText::new(tn(count as u64, "1 transfer", "{0} transfers", &[])).color(look::weak(ui)));
             }
         });
         ui.add_space(4.0);
         if now.is_empty() && self.elsewhere.is_empty() {
-            ui.label(RichText::new("Nothing is being copied right now. What you send or receive appears here, as it goes.").color(look::weak(ui)));
+            ui.label(RichText::new(t("Nothing is being copied right now. What you send or receive appears here, as it goes.")).color(look::weak(ui)));
         }
         for job in now {
             let view = job.view.lock().expect("view").clone();
@@ -1271,8 +1273,8 @@ impl App {
         let mut forget = None;
         if !self.unfinished.is_empty() {
             ui.add_space(12.0);
-            ui.heading("Interrupted");
-            ui.label(RichText::new("Stopped before the end, when Carrick or the computer closed. Resume carries on where it was.").color(look::weak(ui)));
+            look::heading(ui, t("Interrupted"));
+            ui.label(RichText::new(t("Stopped before the end, when Carrick or the computer closed. Resume carries on where it was.")).color(look::weak(ui)));
             ui.add_space(4.0);
             for record in &self.unfinished {
                 let asking = self.forgetting.as_deref() == Some(record.id.as_str());
@@ -1282,17 +1284,17 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if asking {
-                                if ui.button(RichText::new("Cancel it").color(look::bad(ui))).clicked() {
+                                if look::button_colored(ui, t("Cancel it"), look::bad(ui)).clicked() {
                                     forget = Some(record.id.clone());
                                 }
-                                if ui.button("Keep it").clicked() {
+                                if look::button(ui, t("Keep it")).clicked() {
                                     self.forgetting = None;
                                 }
                             } else {
-                                if ui.button(RichText::new("Cancel").color(look::bad(ui))).on_hover_text("Stop it for good").clicked() {
+                                if look::button_colored(ui, t("Cancel"), look::bad(ui)).on_hover_text(t("Stop it for good")).clicked() {
                                     self.forgetting = Some(record.id.clone());
                                 }
-                                if look::brand(ui, "▶ Resume").clicked() {
+                                if look::brand(ui, &format!("▶ {}", t("Resume"))).clicked() {
                                     resume = Some(record.clone());
                                 }
                             }
@@ -1301,7 +1303,7 @@ impl App {
                                     Role::Send => "Sending",
                                     Role::Receive => "Receiving",
                                 };
-                                let name = if record.name.is_empty() { "(not listed yet)" } else { &record.name };
+                                let name = if record.name.is_empty() { t("(not listed yet)") } else { &record.name };
                                 ui.horizontal(|ui| {
                                     look::role_tag(ui, what);
                                     ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
@@ -1312,12 +1314,12 @@ impl App {
                                 }
                                 match record.role {
                                     Role::Send => line.push(match &record.code {
-                                        Some(code) => format!("code {code}"),
-                                        None => "with a long code".to_string(),
+                                        Some(code) => tf("code {0}", &[code]),
+                                        None => t("with a long code").to_string(),
                                     }),
                                     Role::Receive => {
                                         if let Some(dest) = &record.dest {
-                                            line.push(format!("into {}", dest.display()));
+                                            line.push(tf("into {0}", &[&dest.display()]));
                                         }
                                     }
                                 }
@@ -1327,8 +1329,8 @@ impl App {
                     });
                     if asking {
                         let text = match record.role {
-                            Role::Receive => "Cancel it? What has not become whole files is deleted; the files already saved stay.",
-                            Role::Send => "Cancel it? It can no longer be resumed; your files are not touched.",
+                            Role::Receive => t("Cancel it? What has not become whole files is deleted; the files already saved stay."),
+                            Role::Send => t("Cancel it? It can no longer be resumed; your files are not touched."),
                         };
                         ui.label(RichText::new(text).color(look::caution(ui)));
                     }
@@ -1343,7 +1345,7 @@ impl App {
         if let Some(id) = forget {
             self.forgetting = None;
             if let Err(e) = self.settings.home.forget(&id) {
-                self.problem = Some(format!("Could not cancel that transfer: {e:#}"));
+                self.problem = Some(tf("Could not cancel that transfer: {0}", &[&format!("{e:#}")]));
             }
             self.scan();
         }
@@ -1360,9 +1362,9 @@ impl App {
         if !ended.is_empty() {
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                ui.heading("Finished");
+                look::heading(ui, t("Finished"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    clear = ui.button("Clear").on_hover_text("Takes them off this list; History keeps them").clicked();
+                    clear = look::button(ui, t("Clear")).on_hover_text(t("Takes them off this list; History keeps them")).clicked();
                 });
             });
             ui.add_space(4.0);
@@ -1389,14 +1391,14 @@ impl App {
         let before = self.prefs;
         // The bar of tabs, as in the mock-up Johan chose on 2026-12-16.
         let mut tabs = vec![
-            (SettingsTab::General, "General"),
-            (SettingsTab::Transfers, "Transfers"),
-            (SettingsTab::History, "History"),
+            (SettingsTab::General, k("General")),
+            (SettingsTab::Transfers, k("Transfers")),
+            (SettingsTab::History, k("History")),
         ];
         if self.updater.is_some() {
-            tabs.push((SettingsTab::Updates, "Updates"));
+            tabs.push((SettingsTab::Updates, k("Updates")));
         }
-        tabs.push((SettingsTab::About, "About"));
+        tabs.push((SettingsTab::About, k("About")));
         if !tabs.iter().any(|(t, _)| *t == self.settings_tab) {
             self.settings_tab = SettingsTab::General;
         }
@@ -1404,7 +1406,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 for (tab, text) in &tabs {
-                    if look::pill_tab(ui, self.settings_tab == *tab, &format!("Settings: {text}"), text).clicked() {
+                    if look::pill_tab(ui, self.settings_tab == *tab, &format!("Settings: {text}"), t(text)).clicked() {
                         self.settings_tab = *tab;
                     }
                 }
@@ -1417,50 +1419,96 @@ impl App {
                 if self.settings.system {
                     // Starting with the computer is what the system says, not a saved choice.
                     let mut on = *self.starts_with_system.get_or_insert_with(prefs::starts_with_system);
-                    let label = prefs::start_label();
+                    let label = t(prefs::start_label());
                     let changed = look::setting_row(
                         ui,
                         label,
-                        "Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.",
+                        t("Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start."),
                         |ui| look::switch(ui, &mut on, label).changed(),
                     );
                     if changed {
                         match prefs::set_start_with_system(on) {
                             Ok(()) => self.starts_with_system = Some(on),
-                            Err(e) => self.problem = Some(format!("Could not change how Carrick starts: {e}")),
+                            Err(e) => self.problem = Some(tf("Could not change how Carrick starts: {0}", &[&e])),
                         }
                     }
                 }
                 let mut theme = ui.ctx().options(|o| o.theme_preference);
                 let was = theme;
-                look::setting_row(ui, "Appearance", "Carrick remembers the choice.", |ui| {
+                look::setting_row(ui, t("Appearance"), t("Carrick remembers the choice."), |ui| {
                     // Right to left: the last is drawn first.
                     for (choice, text) in [
-                        (egui::ThemePreference::Dark, "Dark"),
-                        (egui::ThemePreference::Light, "Light"),
-                        (egui::ThemePreference::System, "As the system is"),
+                        (egui::ThemePreference::Dark, k("Dark")),
+                        (egui::ThemePreference::Light, k("Light")),
+                        (egui::ThemePreference::System, k("As the system is")),
                     ] {
-                        ui.selectable_value(&mut theme, choice, format!("{} {text}", choice.icon()));
+                        // Named in English for screen readers and tests, shown in the language.
+                        let label = format!("{} {text}", choice.icon());
+                        let shown = if look::terminal() { t(text).to_string() } else { format!("{} {}", choice.icon(), t(text)) };
+                        if look::choice(ui, theme == choice, &label, &shown).clicked() {
+                            theme = choice;
+                        }
                     }
                 });
                 if theme != was {
                     ui.ctx().set_theme(theme);
                 }
+                let terminal = &mut self.prefs.terminal;
+                look::setting_row(ui, t("Style"), t("Classic is how Carrick looked until 0.4.1. Light and dark work with both."), |ui| {
+                    for (value, text) in [(true, k("Terminal")), (false, k("Classic"))] {
+                        if look::choice(ui, *terminal == value, &format!("Style: {text}"), t(text)).clicked() {
+                            *terminal = value;
+                        }
+                    }
+                });
+                // The names of Chinese and Japanese in the list need their font, asked for now,
+                // before the list can open.
+                i18n::want_cjk_names(ui.ctx());
+                // Every language in sight, each in its own words: whoever
+                // cannot read the one on screen finds theirs at a glance.
+                let language = &mut self.prefs.language;
+                look::card(ui, |ui| {
+                    ui.label(RichText::new(t("Language")).color(ui.visuals().strong_text_color()));
+                    ui.add_space(6.0);
+                    // Until one is chosen, the system's is used, and it is the one marked.
+                    let shown_now = i18n::current();
+                    // Chinese and Japanese once their font is there, the frame after.
+                    let cjk = i18n::cjk_ready(ui.ctx());
+                    if !cjk {
+                        ui.ctx().request_repaint();
+                    }
+                    let choices: Vec<(Option<Lang>, String, String)> = i18n::offered()
+                        .into_iter()
+                        .filter(|l| cjk || !l.needs_cjk())
+                        .map(|l| (Some(l), format!("Language: {}", l.code()), l.name().to_string()))
+                        .collect();
+                    // Two rows of five, or more rows when the window is narrow.
+                    for row in choices.chunks(5) {
+                        ui.horizontal_wrapped(|ui| {
+                            for (choice, label, text) in row {
+                                if look::choice(ui, language.unwrap_or(shown_now) == choice.unwrap_or(shown_now), label, text).clicked() {
+                                    *language = *choice;
+                                }
+                            }
+                        });
+                    }
+                });
+                ui.add_space(8.0);
             }
             SettingsTab::Transfers => {
                 let prefs = &mut self.prefs;
                 for (on, title, note) in [
-                    (&mut prefs.resume_by_itself, "Resume interrupted transfers by themselves", "Off: Carrick asks you when it opens.".to_string()),
+                    (&mut prefs.resume_by_itself, t("Resume interrupted transfers by themselves"), t("Off: Carrick asks you when it opens.").to_string()),
                     (
                         &mut prefs.notify,
-                        "Notify me when a transfer ends, fails or needs an answer",
-                        "A notification of the system, also while the window is minimized.".to_string(),
+                        t("Notify me when a transfer ends, fails or needs an answer"),
+                        t("A notification of the system, also while the window is minimized.").to_string(),
                     ),
-                    (&mut prefs.open_when_received, "Open the folder when a receive finishes", format!("Without pressing {OPEN_FOLDER}.")),
+                    (&mut prefs.open_when_received, t("Open the folder when a receive finishes"), tf("Without pressing {0}.", &[&t(OPEN_FOLDER)])),
                     (
                         &mut prefs.ask_before_closing,
-                        "Ask before closing while something is copying",
-                        "Off: closing pauses what is copying, and it can be resumed the next time.".to_string(),
+                        t("Ask before closing while something is copying"),
+                        t("Off: closing pauses what is copying, and it can be resumed the next time.").to_string(),
                     ),
                 ] {
                     look::setting_row(ui, title, &note, |ui| look::switch(ui, on, title));
@@ -1470,11 +1518,11 @@ impl App {
                 let shows = &mut self.prefs.history_shows;
                 look::setting_row(
                     ui,
-                    "Transfers shown in History",
-                    &format!("{} unless you change it; up to {}.", prefs::HISTORY_SHOWS, carrick_core::running::HISTORY_KEEPS),
+                    t("Transfers shown in History"),
+                    &tf("{0} unless you change it; up to {1}.", &[&prefs::HISTORY_SHOWS, &carrick_core::running::HISTORY_KEEPS]),
                     |ui| {
                         ui.add(egui::DragValue::new(shows).range(1..=carrick_core::running::HISTORY_KEEPS).speed(0.2))
-                            .on_hover_text("transfers shown in History")
+                            .on_hover_text(t("transfers shown in History"))
                     },
                 );
             }
@@ -1486,7 +1534,7 @@ impl App {
 
         if self.prefs != before {
             if let Err(e) = self.prefs.write(&self.settings.home) {
-                self.problem = Some(format!("Could not save the settings: {e}"));
+                self.problem = Some(tf("Could not save the settings: {0}", &[&e]));
             }
         }
         if let Some(problem) = &self.problem {
@@ -1497,11 +1545,11 @@ impl App {
 
     /// The transfers that ended well on this computer, newest first.
     fn history_screen(&mut self, ui: &mut Ui) {
-        ui.heading("History");
-        ui.label(RichText::new("The last transfers that ended well on this computer.").color(look::weak(ui)));
+        look::heading(ui, t("History"));
+        ui.label(RichText::new(t("The last transfers that ended well on this computer.")).color(look::weak(ui)));
         ui.add_space(8.0);
         if self.history.is_empty() {
-            ui.label(RichText::new("No transfer has ended on this computer yet.").color(look::weak(ui)));
+            ui.label(RichText::new(t("No transfer has ended on this computer yet.")).color(look::weak(ui)));
         }
         let now = now_secs();
         let mut show = None;
@@ -1533,7 +1581,7 @@ impl App {
             self.history_missing = Some((
                 finished.ended,
                 finished.name.clone(),
-                "Carrick 0.4.0 did not keep where these files were.".to_string(),
+                t("Carrick 0.4.0 did not keep where these files were.").to_string(),
             ));
             return;
         };
@@ -1541,14 +1589,14 @@ impl App {
             self.history_missing = Some((
                 finished.ended,
                 finished.name.clone(),
-                format!("This folder no longer exists: {}", folder.display()),
+                tf("This folder no longer exists: {0}", &[&folder.display()]),
             ));
             return;
         }
         self.opened = Some(folder.clone());
         if self.open_folders {
             if let Err(e) = open_in_system(&folder) {
-                self.problem = Some(format!("Could not open {}: {e}", folder.display()));
+                self.problem = Some(tf("Could not open {0}: {1}", &[&folder.display(), &e]));
             }
         }
     }
@@ -1606,7 +1654,7 @@ impl App {
             CardAction::Add => {
                 let name = view.lock().expect("view").name.clone();
                 self.adding_to = Some(view.clone());
-                self.browser = Some(Browser::new(self.browsed.clone()).titled(format!("Carrick explorer - Add to {name}")));
+                self.browser = Some(Browser::new(self.browsed.clone()).titled(tf("Carrick explorer - Add to {0}", &[&name])));
             }
             CardAction::OpenFolder => {
                 let dest = view.lock().expect("view").dest.clone();
@@ -1614,7 +1662,7 @@ impl App {
                     self.opened = Some(dest.clone());
                     if self.open_folders {
                         if let Err(e) = open_in_system(&dest) {
-                            self.problem = Some(format!("Could not open {}: {e}", dest.display()));
+                            self.problem = Some(tf("Could not open {0}: {1}", &[&dest.display(), &e]));
                         }
                     }
                 }
@@ -1644,7 +1692,7 @@ impl App {
             return;
         }
         let Some(id) = self.record_id(view) else {
-            self.problem = Some("Files cannot be added to that send: its record is gone.".into());
+            self.problem = Some(t("Files cannot be added to that send: its record is gone.").into());
             return;
         };
         let home = self.settings.home.clone();
@@ -1686,7 +1734,7 @@ impl App {
         let records = match self.settings.home.list() {
             Ok(records) => records,
             Err(e) => {
-                self.problem = Some(format!("Could not read the list of transfers: {e:#}"));
+                self.problem = Some(tf("Could not read the list of transfers: {0}", &[&format!("{e:#}")]));
                 return None;
             }
         };
@@ -1699,17 +1747,17 @@ impl App {
     /// of the list.
     fn resume_paused(&mut self, ctx: &egui::Context, view: &Arc<Mutex<JobView>>) {
         let Some(id) = self.record_id(view) else {
-            self.problem = Some("That transfer can no longer be resumed: its record is gone.".into());
+            self.problem = Some(t("That transfer can no longer be resumed: its record is gone.").into());
             return;
         };
         let record = match self.settings.home.load(&id) {
             Ok(Some(record)) => record,
             Ok(None) => {
-                self.problem = Some("That transfer can no longer be resumed: its record is gone.".into());
+                self.problem = Some(t("That transfer can no longer be resumed: its record is gone.").into());
                 return;
             }
             Err(e) => {
-                self.problem = Some(format!("Could not read that transfer: {e:#}"));
+                self.problem = Some(tf("Could not read that transfer: {0}", &[&format!("{e:#}")]));
                 return;
             }
         };
@@ -1742,7 +1790,7 @@ impl App {
             }
             if let Some(id) = &view.id {
                 if let Err(e) = home.forget(id) {
-                    problem = Some(format!("Could not cancel that transfer: {e:#}"));
+                    problem = Some(tf("Could not cancel that transfer: {0}", &[&format!("{e:#}")]));
                 }
             }
             gone = true;
@@ -1773,7 +1821,7 @@ impl App {
                 dialog = dialog.set_directory(dir);
             }
             let picked = match what {
-                Picking::Destination => dialog.set_title("Choose where to save").pick_folder().map(|p| vec![p]),
+                Picking::Destination => dialog.set_title(t("Choose where to save")).pick_folder().map(|p| vec![p]),
             };
             let _ = tx.send(picked.unwrap_or_default());
             repaint.request_repaint();
@@ -1816,7 +1864,7 @@ const LICENSE_MIT: &str = include_str!("../../../LICENSE-MIT");
 const LICENSE_APACHE: &str = include_str!("../../../LICENSE-APACHE");
 /// The words of the codes come from the EFF, under CC BY 3.0 US, which asks
 /// for this credit wherever the list goes.
-const WORD_LIST_CREDIT: &str = "The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.";
+const WORD_LIST_CREDIT: &str = k("The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.");
 
 /// The licences of the libraries in Carrick, where the installers put them:
 /// next to the program on Windows, in the package's documentation on Linux.
@@ -1845,6 +1893,9 @@ fn open_in_system(path: &Path) -> std::io::Result<()> {
     };
     command.spawn().map(|_| ())
 }
+
+/// The tab of Settings.
+const SETTINGS_ICON: &str = "⚙";
 
 /// The arrow that opens the recent folders, and the cross that takes one off.
 const RECENT_ICON: &str = "⏷";
@@ -2012,35 +2063,41 @@ struct CloseWording {
 
 impl CloseWording {
     fn for_counts(copying: usize, offers: usize, tray: bool) -> Self {
-        let copies = |n: usize| if n == 1 { "1 transfer is".to_string() } else { format!("{n} transfers are") };
-        let sends = |n: usize| if n == 1 { "1 send is".to_string() } else { format!("{n} sends are") };
+        let (copying, offers) = (copying as u64, offers as u64);
         let (keep_copying, keep_copying_how) = if tray {
-            ("Keep copying in the background", "The window hides and the transfers carry on. Carrick's icon stays next to the clock: click it to see them again.")
+            (t("Keep copying in the background"), t("The window hides and the transfers carry on. Carrick's icon stays next to the clock: click it to see them again."))
         } else {
-            ("Keep copying, minimized", "The window goes to the taskbar and the transfers carry on")
+            (t("Keep copying, minimized"), t("The window goes to the taskbar and the transfers carry on"))
         };
         if copying == 0 {
             let note = if offers == 1 {
-                "Whoever has the code can still take it while Carrick is open. If you close, the offer stops; you can offer it again later with the same code."
+                t("Whoever has the code can still take it while Carrick is open. If you close, the offer stops; you can offer it again later with the same code.")
             } else {
-                "Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes."
+                t("Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes.")
             };
             let (keep, keep_how) = if tray {
-                ("Keep offering in the background", "The window hides and the offer stays open. Carrick's icon stays next to the clock: click it to see it again.")
+                (t("Keep offering in the background"), t("The window hides and the offer stays open. Carrick's icon stays next to the clock: click it to see it again."))
             } else {
-                ("Keep offering, minimized", "The window goes to the taskbar and the offer stays open")
+                (t("Keep offering, minimized"), t("The window goes to the taskbar and the offer stays open"))
             };
-            return Self { heading: format!("{} still on offer", sends(offers)), note: note.into(), keep, keep_how, close: "Stop offering and close" };
+            let heading = tn(offers, "1 send is still on offer", "{0} sends are still on offer", &[]);
+            return Self { heading, note: note.into(), keep, keep_how, close: t("Stop offering and close") };
         }
         let (heading, note) = if offers == 0 {
-            (format!("{} still running", copies(copying)), "If you close Carrick they pause, and you can resume them the next time you open it.")
+            (
+                tn(copying, "1 transfer is still running", "{0} transfers are still running", &[]),
+                t("If you close Carrick they pause, and you can resume them the next time you open it."),
+            )
         } else {
             (
-                format!("{} copying and {} on offer", copies(copying), sends(offers)),
-                "If you close Carrick the copies pause and the offers stop; you can resume them the next time you open it.",
+                tf(
+                    "{0} copying and {1} on offer",
+                    &[&tn(copying, "1 transfer is", "{0} transfers are", &[]), &tn(offers, "1 send is", "{0} sends are", &[])],
+                ),
+                t("If you close Carrick the copies pause and the offers stop; you can resume them the next time you open it."),
             )
         };
-        Self { heading, note: note.into(), keep: keep_copying, keep_how: keep_copying_how, close: "Pause and close" }
+        Self { heading, note: note.into(), keep: keep_copying, keep_how: keep_copying_how, close: t("Pause and close") }
     }
 }
 
@@ -2054,9 +2111,9 @@ pub enum Copied {
 /// The button that shows where a receive saved its files, named as the
 /// system calls the program it opens.
 #[cfg(windows)]
-pub const OPEN_FOLDER: &str = "Open in Explorer";
+pub const OPEN_FOLDER: &str = k("Open in Explorer");
 #[cfg(not(windows))]
-pub const OPEN_FOLDER: &str = "Open folder";
+pub const OPEN_FOLDER: &str = k("Open folder");
 
 /// A send someone already has in full: it stays on offer for latecomers
 /// but no longer holds up the sends behind it.
@@ -2067,10 +2124,10 @@ fn served(view: &JobView) -> bool {
 /// How the choice about files that already exist reads.
 fn existing_label(choice: Existing) -> &'static str {
     match choice {
-        Existing::Ask => "Ask me",
-        Existing::Replace => "Replace them",
-        Existing::Skip => "Skip them",
-        Existing::KeepBoth => "Keep both",
+        Existing::Ask => t("Ask me"),
+        Existing::Replace => t("Replace them"),
+        Existing::Skip => t("Skip them"),
+        Existing::KeepBoth => t("Keep both"),
     }
 }
 
@@ -2084,9 +2141,9 @@ fn code_in_card(ui: &mut Ui, view: &JobView, copied: Option<Copied>) -> Option<C
     look::code_frame(ui, |ui| {
         ui.label(
             RichText::new(if is_code {
-                "On the other computer, open Carrick, choose Receive and enter this code:"
+                t("On the other computer, open Carrick, choose Receive and enter this code:")
             } else {
-                "On the other computer, open Carrick, choose Receive and paste this long code:"
+                t("On the other computer, open Carrick, choose Receive and paste this long code:")
             })
             .small()
             .color(look::weak(ui)),
@@ -2105,13 +2162,13 @@ fn code_in_card(ui: &mut Ui, view: &JobView, copied: Option<Copied>) -> Option<C
         let shown = pressed.or(copied);
         let note = |ui: &mut Ui, which: Copied| {
             if shown == Some(which) {
-                ui.label(RichText::new("✔ Copied").color(look::good(ui)));
+                ui.label(RichText::new(format!("✔ {}", t("Copied"))).color(look::good(ui)));
                 ui.ctx().request_repaint_after(Duration::from_millis(300));
             }
         };
         ui.horizontal(|ui| {
-            let copy = if is_code { COPY_CODE } else { COPY_LONG_CODE };
-            if look::brand(ui, copy).on_hover_text("For Carrick on the other computer").clicked() {
+            let copy = if is_code { t(COPY_CODE) } else { t(COPY_LONG_CODE) };
+            if look::brand(ui, copy).on_hover_text(t("For Carrick on the other computer")).clicked() {
                 ui.ctx().copy_text(key.clone());
                 pressed = Some(Copied::Code);
             }
@@ -2121,13 +2178,13 @@ fn code_in_card(ui: &mut Ui, view: &JobView, copied: Option<Copied>) -> Option<C
         ui.separator();
         let command = format!("carrick receive {key}");
         ui.label(
-            RichText::new("Or, without the window: in PowerShell or a terminal on the other computer, run")
+            RichText::new(t("Or, without the window: in PowerShell or a terminal on the other computer, run"))
                 .small()
                 .color(look::weak(ui)),
         );
         ui.add(egui::Label::new(RichText::new(&command).monospace().size(12.5)).truncate());
         ui.horizontal(|ui| {
-            if ui.button(COPY_COMMAND).on_hover_text(if is_code { command.clone() } else { "carrick receive and the long code".into() }).clicked() {
+            if look::button(ui, t(COPY_COMMAND)).on_hover_text(if is_code { command.clone() } else { t("carrick receive and the long code").into() }).clicked() {
                 ui.ctx().copy_text(command.clone());
                 pressed = Some(Copied::Command);
             }
@@ -2139,16 +2196,16 @@ fn code_in_card(ui: &mut Ui, view: &JobView, copied: Option<Copied>) -> Option<C
 
 /// The buttons of a send's code: the four words, the long code, and the
 /// command for a terminal.
-pub const COPY_CODE: &str = "Copy code";
-pub const COPY_LONG_CODE: &str = "Copy long code";
-pub const COPY_COMMAND: &str = "Copy terminal command";
+pub const COPY_CODE: &str = k("Copy code");
+pub const COPY_LONG_CODE: &str = k("Copy long code");
+pub const COPY_COMMAND: &str = k("Copy terminal command");
 
 /// One transfer: where it stands, its bar, its route and its receivers; a
 /// send waiting for someone also shows its code. `removable` puts "Remove
 /// from list" on a finished one.
 /// The button on a send's card that adds more to it, and what it does.
-pub const ADD_FILES: &str = "+ Add files…";
-const ADD_FILES_HOW: &str = "Adds more files or folders to this send, after what it has. The code stays the same: whoever is copying gets them too, and whoever already has everything gets only the new ones by entering the code again.";
+pub const ADD_FILES: &str = k("+ Add files…");
+const ADD_FILES_HOW: &str = k("Adds more files or folders to this send, after what it has. The code stays the same: whoever is copying gets them too, and whoever already has everything gets only the new ones by entering the code again.");
 
 fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>, confirming: bool) -> Option<CardAction> {
     look::card(ui, |ui| {
@@ -2179,19 +2236,18 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
             let mut answer = None;
             look::card(ui, |ui| {
                 ui.label(
-                    RichText::new(format!(
-                        "{} already {} here with different content ({}), like {}.",
-                        fmt::files(*files),
-                        if *files == 1 { "exists" } else { "exist" },
-                        fmt::bytes(*bytes),
-                        examples.join(", ")
+                    RichText::new(tn(
+                        *files,
+                        "1 file already exists here with different content ({1}), like {2}.",
+                        "{0} files already exist here with different content ({1}), like {2}.",
+                        &[&fmt::bytes(*bytes), &examples.join(", ")],
                     ))
                     .strong(),
                 );
-                ui.label(RichText::new("The copy waits until you choose. Files that are identical never travel.").color(look::weak(ui)));
+                ui.label(RichText::new(t("The copy waits until you choose. Files that are identical never travel.")).color(look::weak(ui)));
                 ui.horizontal(|ui| {
                     for choice in [Existing::Replace, Existing::Skip, Existing::KeepBoth] {
-                        if ui.button(existing_label(choice)).clicked() {
+                        if look::button(ui, existing_label(choice)).clicked() {
                             answer = Some(choice);
                         }
                     }
@@ -2203,7 +2259,7 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
         }
         status(ui, view);
         if let Some((done, total)) = view.adding {
-            ui.label(RichText::new(format!("Adding files: preparing {} of {}…", fmt::bytes(done), fmt::bytes(total))).color(look::weak(ui)));
+            ui.label(RichText::new(tf("Adding files: preparing {0} of {1}…", &[&fmt::bytes(done), &fmt::bytes(total)])).color(look::weak(ui)));
             look::progress(ui, fmt::fraction(done, total), 6.0, false);
         }
         match &view.added {
@@ -2227,26 +2283,26 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
             ui.add_space(4.0);
             for r in &view.receivers {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("Receiver {}", r.id)).monospace());
+                    ui.label(receiver_label(&r.id));
                     match r.route {
-                        Some(Route::Direct) => look::chip(ui, "direct", look::good(ui)),
-                        Some(Route::Relay) => look::chip(ui, "through a relay", look::caution(ui)),
+                        Some(Route::Direct) => look::chip(ui, t("direct"), look::good(ui)),
+                        Some(Route::Relay) => look::chip(ui, t("through a relay"), look::caution(ui)),
                         None => {}
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if r.done {
-                            ui.label(RichText::new("has everything").color(look::good(ui)));
+                            ui.label(RichText::new(t("has everything")).color(look::good(ui)));
                         } else if r.paused {
                             ui.label(RichText::new(paused_there(r.have, r.total)).color(look::caution(ui)));
                         } else if !r.connected {
-                            ui.label(RichText::new("disconnected").color(look::weak(ui)));
+                            ui.label(RichText::new(t("disconnected")).color(look::weak(ui)));
                         } else {
-                            ui.label(RichText::new(format!("{} of {}", fmt::bytes(r.have), fmt::bytes(r.total))).color(look::weak(ui)));
+                            ui.label(RichText::new(tf("{0} of {1}", &[&fmt::bytes(r.have), &fmt::bytes(r.total)])).color(look::weak(ui)));
                         }
                     });
                 });
                 if let (Some(Route::Relay), Some(why), true) = (r.route, &r.why, r.connected && !r.done) {
-                    ui.add(egui::Label::new(RichText::new(why).small().color(look::weak(ui))).wrap());
+                    ui.add(egui::Label::new(RichText::new(i18n::t_any(why)).small().color(look::weak(ui))).wrap());
                 }
                 let pace = view.receiver_pace.get(&r.id);
                 let now = Instant::now();
@@ -2256,7 +2312,7 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
                 } else if r.connected && !r.done {
                     look::progress(ui, fmt::fraction(r.have, r.total), 8.0, false);
                     if let Some(left) = pace.and_then(|p| p.left(r.have, r.total, now)) {
-                        ui.label(RichText::new(format!("{} left", fmt::eta(left))).color(look::weak(ui)));
+                        ui.label(RichText::new(tf("{0} left", &[&fmt::eta(left)])).color(look::weak(ui)));
                     }
                 }
                 if let Some(pace) = pace {
@@ -2266,37 +2322,39 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
         }
         if let Some((files, bytes)) = view.already.filter(|(files, _)| *files > 0) {
             ui.label(
-                RichText::new(format!("{}, {}, already here and identical: they did not travel.", fmt::files(files), fmt::bytes(bytes)))
+                RichText::new(tf("{0}, {1}, already here and identical: they did not travel.", &[&fmt::files(files), &fmt::bytes(bytes)]))
                     .color(look::weak(ui)),
             );
         }
         if !view.kept_aside.is_empty() {
-            ui.label(format!(
-                "{} already existed with different content; the incoming ones were saved beside them, like {}.",
-                fmt::files(view.kept_aside.len() as u64),
-                view.kept_aside[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+            ui.label(tf(
+                "{0} already existed with different content; the incoming ones were saved beside them, like {1}.",
+                &[
+                    &fmt::files(view.kept_aside.len() as u64),
+                    &view.kept_aside[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                ],
             ));
         }
         if let Some(note) = &view.note {
             if !view.phase.is_over() {
-                ui.label(RichText::new(note).color(look::weak(ui)));
+                ui.label(RichText::new(i18n::t_any(note)).color(look::weak(ui)));
             }
         }
         ui.add_space(2.0);
         if confirming {
             // Cancel asks first: it cannot be undone.
             let text = match view.kind {
-                Kind::Receive => "Cancel it? What has not become whole files is deleted; the files already saved stay.",
-                Kind::Send => "Cancel it? Nobody can receive it with this code any more; your files are not touched.",
+                Kind::Receive => t("Cancel it? What has not become whole files is deleted; the files already saved stay."),
+                Kind::Send => t("Cancel it? Nobody can receive it with this code any more; your files are not touched."),
             };
             ui.label(RichText::new(text).color(look::caution(ui)));
             return ui
                 .horizontal(|ui| {
                     let mut pressed = None;
-                    if ui.button("Keep it").clicked() {
+                    if look::button(ui, t("Keep it")).clicked() {
                         pressed = Some(CardAction::Keep);
                     }
-                    if ui.button(RichText::new("Cancel it").color(look::bad(ui))).clicked() {
+                    if look::button_colored(ui, t("Cancel it"), look::bad(ui)).clicked() {
                         pressed = Some(CardAction::CancelConfirmed);
                     }
                     pressed
@@ -2307,23 +2365,23 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
             ui.horizontal(|ui| {
                 let mut pressed = None;
                 if matches!(view.phase, Phase::Queued | Phase::Paused)
-                    && ui.button("Send this first").on_hover_text("Goes before the others in line; the one sending now pauses and carries on after").clicked()
+                    && look::button(ui, t("Send this first")).on_hover_text(t("Goes before the others in line; the one sending now pauses and carries on after")).clicked()
                 {
                     pressed = Some(CardAction::First);
                 }
-                if view.can_grow() && ui.button(ADD_FILES).on_hover_text(ADD_FILES_HOW).clicked() {
+                if view.can_grow() && look::button(ui, t(ADD_FILES)).on_hover_text(t(ADD_FILES_HOW)).clicked() {
                     pressed = Some(CardAction::Add);
                 }
                 ui.add_enabled_ui(!view.stopping, |ui| {
-                    if ui.button("⏸ Pause").on_hover_text("Stops it for now: what arrived is kept, and Resume carries on").clicked() {
+                    if look::button(ui, &format!("⏸ {}", t("Pause"))).on_hover_text(t("Stops it for now: what arrived is kept, and Resume carries on")).clicked() {
                         pressed = Some(CardAction::Pause);
                     }
                     if served(view) {
                         // Someone has it all: ending it now loses nothing.
-                        if ui.button("Stop offering").on_hover_text("Someone already has everything; nobody else can come for it after").clicked() {
+                        if look::button(ui, t("Stop offering")).on_hover_text(t("Someone already has everything; nobody else can come for it after")).clicked() {
                             pressed = Some(CardAction::Stop);
                         }
-                    } else if ui.button(RichText::new("Cancel").color(look::bad(ui))).clicked() {
+                    } else if look::button_colored(ui, t("Cancel"), look::bad(ui)).clicked() {
                         pressed = Some(CardAction::Cancel);
                     }
                 });
@@ -2333,13 +2391,13 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
         } else if view.phase == Phase::Stopped {
             ui.horizontal(|ui| {
                 let mut pressed = None;
-                if look::brand(ui, "▶ Resume").clicked() {
+                if look::brand(ui, &format!("▶ {}", t("Resume"))).clicked() {
                     pressed = Some(CardAction::Resume);
                 }
-                if view.can_grow() && ui.button(ADD_FILES).on_hover_text(ADD_FILES_HOW).clicked() {
+                if view.can_grow() && look::button(ui, t(ADD_FILES)).on_hover_text(t(ADD_FILES_HOW)).clicked() {
                     pressed = Some(CardAction::Add);
                 }
-                if ui.button(RichText::new("Cancel").color(look::bad(ui))).clicked() {
+                if look::button_colored(ui, t("Cancel"), look::bad(ui)).clicked() {
                     pressed = Some(CardAction::Cancel);
                 }
                 pressed
@@ -2349,10 +2407,10 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
             ui.horizontal(|ui| {
                 let mut pressed = None;
                 let saved = view.kind == Kind::Receive && view.phase == Phase::Done && view.dest.is_some();
-                if saved && ui.button(OPEN_FOLDER).on_hover_text("Opens the folder the files were saved in").clicked() {
+                if saved && look::button(ui, t(OPEN_FOLDER)).on_hover_text(t("Opens the folder the files were saved in")).clicked() {
                     pressed = Some(CardAction::OpenFolder);
                 }
-                if removable && ui.button("Remove from list").clicked() {
+                if removable && look::button(ui, t("Remove from list")).clicked() {
                     pressed = Some(CardAction::Remove);
                 }
                 pressed
@@ -2364,103 +2422,105 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
 
 fn status(ui: &mut Ui, view: &JobView) {
     if view.stopping && !view.phase.is_over() {
-        ui.label("Stopping…");
+        ui.label(t("Stopping…"));
         return;
     }
     if view.asking.is_some() {
-        ui.label(RichText::new("Waiting for your answer…").color(look::caution(ui)));
+        ui.label(RichText::new(t("Waiting for your answer…")).color(look::caution(ui)));
         return;
     }
     match &view.phase {
         Phase::Starting => {
-            ui.label("Starting…");
+            ui.label(t("Starting…"));
         }
         Phase::Preparing { done, total } => {
-            ui.label(format!("Preparing: {} of {}", fmt::bytes(*done), fmt::bytes(*total)));
+            ui.label(tf("Preparing: {0} of {1}", &[&fmt::bytes(*done), &fmt::bytes(*total)]));
         }
         Phase::Queued => {
-            ui.label(RichText::new("In line: it starts by itself when the send before it is done.").color(look::caution(ui)));
+            ui.label(RichText::new(t("In line: it starts by itself when the send before it is done.")).color(look::caution(ui)));
         }
         Phase::Paused => {
-            ui.label(RichText::new("Paused: another send goes first. It carries on by itself after; its receivers wait.").color(look::caution(ui)));
+            ui.label(RichText::new(t("Paused: another send goes first. It carries on by itself after; its receivers wait.")).color(look::caution(ui)));
         }
         Phase::Offering => {
             let waiting = view.receivers.iter().all(|r| !r.connected || r.done || r.paused);
             let paused: Vec<_> = view.receivers.iter().filter(|r| r.paused && !r.done).collect();
             if view.receivers.is_empty() {
-                let key = if view.code.is_some() { "the code" } else { "the long code" };
-                ui.label(format!("Waiting for someone to enter {key}. Keep Carrick open until they have everything."));
+                ui.label(if view.code.is_some() {
+                    t("Waiting for someone to enter the code. Keep Carrick open until they have everything.")
+                } else {
+                    t("Waiting for someone to enter the long code. Keep Carrick open until they have everything.")
+                });
             } else if waiting && !paused.is_empty() {
                 let what = match paused.as_slice() {
-                    [r] => format!("The receiver paused the copy on their side at {}%.", percent(r.have, r.total)),
-                    many => format!("{} receivers paused the copy on their side.", many.len()),
+                    [r] => tf("The receiver paused the copy on their side at {0}%.", &[&percent(r.have, r.total)]),
+                    many => tn(many.len() as u64, "1 receiver paused the copy on their side.", "{0} receivers paused the copy on their side.", &[]),
                 };
-                ui.label(RichText::new(format!("⏸ {what} It carries on when they resume it there; keep Carrick open.")).color(look::caution(ui)));
+                ui.label(RichText::new(format!("⏸ {what} {}", t("It carries on when they resume it there; keep Carrick open."))).color(look::caution(ui)));
             } else if waiting {
                 let done = view.receivers.iter().filter(|r| r.done).count();
                 let who = match (done, view.receivers.len()) {
-                    (1, 1) => "The receiver has everything.".to_string(),
-                    (done, all) => format!("{done} of {all} receivers have everything."),
+                    (1, 1) => t("The receiver has everything.").to_string(),
+                    (done, all) => tn(all as u64, "{1} of 1 receiver has everything.", "{1} of {0} receivers have everything.", &[&done]),
                 };
-                ui.label(format!("{who} Still on offer until you stop it."));
+                ui.label(format!("{who} {}", t("Still on offer until you stop it.")));
             } else {
                 let busy = view.receivers.iter().filter(|r| r.connected && !r.done && !r.paused).count();
-                ui.label(if busy == 1 { "Sending to 1 receiver".to_string() } else { format!("Sending to {busy} receivers") });
+                ui.label(tn(busy as u64, "Sending to 1 receiver", "Sending to {0} receivers", &[]));
             }
         }
         Phase::Looking { attempt } => {
             if *attempt <= 1 {
-                ui.label("Looking for the sender…");
+                ui.label(t("Looking for the sender…"));
             } else {
-                ui.label(format!("Looking for the sender again (attempt {attempt})…"));
+                ui.label(tf("Looking for the sender again (attempt {0})…", &[attempt]));
             }
         }
         Phase::FindingPath { seconds } => {
-            ui.label(format!("Connected. Looking for the fastest path, up to {seconds} s, before the copy starts…"));
+            ui.label(tf("Connected. Looking for the fastest path, up to {0} s, before the copy starts…", &[seconds]));
         }
         Phase::Checking { .. } => {
-            ui.label("Checking what is already here");
+            ui.label(t("Checking what is already here"));
         }
         Phase::Receiving => {
             let now = Instant::now();
-            let mut line = format!("{} of {}", fmt::bytes(view.have), fmt::bytes(view.total));
+            let mut line = tf("{0} of {1}", &[&fmt::bytes(view.have), &fmt::bytes(view.total)]);
             if let Some(left) = view.pace.left(view.have, view.total, now) {
-                line.push_str(&format!("  ·  {} left", fmt::eta(left)));
+                line.push_str(&format!("  ·  {}", tf("{0} left", &[&fmt::eta(left)])));
             }
             ui.label(line);
             pace_line(ui, &view.pace, now);
         }
         Phase::Waiting { reason, seconds } => {
-            ui.label(RichText::new(format!("Interrupted: {reason}. Trying again in {seconds} s…")).color(look::caution(ui)));
+            ui.label(RichText::new(tf("Interrupted: {0}. Trying again in {1} s…", &[&i18n::t_any(reason), seconds])).color(look::caution(ui)));
         }
         Phase::Saving { done, total } => {
-            ui.label(format!("Saving files: {done} of {total}"));
+            ui.label(tf("Saving files: {0} of {1}", &[done, total]));
         }
         Phase::Done => match view.kind {
             Kind::Send => {
                 let done = view.receivers.iter().filter(|r| r.done).count();
-                let who = if done == 1 { "1 receiver has".to_string() } else { format!("{done} receivers have") };
-                look::dot_label(ui, look::good(ui), format!("Done: {who} everything."));
+                look::dot_label(ui, look::good(ui), tn(done as u64, "Done: 1 receiver has everything.", "Done: {0} receivers have everything.", &[]));
             }
             Kind::Receive => {
                 let place = view.dest.as_ref().map(|d| d.display().to_string()).unwrap_or_default();
-                look::dot_label(ui, look::good(ui), format!("Done: saved in {place}"));
+                look::dot_label(ui, look::good(ui), tf("Done: saved in {0}", &[&place]));
                 pace_line(ui, &view.pace, Instant::now());
             }
         },
         Phase::Stopped => {
             let text = match view.kind {
-                Kind::Send => "⏸ Paused. Resume offers it again with the same code; the receivers wait.".to_string(),
+                Kind::Send => format!("⏸ {}", t("Paused. Resume offers it again with the same code; the receivers wait.")),
                 Kind::Receive if view.total > 0 => format!(
-                    "⏸ Paused at {}%. What arrived is kept; Resume carries on from there.",
-                    (fmt::fraction(view.have, view.total) * 100.0).floor()
+                    "⏸ {}",
+                    tf("Paused at {0}%. What arrived is kept; Resume carries on from there.", &[&(fmt::fraction(view.have, view.total) * 100.0).floor()])
                 ),
-                Kind::Receive => "⏸ Paused. What arrived is kept; Resume carries on from there.".to_string(),
+                Kind::Receive => format!("⏸ {}", t("Paused. What arrived is kept; Resume carries on from there.")),
             };
             ui.label(RichText::new(text).color(look::caution(ui)));
         }
         Phase::Failed(error) => {
-            ui.label(RichText::new(format!("Failed: {error}")).color(look::bad(ui)));
+            ui.label(RichText::new(tf("Failed: {0}", &[&i18n::t_any(error)])).color(look::bad(ui)));
         }
     }
 }
@@ -2474,6 +2534,19 @@ fn sent_from(sources: &[PathBuf]) -> Option<PathBuf> {
         [first, ..] => first.parent().map(Path::to_path_buf),
     }
 }
+
+/// Sentences the core says in English that the window shows as they come
+/// (`i18n::t_any`), so the languages have them too. Errors and sentences
+/// with numbers in them stay in English.
+#[allow(dead_code)]
+const CORE_TEXTS: [&str; 6] = [
+    k("This computer's network does not let direct connections out (it blocks UDP), so the data goes through the relay."),
+    k("The other computer's network does not let direct connections out (it blocks UDP), so the data goes through the relay."),
+    k("No direct path was found yet, so it started through the relay; Carrick keeps looking and moves over by itself if one appears."),
+    k("Everything is here. Still passing pieces to other receivers; Ctrl+C stops."),
+    k("The sender added files; they come too."),
+    k("no relay reachable yet; receivers on this network can still connect"),
+];
 
 /// What History says where 0.4.0 kept nothing.
 const UNKNOWN: &str = "—";
@@ -2494,31 +2567,28 @@ pub fn history_facts(f: &Finished, this_year: i32) -> Vec<(&'static str, String)
         (None, None) => UNKNOWN.to_string(),
     };
     let travelled = if f.moved >= f.bytes {
-        format!("{} (all)", fmt::bytes(f.moved))
+        tf("{0} (all)", &[&fmt::bytes(f.moved)])
     } else {
-        format!("{}; the rest was there", fmt::bytes(f.moved))
+        tf("{0}; the rest was there", &[&fmt::bytes(f.moved)])
     };
     let route = match f.direct {
-        Some(true) => "Direct",
-        Some(false) => "Relay",
+        Some(true) => t("Direct"),
+        Some(false) => t("Relay"),
         None => UNKNOWN,
     };
     let last = match f.role {
-        Role::Send => (
-            "Receivers",
-            if f.receivers == 1 { "1 got everything".to_string() } else { format!("{} got everything", f.receivers) },
-        ),
+        Role::Send => ("Receivers", tn(f.receivers as u64, "1 got everything", "{0} got everything", &[])),
         Role::Receive => ("Saved in", f.dest.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| UNKNOWN.into())),
     };
     let interruptions = match f.interruptions {
         None => UNKNOWN.to_string(),
-        Some(0) => "None".to_string(),
-        Some(n) => format!("{n}, resumed"),
+        Some(0) => t("None").to_string(),
+        Some(n) => tf("{0}, resumed", &[&n]),
     };
     vec![
         ("Started", fmt::moment(&fmt::local(f.started), this_year)),
         ("Ended", fmt::moment(&fmt::local(f.ended), this_year)),
-        ("Took", if seconds > 0 { fmt::took_exactly(seconds) } else { "Under 1 s".to_string() }),
+        ("Took", if seconds > 0 { fmt::took_exactly(seconds) } else { t("Under 1 s").to_string() }),
         ("Average · peak", speeds),
         ("Size", format!("{}, {}", fmt::files(f.files), fmt::bytes(f.bytes))),
         ("Travelled", travelled),
@@ -2527,6 +2597,23 @@ pub fn history_facts(f: &Finished, this_year: i32) -> Vec<(&'static str, String)
         last,
         ("Interruptions", interruptions),
     ]
+}
+
+/// The name of a fact of History, in the language on screen.
+fn fact_label(label: &str) -> &'static str {
+    match label {
+        "Started" => t("Started"),
+        "Ended" => t("Ended"),
+        "Took" => t("Took"),
+        "Average · peak" => t("Average · peak"),
+        "Size" => t("Size"),
+        "Travelled" => t("Travelled"),
+        "With" => t("With"),
+        "Route" => t("Route"),
+        "Receivers" => t("Receivers"),
+        "Saved in" => t("Saved in"),
+        _ => t("Interruptions"),
+    }
 }
 
 /// One transfer of the history, the width of the window: what it was, when
@@ -2543,7 +2630,7 @@ fn history_card(ui: &mut Ui, f: &Finished, now: u64, missing: Option<&str>) -> b
         };
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                show = ui.button("Show files").clicked();
+                show = look::button(ui, t("Show files")).clicked();
                 let when = format!("{} · {}", fmt::ago(now.saturating_sub(f.ended)), fmt::day_and_time(&fmt::local(f.ended)));
                 ui.label(RichText::new(when).color(look::weak(ui)));
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -2562,7 +2649,7 @@ fn history_card(ui: &mut Ui, f: &Finished, now: u64, missing: Option<&str>) -> b
         for line in facts.chunks(5) {
             ui.columns(5, |cols| {
                 for (col, (label, value)) in cols.iter_mut().zip(line) {
-                    col.label(RichText::new(*label).small().color(look::weak(col)));
+                    col.label(RichText::new(fact_label(label)).small().color(look::weak(col)));
                     col.add(egui::Label::new(value.as_str()).truncate());
                 }
             });
@@ -2598,9 +2685,9 @@ fn elsewhere_card(ui: &mut Ui, record: &Record, progress: Option<&Progress>) {
         let terminal = progress.is_none_or(|p| p.program == "carrick");
         ui.label(
             RichText::new(if terminal {
-                "In a terminal on this computer. Ctrl+C there stops it."
+                t("In a terminal on this computer. Ctrl+C there stops it.")
             } else {
-                "In another Carrick window on this computer."
+                t("In another Carrick window on this computer.")
             })
             .color(look::weak(ui)),
         );
@@ -2613,49 +2700,52 @@ fn elsewhere_card(ui: &mut Ui, record: &Record, progress: Option<&Progress>) {
         });
         match &p.stage {
             Stage::Starting => {
-                ui.label("Starting…");
+                ui.label(t("Starting…"));
             }
             Stage::Preparing => {
-                ui.label(format!("Preparing: {} of {}", fmt::bytes(p.have), fmt::bytes(p.total)));
+                ui.label(tf("Preparing: {0} of {1}", &[&fmt::bytes(p.have), &fmt::bytes(p.total)]));
             }
             Stage::Queued => {
-                ui.label("In line behind another send.");
+                ui.label(t("In line behind another send."));
             }
             Stage::Paused => {
-                ui.label("Paused while another send goes first.");
+                ui.label(t("Paused while another send goes first."));
             }
             Stage::Offering => {
                 let busy = p.receivers.iter().filter(|r| r.connected && !r.done && !r.paused).count();
                 let done = p.receivers.iter().filter(|r| r.done).count();
                 ui.label(match (busy, done) {
-                    (0, 0) => "Waiting for someone to enter the code.".to_string(),
-                    (0, done) => format!("{done} of {} receivers have everything. Still on offer.", p.receivers.len()),
-                    (1, _) => "Sending to 1 receiver".to_string(),
-                    (busy, _) => format!("Sending to {busy} receivers"),
+                    (0, 0) => t("Waiting for someone to enter the code.").to_string(),
+                    (0, done) => format!(
+                        "{} {}",
+                        tn(p.receivers.len() as u64, "{1} of 1 receiver has everything.", "{1} of {0} receivers have everything.", &[&done]),
+                        t("Still on offer.")
+                    ),
+                    (busy, _) => tn(busy as u64, "Sending to 1 receiver", "Sending to {0} receivers", &[]),
                 });
             }
             Stage::Looking => {
-                ui.label("Looking for the sender…");
+                ui.label(t("Looking for the sender…"));
             }
             Stage::Checking => {
-                ui.label("Checking what is already here");
+                ui.label(t("Checking what is already here"));
             }
             Stage::Receiving => {
-                let mut line = format!("{} of {}", fmt::bytes(p.have), fmt::bytes(p.total));
+                let mut line = tf("{0} of {1}", &[&fmt::bytes(p.have), &fmt::bytes(p.total)]);
                 if let Some(speed) = average {
                     let left = p.total.saturating_sub(p.have) as f64 / speed;
-                    line.push_str(&format!("  ·  {} left", fmt::eta(Duration::from_secs_f64(left))));
+                    line.push_str(&format!("  ·  {}", tf("{0} left", &[&fmt::eta(Duration::from_secs_f64(left))])));
                 }
                 ui.label(line);
             }
             Stage::Waiting { reason } => {
-                ui.label(RichText::new(format!("Interrupted: {reason}. Trying again by itself…")).color(look::caution(ui)));
+                ui.label(RichText::new(tf("Interrupted: {0}. Trying again by itself…", &[&i18n::t_any(reason)])).color(look::caution(ui)));
             }
             Stage::Asking => {
-                ui.label(RichText::new("Some files already exist with different content: it is waiting for an answer there.").color(look::caution(ui)));
+                ui.label(RichText::new(t("Some files already exist with different content: it is waiting for an answer there.")).color(look::caution(ui)));
             }
             Stage::Saving { done, total } => {
-                ui.label(format!("Saving files: {done} of {total}"));
+                ui.label(tf("Saving files: {0} of {1}", &[done, total]));
             }
         }
         let fraction = match &p.stage {
@@ -2675,21 +2765,21 @@ fn elsewhere_card(ui: &mut Ui, record: &Record, progress: Option<&Progress>) {
         }
         for r in &p.receivers {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("Receiver {}", r.id)).monospace());
+                ui.label(receiver_label(&r.id));
                 match r.direct {
-                    Some(true) => look::chip(ui, "direct", look::good(ui)),
-                    Some(false) => look::chip(ui, "through a relay", look::caution(ui)),
+                    Some(true) => look::chip(ui, t("direct"), look::good(ui)),
+                    Some(false) => look::chip(ui, t("through a relay"), look::caution(ui)),
                     None => {}
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if r.done {
-                        ui.label(RichText::new("has everything").color(look::good(ui)));
+                        ui.label(RichText::new(t("has everything")).color(look::good(ui)));
                     } else if r.paused {
                         ui.label(RichText::new(paused_there(r.have, r.total)).color(look::caution(ui)));
                     } else if !r.connected {
-                        ui.label(RichText::new("disconnected").color(look::weak(ui)));
+                        ui.label(RichText::new(t("disconnected")).color(look::weak(ui)));
                     } else {
-                        ui.label(RichText::new(format!("{} of {}", fmt::bytes(r.have), fmt::bytes(r.total))).color(look::weak(ui)));
+                        ui.label(RichText::new(tf("{0} of {1}", &[&fmt::bytes(r.have), &fmt::bytes(r.total)])).color(look::weak(ui)));
                     }
                 });
             });
@@ -2699,19 +2789,17 @@ fn elsewhere_card(ui: &mut Ui, record: &Record, progress: Option<&Progress>) {
         }
         let mut parts = Vec::new();
         if let Some(speed) = p.speed {
-            parts.push(format!("Now {}/s", fmt::bytes(speed as u64)));
+            parts.push(tf("now {0}/s", &[&fmt::bytes(speed as u64)]));
         }
         if let Some(speed) = average {
-            parts.push(format!("average {}/s", fmt::bytes(speed as u64)));
+            parts.push(tf("average {0}/s", &[&fmt::bytes(speed as u64)]));
         }
         if let Some(since) = p.since {
-            parts.push(format!("{} so far", fmt::eta(Duration::from_secs(now.saturating_sub(since)))));
+            parts.push(tf("{0} so far", &[&fmt::eta(Duration::from_secs(now.saturating_sub(since)))]));
         }
         if !parts.is_empty() {
             let mut text = parts.join("  ·  ");
-            if let Some(first) = text.get(0..1) {
-                text = first.to_uppercase() + &text[1..];
-            }
+            text = capitalized(&text);
             ui.add(egui::Label::new(RichText::new(text).color(look::weak(ui))).truncate());
         }
     });
@@ -2722,40 +2810,54 @@ fn elsewhere_card(ui: &mut Ui, record: &Record, progress: Option<&Progress>) {
 fn pace_line(ui: &mut Ui, pace: &Pace, at: Instant) {
     let mut parts = Vec::new();
     if let Some(speed) = pace.now() {
-        parts.push(format!("now {}/s", fmt::bytes(speed as u64)));
+        parts.push(tf("now {0}/s", &[&fmt::bytes(speed as u64)]));
     }
     if let Some(speed) = pace.average(at) {
-        parts.push(format!("average {}/s", fmt::bytes(speed as u64)));
+        parts.push(tf("average {0}/s", &[&fmt::bytes(speed as u64)]));
     }
     if let Some(taken) = pace.taken(at) {
         // "So far" only while it runs: an ended copy took that long.
-        parts.push(if pace.ended() { format!("took {}", fmt::eta(taken)) } else { format!("{} so far", fmt::eta(taken)) });
+        parts.push(if pace.ended() { tf("took {0}", &[&fmt::eta(taken)]) } else { tf("{0} so far", &[&fmt::eta(taken)]) });
     }
     if parts.is_empty() {
         return;
     }
     let mut text = parts.join("  ·  ");
-    if let Some(first) = text.get(0..1) {
-        text = first.to_uppercase() + &text[1..];
-    }
+    text = capitalized(&text);
     ui.add(egui::Label::new(RichText::new(text).color(look::weak(ui))).truncate());
 }
 
 /// How data travels; through the relay, why, once that is known.
 fn route_line(ui: &mut Ui, route: Route, why: Option<&str>) {
     ui.horizontal_wrapped(|ui| match route {
-        Route::Direct => look::chip(ui, "Direct, computer to computer", look::good(ui)),
+        Route::Direct => look::chip(ui, t("Direct, computer to computer"), look::good(ui)),
         Route::Relay => {
-            look::chip(ui, "Through a relay", look::caution(ui));
+            look::chip(ui, t("Through a relay"), look::caution(ui));
             ui.label(
-                RichText::new("still encrypted end to end. The free public relays are slow on purpose.")
+                RichText::new(t("still encrypted end to end. The free public relays are slow on purpose."))
                     .small()
                     .color(look::weak(ui)),
             );
         }
     });
     if let (Route::Relay, Some(why)) = (route, why) {
-        ui.add(egui::Label::new(RichText::new(why).small().color(look::weak(ui))).wrap());
+        ui.add(egui::Label::new(RichText::new(i18n::t_any(why)).small().color(look::weak(ui))).wrap());
+    }
+}
+
+/// "Receiver 1a2b3c", in a smaller type in Terminal, where every letter is
+/// as wide as the widest and the line has also to hold how far it is.
+fn receiver_label(id: &str) -> RichText {
+    let text = RichText::new(tf("Receiver {0}", &[&id])).monospace();
+    if look::terminal() { text.small() } else { text }
+}
+
+/// The text with its first letter in capitals, whatever the letter.
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
     }
 }
 
@@ -2766,5 +2868,5 @@ fn percent(have: u64, total: u64) -> u64 {
 
 /// What a sender shows for a receiver that paused on its side.
 fn paused_there(have: u64, total: u64) -> String {
-    format!("⏸ paused there at {}%", percent(have, total))
+    format!("⏸ {}", tf("paused there at {0}%", &[&percent(have, total)]))
 }

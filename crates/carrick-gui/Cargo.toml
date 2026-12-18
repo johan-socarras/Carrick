@@ -18,13 +18,13 @@ path = "src/main.rs"
 # (eframe does not pass that feature on).
 egui = { version = "0.37.0", default-features = false, features = ["monochrome_emoji_fonts"] }
 anyhow = "1.0.104"
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std", "unstable-locales"] }
 directories = "6.0.0"
 # wgpu draws the window (egui's default since 0.37), and glow (OpenGL) is the
 # fallback when wgpu finds no way to; no web view, nothing to install. "links"
 # opens hyperlinks in the system's browser.
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "wgpu", "x11", "wayland"] }
-carrick-core = { version = "0.4.1", path = "../carrick-core" }
+carrick-core = { version = "0.4.2", path = "../carrick-core" }
 # Native file dialogs: the system dialog on Windows, the XDG portal on Linux (no GTK).
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 tokio = { version = "1.54.1", features = ["full"] }
@@ -33,7 +33,7 @@ tokio = { version = "1.54.1", features = ["full"] }
 # StatusNotifierItem over D-Bus, without GTK.
 [target.'cfg(windows)'.dependencies]
 tray-icon = { version = "0.28.0", default-features = false }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 ksni = { version = "0.3.9", features = ["blocking"] }

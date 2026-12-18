@@ -5,6 +5,28 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [0.4.2] - 2026-12-18
+
+### Added
+
+- A second style, **Terminal**, beside the one Carrick had, now called
+  **Classic**: monospaced letters, thin square borders, `>` before each
+  section, bars of blocks and buttons like `[ start sending ]`, in the blue
+  and cyan of the icon. It is chosen under Style in Settings, General, and
+  light and dark work with both.
+- **Nine languages**: English, Spanish, Portuguese, French, German, Italian,
+  Russian, simplified Chinese and Japanese. Under Language in Settings,
+  General, each is written in its own words. Until one is chosen the window
+  follows the system's language. Chinese and Japanese use the font the system
+  has and are offered only where it is there. Dates, sizes and times follow
+  the language. The terminal, the installers and the errors from the core stay
+  in English.
+
+### Changed
+
+- The Settings tab at the top is a gear, the same in every language; its name
+  shows when the pointer rests on it.
+
 ## [0.4.1] - 2026-12-17
 
 ### Changed
@@ -354,6 +376,7 @@ The first version.
 - Installers for Windows (per user, without administrator rights) and a
   `.deb` for Ubuntu and Debian, with the licences of every crate inside.
 
+[0.4.2]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.2
 [0.4.1]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.1
 [0.4.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.0
 [0.3.4]: https://github.com/johan-socarras/Carrick/releases/tag/v0.3.4

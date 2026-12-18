@@ -124,6 +124,9 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
   go ahead; the one it passes pauses and carries on by itself after.
 - **No size, count or time limits.** Files are fingerprinted where they are,
   not copied first.
+- **In nine languages**: English, Spanish, Portuguese, French, German,
+  Italian, Russian, simplified Chinese and Japanese, in the system's language
+  until you choose another.
 - **Updates when you choose** on Windows: it tells you when there is a new
   version, installs only releases signed by the author, never in the middle of
   a transfer, and can go back to the version you had.
@@ -161,7 +164,7 @@ show up too, with their progress, instead of being offered to continue:
 What was cut short, by a power cut or a restart, waits under **Interrupted**,
 and Carrick says so when it opens, with **Resume all**. Closing the window
 while something runs asks first: keep going in the background, with Carrick's
-icon next to the clock, or pause and close. In **Settings**, Carrick can start
+icon next to the clock, or pause and close. In **Settings**, under the gear, Carrick can start
 with Windows (on from the first install) and resume what was interrupted by
 itself:
 
@@ -186,6 +189,25 @@ It is light, dark, or as the system is, under Appearance in Settings, and
 remembers the choice:
 
 ![The Send screen with its code, in light and in dark](docs/screenshots/light-and-dark.png)
+
+Since 0.4.2 it comes in two styles, under Style in Settings: **Classic**, as
+above, and **Terminal**, which looks like a program in a terminal, with
+monospaced letters, thin square borders, bars of blocks and buttons like
+`[ start sending ]`. Light and dark work with both:
+
+![The Terminal style: a send through Carrick in light, and a code on offer in dark](docs/screenshots/terminal.png)
+
+It speaks nine languages, each shown in its own words under **Language** in
+Settings, so anyone can find theirs whatever the window is in. Until one is
+chosen it follows the system. Chinese and Japanese use the font the system
+has (Microsoft YaHei and Yu Gothic on Windows, Noto CJK on Linux) and are
+offered only where it is there. English is the original; the other languages
+are new, written with the help of an AI, and corrections are welcome: open an
+issue with the wrong words and better ones.
+
+<p align="center">
+  <img src="docs/screenshots/languages.png" width="70%" alt="Settings in Spanish: Appearance, Style, and the nine languages, each written in its own words">
+</p>
 
 The window draws on the graphics card. If that fails, even with a driver that
 crashes, it starts again with OpenGL, then with the software renderer every
@@ -322,7 +344,8 @@ Carrick has no account and sends nothing about you to its author.
   Linux, or `CARRICK_HOME`): a record of each transfer that is not finished or
   was finished on it (names, sizes, the folder, and the code or ticket, so it
   can continue after a restart), the last 100 finished transfers for the
-  history, the last five folders received into, light or dark, a log of how
+  history, the last five folders received into, light or dark, the style and
+  the language, a log of how
   the window draws, and the installers kept for updating and going back. Keep
   that folder as private as the files you send: the code in a record lets
   anyone receive them while the transfer is on offer.
@@ -347,6 +370,8 @@ Carrick has no account and sends nothing about you to its author.
 - Symbolic links are not followed and not sent.
 - Windows and Linux. macOS should build but is untested; there is no phone or
   web client.
+- The window speaks nine languages; the terminal command, the installers and
+  the errors that come from deeper in Carrick are in English.
 - Check that a transfer finished on the other computer before you delete the
   original. Carrick never deletes your files, but it cannot know you have no
   other copy.

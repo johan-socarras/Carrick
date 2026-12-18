@@ -1,6 +1,8 @@
-//! Numbers as a person reads them.
+//! Numbers as a person reads them, in the language on screen.
 
 use std::time::Duration;
+
+use crate::i18n::{self, k, t, tf, tn, Lang};
 
 /// Sizes in binary units, like the terminal: `9.0 MiB`.
 pub fn bytes(n: u64) -> String {
@@ -15,40 +17,42 @@ pub fn bytes(n: u64) -> String {
         unit += 1;
     }
     let digits = if value < 10.0 { 2 } else if value < 100.0 { 1 } else { 0 };
-    format!("{value:.digits$} {}", UNITS[unit])
+    let number = format!("{value:.digits$}");
+    let number = if i18n::current().decimal_comma() { number.replace('.', ",") } else { number };
+    format!("{number} {}", UNITS[unit])
 }
 
 /// A rough time left: `42 s`, `8 min`, `1 h 05 min`.
 pub fn eta(left: Duration) -> String {
     let s = left.as_secs();
     if s < 60 {
-        format!("{} s", s.max(1))
+        tf("{0} s", &[&s.max(1)])
     } else if s < 3600 {
-        format!("{} min", s.div_ceil(60))
+        tf("{0} min", &[&s.div_ceil(60)])
     } else {
-        format!("{} h {:02} min", s / 3600, (s % 3600) / 60)
+        tf("{0} h {1} min", &[&(s / 3600), &format!("{:02}", (s % 3600) / 60)])
     }
 }
 
 /// How long something took: `45 s`, `12 min`, `1 h 05 min`.
 pub fn took(seconds: u64) -> String {
     if seconds < 60 {
-        format!("{} s", seconds.max(1))
+        tf("{0} s", &[&seconds.max(1)])
     } else if seconds < 3600 {
-        format!("{} min", (seconds + 30) / 60)
+        tf("{0} min", &[&((seconds + 30) / 60)])
     } else {
-        format!("{} h {:02} min", seconds / 3600, (seconds % 3600) / 60)
+        tf("{0} h {1} min", &[&(seconds / 3600), &format!("{:02}", (seconds % 3600) / 60)])
     }
 }
 
 /// How long ago: `just now`, `12 min ago`, `3 h ago`, `yesterday`, `4 days ago`.
 pub fn ago(seconds: u64) -> String {
     match seconds {
-        0..60 => "just now".to_string(),
-        60..3600 => format!("{} min ago", seconds / 60),
-        3600..86_400 => format!("{} h ago", seconds / 3600),
-        86_400..172_800 => "yesterday".to_string(),
-        _ => format!("{} days ago", seconds / 86_400),
+        0..60 => t("just now").to_string(),
+        60..3600 => tf("{0} min ago", &[&(seconds / 60)]),
+        3600..86_400 => tf("{0} h ago", &[&(seconds / 3600)]),
+        86_400..172_800 => t("yesterday").to_string(),
+        _ => tn(seconds / 86_400, "1 day ago", "{0} days ago", &[]),
     }
 }
 
@@ -57,11 +61,11 @@ pub fn ago(seconds: u64) -> String {
 pub fn took_exactly(seconds: u64) -> String {
     let (h, m, s) = (seconds / 3600, (seconds % 3600) / 60, seconds % 60);
     if h > 0 {
-        format!("{h} h {m:02} min {s:02} s")
+        tf("{0} h {1} min {2} s", &[&h, &format!("{m:02}"), &format!("{s:02}")])
     } else if m > 0 {
-        format!("{m} min {s:02} s")
+        tf("{0} min {1} s", &[&m, &format!("{s:02}")])
     } else {
-        format!("{} s", s.max(1))
+        tf("{0} s", &[&s.max(1)])
     }
 }
 
@@ -77,7 +81,22 @@ pub fn day_and_time<Tz: chrono::TimeZone>(at: &chrono::DateTime<Tz>) -> String
 where
     Tz::Offset: std::fmt::Display,
 {
-    at.format("%b %-d, %Y, %-I:%M %p").to_string()
+    at.format_localized(t(k("%b %-d, %Y, %-I:%M %p")), locale()).to_string()
+}
+
+/// chrono's names of months and days for the language on screen.
+fn locale() -> chrono::Locale {
+    match i18n::current() {
+        Lang::En => chrono::Locale::en_US,
+        Lang::Es => chrono::Locale::es_ES,
+        Lang::Pt => chrono::Locale::pt_BR,
+        Lang::Fr => chrono::Locale::fr_FR,
+        Lang::De => chrono::Locale::de_DE,
+        Lang::It => chrono::Locale::it_IT,
+        Lang::Ru => chrono::Locale::ru_RU,
+        Lang::Zh => chrono::Locale::zh_CN,
+        Lang::Ja => chrono::Locale::ja_JP,
+    }
 }
 
 /// `Dec 15, 9:14:02 PM`, with the year only when it is not `this_year`.
@@ -87,19 +106,15 @@ where
 {
     use chrono::Datelike;
     if at.year() == this_year {
-        at.format("%b %-d, %-I:%M:%S %p").to_string()
+        at.format_localized(t(k("%b %-d, %-I:%M:%S %p")), locale()).to_string()
     } else {
-        at.format("%b %-d, %Y, %-I:%M:%S %p").to_string()
+        at.format_localized(t(k("%b %-d, %Y, %-I:%M:%S %p")), locale()).to_string()
     }
 }
 
 /// `n file` or `n files`.
 pub fn files(n: u64) -> String {
-    if n == 1 {
-        "1 file".to_string()
-    } else {
-        format!("{n} files")
-    }
+    tn(n, "1 file", "{0} files", &[])
 }
 
 /// Share of `total` held, from 0 to 1. An empty transfer is complete.

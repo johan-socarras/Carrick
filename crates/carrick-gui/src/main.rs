@@ -212,6 +212,10 @@ fn run(settings: Settings, mode: &str, remember: Option<PathBuf>) -> eframe::Res
         options,
         Box::new(|cc| {
             carrick_gui::install(&cc.egui_ctx);
+            // The style and the language first: the menu of the icon next to
+            // the clock is made in it, once.
+            let prefs = carrick_gui::prefs::Prefs::read(&settings.home);
+            carrick_gui::i18n::apply(&cc.egui_ctx, prefs.language, settings.system);
             let mut app = App::new(settings);
             // Made here, on the thread of the window's event loop, as Windows wants.
             let tray = match tray::start(&cc.egui_ctx, icon().rgba, ICON_SIZE) {

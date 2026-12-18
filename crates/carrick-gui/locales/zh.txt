@@ -1,0 +1,956 @@
+# Carrick，简体中文。每条先写英文，下一行在“= ”后写译文。
+# {0}、{1}… 会被替换；带数字的文本只有一种形式。
+
+%b %-d, %-I:%M:%S %p
+= %-m月%-d日 %H:%M:%S
+
+%b %-d, %Y, %-I:%M %p
+= %Y年%-m月%-d日 %H:%M
+
+%b %-d, %Y, %-I:%M:%S %p
+= %Y年%-m月%-d日 %H:%M:%S
+
+(not listed yet)
+= （尚未列出）
+
++ Add files…
+= + 添加文件…
+
+A notification of the system, also while the window is minimized.
+= 系统通知，窗口最小化时也会显示。
+
+About
+= 关于
+
+Add to send
+= 添加到发送
+
+Adding files: preparing {0} of {1}…
+= 正在添加文件：已准备 {0} / {1}…
+
+Adds more files or folders to this send, after what it has. The code stays the same: whoever is copying gets them too, and whoever already has everything gets only the new ones by entering the code again.
+= 向这次发送追加更多文件或文件夹。代码不变：正在复制的人也会收到，已经全部收到的人再次输入代码即可只接收新增的部分。
+
+Appearance
+= 外观
+
+As the system is
+= 跟随系统
+
+Ask before closing while something is copying
+= 有内容正在复制时，关闭前先询问
+
+Ask me
+= 询问我
+
+Average · peak
+= 平均 · 峰值
+
+Back
+= 后退
+
+Cancel
+= 取消
+
+Cancel it
+= 取消它
+
+Cancel it? It can no longer be resumed; your files are not touched.
+= 要取消吗？之后将无法继续；你的文件不会被改动。
+
+Cancel it? Nobody can receive it with this code any more; your files are not touched.
+= 要取消吗？之后没人能再用这个代码接收；你的文件不会被改动。
+
+Cancel it? What has not become whole files is deleted; the files already saved stay.
+= 要取消吗？尚未成为完整文件的部分会被删除；已保存的文件会保留。
+
+Carrick 0.4.0 did not keep where these files were.
+= Carrick 0.4.0 没有记录这些文件的位置。
+
+Carrick explorer - Add to {0}
+= Carrick 资源管理器 - 添加到 {0}
+
+Carrick explorer - Choose what to send
+= Carrick 资源管理器 - 选择要发送的内容
+
+Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
+= Carrick 基于开源库构建，其中包括 n0 的 iroh 和 iroh-blobs，以及 egui。它们的许可证随 Carrick 提供，见 THIRD-PARTY-LICENSES.txt。
+
+Carrick is waiting for you
+= Carrick 正在等你
+
+Carrick or the computer closed while they were running. What arrived is kept.
+= 传输进行时 Carrick 或电脑关闭了。已收到的内容会保留。
+
+Carrick remembers the choice.
+= Carrick 会记住这个选择。
+
+Carrick {0} is downloaded and its signature checks out. It installs when no transfer is running on this computer, and the window opens again.
+= Carrick {0} 已下载，签名校验通过。当这台电脑上没有传输进行时就会安装，然后窗口会重新打开。
+
+Carrick {0} is out
+= Carrick {0} 已发布
+
+Carrick {0} is out.
+= Carrick {0} 已发布。
+
+Carrick {0} is out. This copy cannot install it by itself: get it from its page.
+= Carrick {0} 已发布。此副本无法自行安装：请从它的页面下载。
+
+Carrick {0} is out. Update now downloads it, checks its signature and installs it when no transfer is running; the window opens again. You can go back to this version afterwards.
+= Carrick {0} 已发布。“立即更新”会下载它、校验签名，并在没有传输进行时安装；窗口会重新打开。之后你可以退回到这个版本。
+
+Carrick: a receiver has everything
+= Carrick：有接收方已全部收到
+
+Carrick: receiving failed
+= Carrick：接收失败
+
+Carrick: sending failed
+= Carrick：发送失败
+
+Carrick: transfer received
+= Carrick：传输已收到
+
+Carrick: {0} transfers running
+= Carrick：{0} 个传输进行中
+
+Checking what is already here
+= 正在检查已有的内容
+
+Choose files or a folder to send first.
+= 请先选择要发送的文件或文件夹。
+
+Choose in PC…
+= 在电脑中选择…
+
+Choose where to save
+= 选择保存位置
+
+Choose where to save first.
+= 请先选择保存位置。
+
+Choose…
+= 选择…
+
+Classic
+= 经典
+
+Classic is how Carrick looked until 0.4.1. Light and dark work with both.
+= “经典”是 Carrick 在 0.4.1 之前的样子。浅色和深色对两者都适用。
+
+Clear
+= 清空
+
+Click to select, Ctrl or Shift for more. Double-click a folder to open it.
+= 单击选择，按住 Ctrl 或 Shift 可多选。双击文件夹打开。
+
+Code
+= 代码
+
+Computer
+= 计算机
+
+Connected. Looking for the fastest path, up to {0} s, before the copy starts…
+= 已连接。开始复制前，正在寻找最快的路径，最多 {0} 秒…
+
+Copied
+= 已复制
+
+Copy code
+= 复制代码
+
+Copy long code
+= 复制长代码
+
+Copy terminal command
+= 复制终端命令
+
+Copyright © 2026 {0}. Carrick is free software, licensed under the MIT licence or the Apache License 2.0, at your option.
+= Copyright © 2026 {0}。Carrick 是自由软件，可任选 MIT 许可证或 Apache License 2.0。
+
+Could not cancel that transfer: {0}
+= 无法取消该传输：{0}
+
+Could not change how Carrick starts: {0}
+= 无法更改 Carrick 的启动方式：{0}
+
+Could not open {0}: {1}
+= 无法打开 {0}：{1}
+
+Could not read that transfer: {0}
+= 无法读取该传输：{0}
+
+Could not read the list of transfers: {0}
+= 无法读取传输列表：{0}
+
+Could not save the settings: {0}
+= 无法保存设置：{0}
+
+Could not update: {0}
+= 无法更新：{0}
+
+Dark
+= 深色
+
+Desktop
+= 桌面
+
+Direct
+= 直连
+
+Direct, computer to computer
+= 直连，电脑对电脑
+
+Disk ({0})
+= 磁盘 ({0})
+
+Do not send this
+= 不发送这个
+
+Documents
+= 文档
+
+Don't close
+= 不关闭
+
+Done: saved in {0}
+= 完成：已保存到 {0}
+
+Done: {0} receivers have everything.
+= 完成：{0} 个接收方已全部收到。
+
+Downloading Carrick {0} and checking its signature…
+= 正在下载 Carrick {0} 并校验签名…
+
+Downloads
+= 下载
+
+Downloads it, checks its signature, and installs it when no transfer is running; the window opens again
+= 下载、校验签名，并在没有传输进行时安装；窗口会重新打开
+
+Drives
+= 驱动器
+
+Drop files or a folder here
+= 将文件或文件夹拖到这里
+
+Drop to send
+= 松开即可发送
+
+Ended
+= 结束
+
+Everything is here. Still passing pieces to other receivers; Ctrl+C stops.
+= 已全部收到。仍在向其他接收方转发数据块；按 Ctrl+C 停止。
+
+Failed: {0}
+= 失败：{0}
+
+Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext.
+= 已经存在且完全相同的文件不会传输。“两个都保留”会把新文件保存在旧文件旁边，命名为 name (2).ext。
+
+Files cannot be added to that send: its record is gone.
+= 无法向该发送添加文件：它的记录已不存在。
+
+Finished
+= 已完成
+
+Folders used lately
+= 最近使用的文件夹
+
+For Carrick on the other computer
+= 供另一台电脑上的 Carrick 使用
+
+General
+= 常规
+
+Get it
+= 获取
+
+Go back to Carrick {0}? The window closes, that version is installed, and the window opens again. Transfers and settings stay as they are.
+= 要退回到 Carrick {0} 吗？窗口会关闭，安装该版本后重新打开。传输和设置保持不变。
+
+Go back to {0}
+= 退回到 {0}
+
+Goes before the others in line; the one sending now pauses and carries on after
+= 排到队列最前面；当前正在发送的会暂停，之后继续
+
+Going back to this version will not be possible: {0}
+= 将无法退回到此版本：{0}
+
+History
+= 历史
+
+Home
+= 主目录
+
+If a file already exists:
+= 如果文件已存在：
+
+If you close Carrick the copies pause and the offers stop; you can resume them the next time you open it.
+= 如果关闭 Carrick，复制会暂停，提供会停止；下次打开时可以继续。
+
+If you close Carrick they pause, and you can resume them the next time you open it.
+= 如果关闭 Carrick，它们会暂停，下次打开时可以继续。
+
+In a terminal on this computer. Ctrl+C there stops it.
+= 在这台电脑的终端中运行。在那里按 Ctrl+C 可停止。
+
+In another Carrick window on this computer.
+= 在这台电脑的另一个 Carrick 窗口中运行。
+
+In line behind another send.
+= 排在另一个发送之后。
+
+In line: it starts by itself when the send before it is done.
+= 排队中：前一个发送完成后会自动开始。
+
+Install new versions by themselves
+= 自动安装新版本
+
+Installing Carrick {0}…
+= 正在安装 Carrick {0}…
+
+Installs the version you had before the last update; transfers and settings stay as they are
+= 安装上次更新前的版本；传输和设置保持不变
+
+Interrupted
+= 已中断
+
+Interrupted: {0}. Trying again by itself…
+= 已中断：{0}。正在自动重试…
+
+Interrupted: {0}. Trying again in {1} s…
+= 已中断：{0}。{1} 秒后重试…
+
+Interruptions
+= 中断
+
+It carries on when they resume it there; keep Carrick open.
+= 对方在那边继续后就会接着传；请保持 Carrick 打开。
+
+Keep both
+= 两个都保留
+
+Keep copying in the background
+= 在后台继续复制
+
+Keep copying, minimized
+= 最小化并继续复制
+
+Keep it
+= 保留
+
+Keep offering in the background
+= 在后台继续提供
+
+Keep offering, minimized
+= 最小化并继续提供
+
+Language
+= 语言
+
+Later
+= 稍后
+
+Licence
+= 许可证
+
+Light
+= 浅色
+
+Look for new versions
+= 检查新版本
+
+Look now
+= 立即检查
+
+Looking for a newer version…
+= 正在查找新版本…
+
+Looking for the sender again (attempt {0})…
+= 再次寻找发送方（第 {0} 次尝试）…
+
+Looking for the sender…
+= 正在寻找发送方…
+
+Modified
+= 修改时间
+
+Music
+= 音乐
+
+No direct path was found yet, so it started through the relay; Carrick keeps looking and moves over by itself if one appears.
+= 暂时没有找到直连路径，所以先通过中继开始；Carrick 会继续寻找，一旦找到就会自动切换。
+
+No transfer has ended on this computer yet.
+= 这台电脑上还没有完成的传输。
+
+None
+= 无
+
+Not added: {0}
+= 未添加：{0}
+
+Not found next to this copy of Carrick (it comes with the installers).
+= 在此 Carrick 副本旁未找到（随安装程序提供）。
+
+Not now
+= 暂不
+
+Nothing here matches.
+= 没有匹配的内容。
+
+Nothing is being copied right now. What you send or receive appears here, as it goes.
+= 现在没有正在复制的内容。你发送或接收的内容会在这里实时显示。
+
+Notify me when a transfer ends, fails or needs an answer
+= 传输完成、失败或需要回应时通知我
+
+Now
+= 进行中
+
+Off: Carrick asks you when it opens.
+= 关闭：Carrick 打开时会询问你。
+
+Off: Carrick shows Update now and waits for you. On: it downloads a new version, checks its signature and installs it when no transfer is running.
+= 关闭：Carrick 显示“立即更新”并等待你操作。开启：下载新版本、校验签名，并在没有传输进行时安装。
+
+Off: closing pauses what is copying, and it can be resumed the next time.
+= 关闭：关闭窗口会暂停正在复制的内容，下次可以继续。
+
+On GitHub, when the window opens and then once a day.
+= 在 GitHub 上检查：窗口打开时一次，之后每天一次。
+
+On the other computer, open Carrick, choose Receive and enter this code:
+= 在另一台电脑上打开 Carrick，选择“接收”，输入这个代码：
+
+On the other computer, open Carrick, choose Receive and paste this long code:
+= 在另一台电脑上打开 Carrick，选择“接收”，粘贴这个长代码：
+
+Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.
+= 仅当重启或断电中断了传输时：Carrick 会最小化打开并继续传输，或通知你。否则不会启动。
+
+Open Carrick to resume{0}.
+= 打开 Carrick 以继续{0}。
+
+Open folder
+= 打开文件夹
+
+Open in Explorer
+= 在资源管理器中打开
+
+Open the folder when a receive finishes
+= 接收完成后打开文件夹
+
+Open the third-party licences
+= 打开第三方许可证
+
+Opens the folder the files were saved in
+= 打开文件所保存的文件夹
+
+Or, without the window: in PowerShell or a terminal on the other computer, run
+= 或者不用窗口：在另一台电脑的 PowerShell 或终端中运行
+
+Pause
+= 暂停
+
+Pause and close
+= 暂停并关闭
+
+Paused at {0}%. What arrived is kept; Resume carries on from there.
+= 已在 {0}% 处暂停。已收到的内容会保留；“继续”会从这里接着传。
+
+Paused while another send goes first.
+= 已暂停，等另一个发送先完成。
+
+Paused. Resume offers it again with the same code; the receivers wait.
+= 已暂停。“继续”会用同一个代码再次提供；接收方会等待。
+
+Paused. What arrived is kept; Resume carries on from there.
+= 已暂停。已收到的内容会保留；“继续”会从这里接着传。
+
+Paused: another send goes first. It carries on by itself after; its receivers wait.
+= 已暂停：另一个发送优先。之后会自动继续；它的接收方会等待。
+
+Pictures
+= 图片
+
+Please select files or folders first.
+= 请先选择文件或文件夹。
+
+Preparing: {0} of {1}
+= 正在准备：{0} / {1}
+
+Quick
+= 快速访问
+
+Quit Carrick
+= 退出 Carrick
+
+Receive
+= 接收
+
+Received
+= 已接收
+
+Received {0}
+= 已接收 {0}
+
+Receiver {0}
+= 接收方 {0}
+
+Receivers
+= 接收方
+
+Receiving
+= 接收中
+
+Receiving {0}
+= 正在接收 {0}
+
+Recent folders
+= 最近的文件夹
+
+Relay
+= 中继
+
+Remove
+= 移除
+
+Remove from list
+= 从列表中移除
+
+Replace them
+= 替换
+
+Resume
+= 继续
+
+Resume all
+= 全部继续
+
+Resume interrupted transfers by themselves
+= 自动继续被中断的传输
+
+Route
+= 路径
+
+Save to
+= 保存到
+
+Saved in
+= 保存在
+
+Saving files: {0} of {1}
+= 正在保存文件：{0} / {1}
+
+Search {0}
+= 搜索 {0}
+
+See Settings, Updates
+= 见“设置”中的“更新”
+
+Select all
+= 全选
+
+Send
+= 发送
+
+Send files and folders from one computer to another: directly when the networks allow it, encrypted end to end, verified piece by piece, and carrying on by itself after a dropped connection.
+= 在电脑之间发送文件和文件夹：网络允许时直连，端到端加密，逐块校验，断线后自动续传。
+
+Send this first
+= 先发送这个
+
+Sending
+= 发送中
+
+Sending to {0} receivers
+= 正在发送给 {0} 个接收方
+
+Sending {0}
+= 正在发送 {0}
+
+Sent
+= 已发送
+
+Sent {0}
+= 已发送 {0}
+
+Settings
+= 设置
+
+Show Carrick
+= 显示 Carrick
+
+Show files
+= 显示文件
+
+Size
+= 大小
+
+Skip them
+= 跳过
+
+Some files already exist with different content: it is waiting for an answer there.
+= 有些文件已存在且内容不同：那边正在等待回应。
+
+Someone already has everything; nobody else can come for it after
+= 已有人全部收到；之后其他人将无法再接收
+
+Start receiving
+= 开始接收
+
+Start sending
+= 开始发送
+
+Start when I log in
+= 登录时启动
+
+Start with Windows
+= 随 Windows 启动
+
+Started
+= 开始
+
+Starting…
+= 正在开始…
+
+Still on offer until you stop it.
+= 会一直提供，直到你停止。
+
+Still on offer.
+= 仍在提供。
+
+Stop it for good
+= 彻底停止
+
+Stop offering
+= 停止提供
+
+Stop offering and close
+= 停止提供并关闭
+
+Stopped before the end, when Carrick or the computer closed. Resume carries on where it was.
+= 在 Carrick 或电脑关闭时未完成就停止了。“继续”会从中断处接着传。
+
+Stopping…
+= 正在停止…
+
+Stops it for now: what arrived is kept, and Resume carries on
+= 暂时停止：已收到的内容会保留，“继续”可接着传
+
+Style
+= 风格
+
+Take it off this list
+= 从此列表中移除
+
+Takes them off this list; History keeps them
+= 从此列表中移除；“历史”中仍会保留
+
+Terminal
+= 终端
+
+That transfer can no longer be resumed: its record is gone.
+= 该传输已无法继续：它的记录已不存在。
+
+The copy waits until you choose. Files that are identical never travel.
+= 复制会等你做出选择。完全相同的文件不会传输。
+
+The last transfers that ended well on this computer.
+= 这台电脑上最近成功完成的传输。
+
+The other computer's network does not let direct connections out (it blocks UDP), so the data goes through the relay.
+= 另一台电脑的网络不允许直接连接（屏蔽了 UDP），所以数据经过中继传输。
+
+The receiver has everything.
+= 接收方已全部收到。
+
+The receiver paused the copy on their side at {0}%.
+= 接收方在 {0}% 处暂停了复制。
+
+The sender added files; they come too.
+= 发送方添加了文件，也会一起传来。
+
+The window goes to the taskbar and the offer stays open
+= 窗口最小化到任务栏，提供保持开启
+
+The window goes to the taskbar and the transfers carry on
+= 窗口最小化到任务栏，传输继续进行
+
+The window hides and the offer stays open. Carrick's icon stays next to the clock: click it to see it again.
+= 窗口会隐藏，提供保持开启。Carrick 的图标会留在时钟旁边：点击它即可再次显示。
+
+The window hides and the transfers carry on. Carrick's icon stays next to the clock: click it to see them again.
+= 窗口会隐藏，传输继续进行。Carrick 的图标会留在时钟旁边：点击它即可再次查看。
+
+The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.
+= 代码中的单词来自电子前哨基金会（Electronic Frontier Foundation）的 EFF Large Wordlist for Passphrases，采用 CC BY 3.0 US 许可。Carrick 使用时去掉了其中四个带连字符的单词。
+
+They carry on where they were{0}.
+= 它们会从中断处继续{0}。
+
+Third-party software
+= 第三方软件
+
+This computer's network does not let direct connections out (it blocks UDP), so the data goes through the relay.
+= 这台电脑的网络不允许直接连接（屏蔽了 UDP），所以数据经过中继传输。
+
+This folder is empty.
+= 此文件夹为空。
+
+This folder no longer exists: {0}
+= 此文件夹已不存在：{0}
+
+This is the newest version.
+= 这是最新版本。
+
+Through a relay
+= 经过中继
+
+To send:
+= 待发送：
+
+Took
+= 用时
+
+Transfers
+= 传输
+
+Transfers shown in History
+= “历史”中显示的传输数
+
+Travelled
+= 已传输
+
+Type or paste the four words the sender sees, or the long code.
+= 输入或粘贴发送方看到的四个单词，或长代码。
+
+Type the code from the other computer first.
+= 请先输入另一台电脑上的代码。
+
+Under 1 s
+= 不到 1 秒
+
+Up one folder
+= 上一级文件夹
+
+Update now
+= 立即更新
+
+Updates
+= 更新
+
+Updating to {0}
+= 正在更新到 {0}
+
+Version {0}
+= 版本 {0}
+
+Videos
+= 视频
+
+Waiting for someone to enter the code.
+= 正在等待有人输入代码。
+
+Waiting for someone to enter the code. Keep Carrick open until they have everything.
+= 正在等待有人输入代码。在对方全部收到之前，请保持 Carrick 打开。
+
+Waiting for someone to enter the long code. Keep Carrick open until they have everything.
+= 正在等待有人粘贴长代码。在对方全部收到之前，请保持 Carrick 打开。
+
+Waiting for your answer…
+= 正在等待你的回应…
+
+What is new
+= 更新内容
+
+Whoever has the code can still take it while Carrick is open. If you close, the offer stops; you can offer it again later with the same code.
+= 只要 Carrick 开着，拿到代码的人仍可接收。如果关闭，提供会停止；之后可以用同一个代码再次提供。
+
+Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes.
+= 只要 Carrick 开着，拿到代码的人仍可接收。如果关闭，这些提供会停止；之后可以用同样的代码再次提供。
+
+With
+= 对方
+
+Without pressing {0}.
+= 无需点击“{0}”。
+
+average {0}/s
+= 平均 {0}/秒
+
+carrick receive and the long code
+= carrick receive 加上长代码
+
+code {0}
+= 代码 {0}
+
+counting…
+= 计算中…
+
+direct
+= 直连
+
+disconnected
+= 已断开
+
+has everything
+= 已全部收到
+
+into {0}
+= 保存到 {0}
+
+just now
+= 刚刚
+
+no relay reachable yet; receivers on this network can still connect
+= 暂时连不上中继；同一网络中的接收方仍可连接
+
+now {0}/s
+= 当前 {0}/秒
+
+off
+= 关
+
+on
+= 开
+
+or
+= 或
+
+paused there at {0}%
+= 对方在 {0}% 处暂停
+
+still encrypted end to end. The free public relays are slow on purpose.
+= 仍然是端到端加密。免费的公共中继会刻意限速。
+
+through a relay
+= 经过中继
+
+took {0}
+= 用时 {0}
+
+transfers shown in History
+= “历史”中显示的传输数
+
+whoever has the code gets them too.
+= 拿到代码的人也会收到。
+
+with a long code
+= 使用长代码
+
+yesterday
+= 昨天
+
+{0} (all)
+= {0}（全部）
+
+{0} already existed with different content; the incoming ones were saved beside them, like {1}.
+= {0} 已存在且内容不同；新收到的保存在旁边，例如 {1}。
+
+{0} arrived complete at {1}
+= {0} 已完整送达 {1}
+
+{0} copying and {1} on offer
+= {0}正在复制，{1}正在提供
+
+{0} days ago
+= {0} 天前
+
+{0} files
+= {0} 个文件
+
+{0} files already exist here with different content ({1}), like {2}.
+= 这里已有 {0} 个内容不同的文件（{1}），例如 {2}。
+
+{0} files already exist with different content: replace, skip or keep both?
+= 已有 {0} 个内容不同的文件：替换、跳过还是两个都保留？
+
+{0} folders
+= {0} 个文件夹
+
+{0} got everything
+= {0} 个已全部收到
+
+{0} h ago
+= {0} 小时前
+
+{0} h {1} min
+= {0} 小时 {1} 分钟
+
+{0} h {1} min {2} s
+= {0} 小时 {1} 分 {2} 秒
+
+{0} interrupted transfers resumed
+= 已继续 {0} 个被中断的传输
+
+{0} items added
+= 已添加 {0} 项
+
+{0} left
+= 还剩 {0}
+
+{0} min
+= {0} 分钟
+
+{0} min ago
+= {0} 分钟前
+
+{0} min {1} s
+= {0} 分 {1} 秒
+
+{0} of {1}
+= {0} / {1}
+
+{0} receivers paused the copy on their side.
+= {0} 个接收方在各自那边暂停了复制。
+
+{0} s
+= {0} 秒
+
+{0} selected
+= 已选 {0} 项
+
+{0} sends are
+= {0} 个发送
+
+{0} sends are still on offer
+= 还有 {0} 个发送正在提供
+
+{0} so far
+= 已用 {0}
+
+{0} transfers
+= {0} 个传输
+
+{0} transfers are
+= {0} 个传输
+
+{0} transfers are still running
+= 还有 {0} 个传输正在进行
+
+{0} transfers were interrupted
+= {0} 个传输被中断
+
+{0} unless you change it; up to {1}.
+= 默认 {0}；最多 {1}。
+
+{0}, resumed
+= {0} 次，已继续
+
+{0}, {1}, already here and identical: they did not travel.
+= {0}，{1}，已存在且完全相同：没有传输。
+
+{0}, {1}, saved in {2}
+= {0}，{1}，已保存到 {2}
+
+{0}; the rest was there
+= {0}；其余已存在
+
+{1} of {0} receivers have everything.
+= {0} 个接收方中有 {1} 个已全部收到。

@@ -32,6 +32,10 @@ fn drawable(home: &Path, theme: egui::Theme) -> Window {
     // The window starts with the theme it last saved: this one.
     let word = if theme == egui::Theme::Dark { "dark" } else { "light" };
     std::fs::write(home.root().join("carrick-gui.theme"), word).unwrap();
+    // CARRICK_SCREENS_STYLE=terminal draws them all in the Terminal style.
+    if std::env::var("CARRICK_SCREENS_STYLE").is_ok_and(|s| s == "terminal") && !home.root().join("carrick-gui.settings").exists() {
+        std::fs::write(home.root().join("carrick-gui.settings"), "style=terminal\n").unwrap();
+    }
     let settings = Settings {
         home,
         net: offline(),
@@ -309,5 +313,50 @@ fn empty_start_note_to_an_image() {
         settle(&mut w);
         w.get_by_label("Start sending").click();
         shoot(&mut w, &format!("21-start-note-{theme:?}").to_lowercase());
+    }
+}
+
+/// The Terminal style in light and dark, and the window in other languages,
+/// in both styles: the main screens, drawn with a send waiting for its code.
+#[test]
+#[ignore]
+fn styles_and_languages_to_images() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let cases: &[(&str, &str, egui::Theme)] = &[
+        ("terminal", "en", egui::Theme::Dark),
+        ("terminal", "en", egui::Theme::Light),
+        ("classic", "es", egui::Theme::Light),
+        ("terminal", "es", egui::Theme::Dark),
+        ("classic", "de", egui::Theme::Light),
+        ("classic", "ru", egui::Theme::Light),
+        ("terminal", "zh", egui::Theme::Dark),
+        ("classic", "ja", egui::Theme::Light),
+    ];
+    for (n, (style, lang, theme)) in cases.iter().enumerate() {
+        let home = tmp.path().join(format!("home-{n}"));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("carrick-gui.settings"), format!("style={style}\nlanguage={lang}\n")).unwrap();
+        let mut w = drawable(&home, *theme);
+        let name = format!("30-{style}-{lang}-{}", if *theme == egui::Theme::Dark { "dark" } else { "light" });
+        drop_on(&mut w, &[source.clone()]);
+        w.state_mut().send.ticket = false;
+        let start = match *lang {
+            "es" => "Empezar a enviar",
+            "de" => "Senden starten",
+            "ru" => "Начать отправку",
+            "zh" => "开始发送",
+            "ja" => "送信を開始",
+            _ => "Start sending",
+        };
+        button(&mut w, start);
+        wait(&mut w, "the code", |app| sending(app).code.is_some());
+        shoot(&mut w, &format!("{name}-send"));
+        tab(&mut w, "Settings");
+        shoot(&mut w, &format!("{name}-settings"));
+        tab(&mut w, "History");
+        shoot(&mut w, &format!("{name}-history"));
+        w.state().jobs.iter().for_each(|j| j.stop());
+        wait(&mut w, "the send to stop", |app| app.jobs.iter().all(|j| !j.is_running()));
     }
 }

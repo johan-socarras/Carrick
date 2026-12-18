@@ -1,0 +1,956 @@
+# Carrick、日本語。英語の原文の次の行に「= 」に続けて訳文を書きます。
+# {0}、{1}… は置き換えられます。数を含む文の形は一つだけです。
+
+%b %-d, %-I:%M:%S %p
+= %-m月%-d日 %H:%M:%S
+
+%b %-d, %Y, %-I:%M %p
+= %Y年%-m月%-d日 %H:%M
+
+%b %-d, %Y, %-I:%M:%S %p
+= %Y年%-m月%-d日 %H:%M:%S
+
+(not listed yet)
+= （まだ一覧なし）
+
++ Add files…
+= + ファイルを追加…
+
+A notification of the system, also while the window is minimized.
+= システムの通知です。ウィンドウを最小化していても表示されます。
+
+About
+= バージョン情報
+
+Add to send
+= 送信に追加
+
+Adding files: preparing {0} of {1}…
+= ファイルを追加中：{1} 中 {0} を準備済み…
+
+Adds more files or folders to this send, after what it has. The code stays the same: whoever is copying gets them too, and whoever already has everything gets only the new ones by entering the code again.
+= この送信にファイルやフォルダーを追加します。コードは変わりません。コピー中の人にも届き、すでにすべて受け取った人はコードをもう一度入力すれば新しい分だけを受け取れます。
+
+Appearance
+= 外観
+
+As the system is
+= システムに合わせる
+
+Ask before closing while something is copying
+= コピー中に閉じるときは確認する
+
+Ask me
+= 確認する
+
+Average · peak
+= 平均 · 最大
+
+Back
+= 戻る
+
+Cancel
+= キャンセル
+
+Cancel it
+= キャンセルする
+
+Cancel it? It can no longer be resumed; your files are not touched.
+= キャンセルしますか？再開できなくなります。元のファイルはそのままです。
+
+Cancel it? Nobody can receive it with this code any more; your files are not touched.
+= キャンセルしますか？このコードでは誰も受け取れなくなります。元のファイルはそのままです。
+
+Cancel it? What has not become whole files is deleted; the files already saved stay.
+= キャンセルしますか？完全なファイルになっていない部分は削除されます。保存済みのファイルは残ります。
+
+Carrick 0.4.0 did not keep where these files were.
+= Carrick 0.4.0 はこれらのファイルの場所を記録していませんでした。
+
+Carrick explorer - Add to {0}
+= Carrick エクスプローラー - {0} に追加
+
+Carrick explorer - Choose what to send
+= Carrick エクスプローラー - 送るものを選ぶ
+
+Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
+= Carrick はオープンソースのライブラリで作られています。n0 の iroh と iroh-blobs、egui などです。それらのライセンスは Carrick に同梱の THIRD-PARTY-LICENSES.txt にあります。
+
+Carrick is waiting for you
+= Carrick が待っています
+
+Carrick or the computer closed while they were running. What arrived is kept.
+= 実行中に Carrick かコンピューターが閉じられました。届いた分は保持されています。
+
+Carrick remembers the choice.
+= Carrick はこの選択を覚えます。
+
+Carrick {0} is downloaded and its signature checks out. It installs when no transfer is running on this computer, and the window opens again.
+= Carrick {0} をダウンロードし、署名を確認しました。このコンピューターで転送が行われていないときにインストールされ、ウィンドウがもう一度開きます。
+
+Carrick {0} is out
+= Carrick {0} が公開されました
+
+Carrick {0} is out.
+= Carrick {0} が公開されました。
+
+Carrick {0} is out. This copy cannot install it by itself: get it from its page.
+= Carrick {0} が公開されました。このコピーは自分でインストールできません。ページから入手してください。
+
+Carrick {0} is out. Update now downloads it, checks its signature and installs it when no transfer is running; the window opens again. You can go back to this version afterwards.
+= Carrick {0} が公開されました。「今すぐ更新」でダウンロードと署名の確認を行い、転送がないときにインストールします。ウィンドウはもう一度開きます。あとでこのバージョンに戻すこともできます。
+
+Carrick: a receiver has everything
+= Carrick：受信者がすべて受け取りました
+
+Carrick: receiving failed
+= Carrick：受信に失敗しました
+
+Carrick: sending failed
+= Carrick：送信に失敗しました
+
+Carrick: transfer received
+= Carrick：転送を受信しました
+
+Carrick: {0} transfers running
+= Carrick：{0} 件の転送を実行中
+
+Checking what is already here
+= すでにあるものを確認中
+
+Choose files or a folder to send first.
+= 先に送るファイルかフォルダーを選んでください。
+
+Choose in PC…
+= PC から選ぶ…
+
+Choose where to save
+= 保存先を選ぶ
+
+Choose where to save first.
+= 先に保存先を選んでください。
+
+Choose…
+= 選ぶ…
+
+Classic
+= クラシック
+
+Classic is how Carrick looked until 0.4.1. Light and dark work with both.
+= クラシックは 0.4.1 までの Carrick の見た目です。ライトとダークはどちらにも使えます。
+
+Clear
+= クリア
+
+Click to select, Ctrl or Shift for more. Double-click a folder to open it.
+= クリックで選択、Ctrl か Shift で複数選択。フォルダーはダブルクリックで開きます。
+
+Code
+= コード
+
+Computer
+= コンピューター
+
+Connected. Looking for the fastest path, up to {0} s, before the copy starts…
+= 接続しました。コピーを始める前に、最大 {0} 秒かけて最速の経路を探しています…
+
+Copied
+= コピーしました
+
+Copy code
+= コードをコピー
+
+Copy long code
+= 長いコードをコピー
+
+Copy terminal command
+= ターミナルのコマンドをコピー
+
+Copyright © 2026 {0}. Carrick is free software, licensed under the MIT licence or the Apache License 2.0, at your option.
+= Copyright © 2026 {0}。Carrick はフリーソフトウェアで、MIT ライセンスまたは Apache License 2.0 のいずれかを選んで利用できます。
+
+Could not cancel that transfer: {0}
+= その転送をキャンセルできませんでした：{0}
+
+Could not change how Carrick starts: {0}
+= Carrick の起動方法を変更できませんでした：{0}
+
+Could not open {0}: {1}
+= {0} を開けませんでした：{1}
+
+Could not read that transfer: {0}
+= その転送を読み込めませんでした：{0}
+
+Could not read the list of transfers: {0}
+= 転送の一覧を読み込めませんでした：{0}
+
+Could not save the settings: {0}
+= 設定を保存できませんでした：{0}
+
+Could not update: {0}
+= 更新できませんでした：{0}
+
+Dark
+= ダーク
+
+Desktop
+= デスクトップ
+
+Direct
+= 直接
+
+Direct, computer to computer
+= 直接、コンピューター同士
+
+Disk ({0})
+= ディスク ({0})
+
+Do not send this
+= これは送らない
+
+Documents
+= ドキュメント
+
+Don't close
+= 閉じない
+
+Done: saved in {0}
+= 完了：{0} に保存しました
+
+Done: {0} receivers have everything.
+= 完了：{0} 人の受信者がすべて受け取りました。
+
+Downloading Carrick {0} and checking its signature…
+= Carrick {0} をダウンロードして署名を確認中…
+
+Downloads
+= ダウンロード
+
+Downloads it, checks its signature, and installs it when no transfer is running; the window opens again
+= ダウンロードして署名を確認し、転送がないときにインストールします。ウィンドウはもう一度開きます
+
+Drives
+= ドライブ
+
+Drop files or a folder here
+= ここにファイルかフォルダーをドロップ
+
+Drop to send
+= ドロップして送信
+
+Ended
+= 終了
+
+Everything is here. Still passing pieces to other receivers; Ctrl+C stops.
+= すべて届きました。ほかの受信者へまだ断片を渡しています。Ctrl+C で止まります。
+
+Failed: {0}
+= 失敗：{0}
+
+Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext.
+= すでにあって同じ内容のファイルは転送されません。「両方残す」は届いたファイルを古いものの隣に 名前 (2).拡張子 として保存します。
+
+Files cannot be added to that send: its record is gone.
+= その送信にはファイルを追加できません：記録がなくなっています。
+
+Finished
+= 完了
+
+Folders used lately
+= 最近使ったフォルダー
+
+For Carrick on the other computer
+= 相手のコンピューターの Carrick 用
+
+General
+= 一般
+
+Get it
+= 入手する
+
+Go back to Carrick {0}? The window closes, that version is installed, and the window opens again. Transfers and settings stay as they are.
+= Carrick {0} に戻しますか？ウィンドウが閉じてそのバージョンがインストールされ、もう一度開きます。転送と設定はそのままです。
+
+Go back to {0}
+= {0} に戻す
+
+Goes before the others in line; the one sending now pauses and carries on after
+= 待ち行列の先頭に移ります。いま送信中のものは一時停止し、あとで続きます
+
+Going back to this version will not be possible: {0}
+= このバージョンには戻せなくなります：{0}
+
+History
+= 履歴
+
+Home
+= ホーム
+
+If a file already exists:
+= ファイルがすでにある場合：
+
+If you close Carrick the copies pause and the offers stop; you can resume them the next time you open it.
+= Carrick を閉じるとコピーは一時停止し、提供は止まります。次に開いたときに再開できます。
+
+If you close Carrick they pause, and you can resume them the next time you open it.
+= Carrick を閉じると一時停止し、次に開いたときに再開できます。
+
+In a terminal on this computer. Ctrl+C there stops it.
+= このコンピューターのターミナルで実行中。そちらで Ctrl+C を押すと止まります。
+
+In another Carrick window on this computer.
+= このコンピューターの別の Carrick ウィンドウで実行中。
+
+In line behind another send.
+= 別の送信の後ろで待機中。
+
+In line: it starts by itself when the send before it is done.
+= 待機中：前の送信が終わると自動で始まります。
+
+Install new versions by themselves
+= 新しいバージョンを自動でインストール
+
+Installing Carrick {0}…
+= Carrick {0} をインストール中…
+
+Installs the version you had before the last update; transfers and settings stay as they are
+= 前回の更新前のバージョンをインストールします。転送と設定はそのままです
+
+Interrupted
+= 中断
+
+Interrupted: {0}. Trying again by itself…
+= 中断：{0}。自動で再試行中…
+
+Interrupted: {0}. Trying again in {1} s…
+= 中断：{0}。{1} 秒後に再試行…
+
+Interruptions
+= 中断
+
+It carries on when they resume it there; keep Carrick open.
+= 相手が再開すると続きます。Carrick を開いたままにしてください。
+
+Keep both
+= 両方残す
+
+Keep copying in the background
+= バックグラウンドでコピーを続ける
+
+Keep copying, minimized
+= 最小化してコピーを続ける
+
+Keep it
+= 残す
+
+Keep offering in the background
+= バックグラウンドで提供を続ける
+
+Keep offering, minimized
+= 最小化して提供を続ける
+
+Language
+= 言語
+
+Later
+= あとで
+
+Licence
+= ライセンス
+
+Light
+= ライト
+
+Look for new versions
+= 新しいバージョンを確認
+
+Look now
+= 今すぐ確認
+
+Looking for a newer version…
+= 新しいバージョンを確認中…
+
+Looking for the sender again (attempt {0})…
+= 送信者をもう一度探しています（{0} 回目）…
+
+Looking for the sender…
+= 送信者を探しています…
+
+Modified
+= 更新日
+
+Music
+= ミュージック
+
+No direct path was found yet, so it started through the relay; Carrick keeps looking and moves over by itself if one appears.
+= まだ直接の経路が見つからないので、リレー経由で始めました。Carrick は探し続け、見つかれば自動で切り替えます。
+
+No transfer has ended on this computer yet.
+= このコンピューターではまだ転送が完了していません。
+
+None
+= なし
+
+Not added: {0}
+= 追加されませんでした：{0}
+
+Not found next to this copy of Carrick (it comes with the installers).
+= この Carrick の隣に見つかりません（インストーラーに同梱されています）。
+
+Not now
+= 今はしない
+
+Nothing here matches.
+= 一致するものはありません。
+
+Nothing is being copied right now. What you send or receive appears here, as it goes.
+= いまコピー中のものはありません。送受信するものは進行に合わせてここに表示されます。
+
+Notify me when a transfer ends, fails or needs an answer
+= 転送の完了・失敗・応答が必要なときに通知する
+
+Now
+= 進行中
+
+Off: Carrick asks you when it opens.
+= オフ：Carrick を開いたときに確認します。
+
+Off: Carrick shows Update now and waits for you. On: it downloads a new version, checks its signature and installs it when no transfer is running.
+= オフ：Carrick は「今すぐ更新」を表示して待ちます。オン：新しいバージョンをダウンロードし、署名を確認して、転送がないときにインストールします。
+
+Off: closing pauses what is copying, and it can be resumed the next time.
+= オフ：閉じるとコピー中のものは一時停止し、次回再開できます。
+
+On GitHub, when the window opens and then once a day.
+= GitHub で、ウィンドウを開いたときと、その後は 1 日 1 回。
+
+On the other computer, open Carrick, choose Receive and enter this code:
+= 相手のコンピューターで Carrick を開き、「受信」を選んでこのコードを入力してください：
+
+On the other computer, open Carrick, choose Receive and paste this long code:
+= 相手のコンピューターで Carrick を開き、「受信」を選んでこの長いコードを貼り付けてください：
+
+Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.
+= 再起動や停電で転送が中断されたときだけ、Carrick は最小化して開き、転送を再開するかお知らせします。それ以外は起動しません。
+
+Open Carrick to resume{0}.
+= Carrick を開いて再開してください{0}。
+
+Open folder
+= フォルダーを開く
+
+Open in Explorer
+= エクスプローラーで開く
+
+Open the folder when a receive finishes
+= 受信が終わったらフォルダーを開く
+
+Open the third-party licences
+= サードパーティのライセンスを開く
+
+Opens the folder the files were saved in
+= ファイルを保存したフォルダーを開きます
+
+Or, without the window: in PowerShell or a terminal on the other computer, run
+= ウィンドウを使わない場合：相手のコンピューターの PowerShell かターミナルで次を実行
+
+Pause
+= 一時停止
+
+Pause and close
+= 一時停止して閉じる
+
+Paused at {0}%. What arrived is kept; Resume carries on from there.
+= {0}% で一時停止中。届いた分は保持され、「再開」でそこから続きます。
+
+Paused while another send goes first.
+= 別の送信を先に行うため一時停止中。
+
+Paused. Resume offers it again with the same code; the receivers wait.
+= 一時停止中。「再開」で同じコードのまま再び提供します。受信者は待機します。
+
+Paused. What arrived is kept; Resume carries on from there.
+= 一時停止中。届いた分は保持され、「再開」でそこから続きます。
+
+Paused: another send goes first. It carries on by itself after; its receivers wait.
+= 一時停止中：別の送信が先です。そのあと自動で続き、受信者は待機します。
+
+Pictures
+= ピクチャ
+
+Please select files or folders first.
+= 先にファイルかフォルダーを選んでください。
+
+Preparing: {0} of {1}
+= 準備中：{1} 中 {0}
+
+Quick
+= クイック アクセス
+
+Quit Carrick
+= Carrick を終了
+
+Receive
+= 受信
+
+Received
+= 受信済み
+
+Received {0}
+= {0} を受信済み
+
+Receiver {0}
+= 受信者 {0}
+
+Receivers
+= 受信者
+
+Receiving
+= 受信中
+
+Receiving {0}
+= {0} を受信中
+
+Recent folders
+= 最近のフォルダー
+
+Relay
+= リレー
+
+Remove
+= 外す
+
+Remove from list
+= 一覧から外す
+
+Replace them
+= 置き換える
+
+Resume
+= 再開
+
+Resume all
+= すべて再開
+
+Resume interrupted transfers by themselves
+= 中断された転送を自動で再開する
+
+Route
+= 経路
+
+Save to
+= 保存先
+
+Saved in
+= 保存先
+
+Saving files: {0} of {1}
+= ファイルを保存中：{1} 中 {0}
+
+Search {0}
+= {0} を検索
+
+See Settings, Updates
+= 設定の「更新」を参照
+
+Select all
+= すべて選択
+
+Send
+= 送信
+
+Send files and folders from one computer to another: directly when the networks allow it, encrypted end to end, verified piece by piece, and carrying on by itself after a dropped connection.
+= コンピューター間でファイルやフォルダーを送ります。ネットワークが許せば直接つながり、エンドツーエンドで暗号化し、断片ごとに検証し、接続が切れても自動で続きます。
+
+Send this first
+= これを先に送る
+
+Sending
+= 送信中
+
+Sending to {0} receivers
+= {0} 人の受信者に送信中
+
+Sending {0}
+= {0} を送信中
+
+Sent
+= 送信済み
+
+Sent {0}
+= {0} を送信済み
+
+Settings
+= 設定
+
+Show Carrick
+= Carrick を表示
+
+Show files
+= ファイルを表示
+
+Size
+= サイズ
+
+Skip them
+= スキップする
+
+Some files already exist with different content: it is waiting for an answer there.
+= 内容の異なるファイルがすでにあります。そちらで応答を待っています。
+
+Someone already has everything; nobody else can come for it after
+= すでに誰かがすべて受け取りました。このあとは誰も受け取れなくなります
+
+Start receiving
+= 受信を開始
+
+Start sending
+= 送信を開始
+
+Start when I log in
+= ログイン時に起動
+
+Start with Windows
+= Windows と一緒に起動
+
+Started
+= 開始
+
+Starting…
+= 開始中…
+
+Still on offer until you stop it.
+= 止めるまで提供を続けます。
+
+Still on offer.
+= 提供中です。
+
+Stop it for good
+= 完全に止める
+
+Stop offering
+= 提供をやめる
+
+Stop offering and close
+= 提供をやめて閉じる
+
+Stopped before the end, when Carrick or the computer closed. Resume carries on where it was.
+= Carrick かコンピューターが閉じたため、途中で止まりました。「再開」で続きから進みます。
+
+Stopping…
+= 停止中…
+
+Stops it for now: what arrived is kept, and Resume carries on
+= いったん止めます。届いた分は保持され、「再開」で続きます
+
+Style
+= スタイル
+
+Take it off this list
+= この一覧から外す
+
+Takes them off this list; History keeps them
+= この一覧から外します。履歴には残ります
+
+Terminal
+= ターミナル
+
+That transfer can no longer be resumed: its record is gone.
+= その転送はもう再開できません：記録がなくなっています。
+
+The copy waits until you choose. Files that are identical never travel.
+= 選ぶまでコピーは待機します。同じ内容のファイルは転送されません。
+
+The last transfers that ended well on this computer.
+= このコンピューターで最近正常に完了した転送です。
+
+The other computer's network does not let direct connections out (it blocks UDP), so the data goes through the relay.
+= 相手のコンピューターのネットワークが直接の接続を許可していない（UDP をブロックしている）ため、データはリレーを経由します。
+
+The receiver has everything.
+= 受信者がすべて受け取りました。
+
+The receiver paused the copy on their side at {0}%.
+= 受信者が {0}% でコピーを一時停止しました。
+
+The sender added files; they come too.
+= 送信者がファイルを追加しました。それも届きます。
+
+The window goes to the taskbar and the offer stays open
+= ウィンドウはタスクバーに移り、提供は続きます
+
+The window goes to the taskbar and the transfers carry on
+= ウィンドウはタスクバーに移り、転送は続きます
+
+The window hides and the offer stays open. Carrick's icon stays next to the clock: click it to see it again.
+= ウィンドウは隠れ、提供は続きます。Carrick のアイコンは時計の横に残るので、クリックすればまた表示できます。
+
+The window hides and the transfers carry on. Carrick's icon stays next to the clock: click it to see them again.
+= ウィンドウは隠れ、転送は続きます。Carrick のアイコンは時計の横に残るので、クリックすればまた表示できます。
+
+The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.
+= コードの単語は Electronic Frontier Foundation の EFF Large Wordlist for Passphrases（CC BY 3.0 US ライセンス）から取っています。Carrick はハイフンを含む 4 語を除いて使っています。
+
+They carry on where they were{0}.
+= 中断したところから続きます{0}。
+
+Third-party software
+= サードパーティのソフトウェア
+
+This computer's network does not let direct connections out (it blocks UDP), so the data goes through the relay.
+= このコンピューターのネットワークが直接の接続を許可していない（UDP をブロックしている）ため、データはリレーを経由します。
+
+This folder is empty.
+= このフォルダーは空です。
+
+This folder no longer exists: {0}
+= このフォルダーはもうありません：{0}
+
+This is the newest version.
+= これが最新のバージョンです。
+
+Through a relay
+= リレー経由
+
+To send:
+= 送るもの：
+
+Took
+= 所要時間
+
+Transfers
+= 転送
+
+Transfers shown in History
+= 履歴に表示する転送の数
+
+Travelled
+= 転送量
+
+Type or paste the four words the sender sees, or the long code.
+= 送信者に表示されている 4 つの単語か、長いコードを入力または貼り付けてください。
+
+Type the code from the other computer first.
+= 先に相手のコンピューターのコードを入力してください。
+
+Under 1 s
+= 1 秒未満
+
+Up one folder
+= 1 つ上のフォルダー
+
+Update now
+= 今すぐ更新
+
+Updates
+= 更新
+
+Updating to {0}
+= {0} に更新中
+
+Version {0}
+= バージョン {0}
+
+Videos
+= ビデオ
+
+Waiting for someone to enter the code.
+= 誰かがコードを入力するのを待っています。
+
+Waiting for someone to enter the code. Keep Carrick open until they have everything.
+= 誰かがコードを入力するのを待っています。相手がすべて受け取るまで Carrick を開いたままにしてください。
+
+Waiting for someone to enter the long code. Keep Carrick open until they have everything.
+= 誰かが長いコードを貼り付けるのを待っています。相手がすべて受け取るまで Carrick を開いたままにしてください。
+
+Waiting for your answer…
+= 応答を待っています…
+
+What is new
+= 新機能
+
+Whoever has the code can still take it while Carrick is open. If you close, the offer stops; you can offer it again later with the same code.
+= Carrick が開いている間は、コードを知っている人が受け取れます。閉じると提供は止まりますが、あとで同じコードでまた提供できます。
+
+Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes.
+= Carrick が開いている間は、コードを知っている人が受け取れます。閉じると提供は止まりますが、あとで同じコードでまた提供できます。
+
+With
+= 相手
+
+Without pressing {0}.
+= 「{0}」を押さなくても開きます。
+
+average {0}/s
+= 平均 {0}/秒
+
+carrick receive and the long code
+= carrick receive と長いコード
+
+code {0}
+= コード {0}
+
+counting…
+= 計算中…
+
+direct
+= 直接
+
+disconnected
+= 切断
+
+has everything
+= すべて受け取り済み
+
+into {0}
+= 保存先 {0}
+
+just now
+= たった今
+
+no relay reachable yet; receivers on this network can still connect
+= まだリレーに届きません。同じネットワークの受信者は接続できます
+
+now {0}/s
+= 現在 {0}/秒
+
+off
+= オフ
+
+on
+= オン
+
+or
+= または
+
+paused there at {0}%
+= 相手側で {0}% で一時停止
+
+still encrypted end to end. The free public relays are slow on purpose.
+= それでもエンドツーエンドで暗号化されています。無料の公開リレーは意図的に低速です。
+
+through a relay
+= リレー経由
+
+took {0}
+= 所要 {0}
+
+transfers shown in History
+= 履歴に表示する転送の数
+
+whoever has the code gets them too.
+= コードを知っている人にも届きます。
+
+with a long code
+= 長いコードで
+
+yesterday
+= 昨日
+
+{0} (all)
+= {0}（すべて）
+
+{0} already existed with different content; the incoming ones were saved beside them, like {1}.
+= {0} は内容の異なるものがすでにあったため、届いたものを隣に保存しました（例：{1}）。
+
+{0} arrived complete at {1}
+= {0} が {1} にすべて届きました
+
+{0} copying and {1} on offer
+= {0}がコピー中、{1}が提供中
+
+{0} days ago
+= {0} 日前
+
+{0} files
+= {0} 個のファイル
+
+{0} files already exist here with different content ({1}), like {2}.
+= ここには内容の異なるファイルが {0} 個あります（{1}）。例：{2}。
+
+{0} files already exist with different content: replace, skip or keep both?
+= 内容の異なるファイルが {0} 個あります。置き換え、スキップ、両方残すのどれにしますか？
+
+{0} folders
+= {0} 個のフォルダー
+
+{0} got everything
+= {0} 人がすべて受け取り
+
+{0} h ago
+= {0} 時間前
+
+{0} h {1} min
+= {0} 時間 {1} 分
+
+{0} h {1} min {2} s
+= {0} 時間 {1} 分 {2} 秒
+
+{0} interrupted transfers resumed
+= 中断された転送 {0} 件を再開しました
+
+{0} items added
+= {0} 件を追加しました
+
+{0} left
+= 残り {0}
+
+{0} min
+= {0} 分
+
+{0} min ago
+= {0} 分前
+
+{0} min {1} s
+= {0} 分 {1} 秒
+
+{0} of {1}
+= {1} 中 {0}
+
+{0} receivers paused the copy on their side.
+= {0} 人の受信者がコピーを一時停止しました。
+
+{0} s
+= {0} 秒
+
+{0} selected
+= {0} 件を選択
+
+{0} sends are
+= {0} 件の送信
+
+{0} sends are still on offer
+= {0} 件の送信を提供中です
+
+{0} so far
+= 経過 {0}
+
+{0} transfers
+= {0} 件の転送
+
+{0} transfers are
+= {0} 件の転送
+
+{0} transfers are still running
+= {0} 件の転送を実行中です
+
+{0} transfers were interrupted
+= {0} 件の転送が中断されました
+
+{0} unless you change it; up to {1}.
+= 既定は {0}、最大 {1}。
+
+{0}, resumed
+= {0} 回、再開済み
+
+{0}, {1}, already here and identical: they did not travel.
+= {0}、{1} はすでにあり同じ内容だったため、転送しませんでした。
+
+{0}, {1}, saved in {2}
+= {0}、{1}、{2} に保存
+
+{0}; the rest was there
+= {0}（残りはすでにありました）
+
+{1} of {0} receivers have everything.
+= {0} 人中 {1} 人がすべて受け取りました。

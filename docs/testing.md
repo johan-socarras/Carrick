@@ -42,6 +42,12 @@ and, on Windows, a hidden
   kept by 0.4.0, and *+ Add files…* on a send's card, through Carrick's
   browser while it is offered and again while it is paused, after which
   another window receives everything with the same code.
+- **Styles and languages** (`crates/carrick-gui/tests/style_and_language.rs`,
+  apart because both are the program's own, not one window's): Terminal and
+  Spanish are chosen, change the window at once and are kept. A test in
+  `src/i18n.rs` reads every text the code shows and fails if a language lacks
+  one, has one the code no longer uses, or fills in something the English
+  does not.
 
 Two tests are ignored by default:
 
@@ -53,11 +59,13 @@ sends with a real four-word code over the Internet, through the public lookup
 service.
 
 ```
-CARRICK_SCREENS=<folder> cargo test -p carrick-gui --test screens -- --ignored
+CARRICK_SCREENS=<folder> cargo test -p carrick-gui --test screens -- --ignored --test-threads=1
 ```
 
 draws every screen to a PNG from real transfers between windows, in light and
-dark. The screenshots in this repository come from it. It needs a graphics
+dark, and the main screens in the Terminal style and in other languages
+(one at a time: the style and the language are the program's own).
+`CARRICK_SCREENS_STYLE=terminal` draws them all in the Terminal style. The screenshots in this repository come from it. It needs a graphics
 adapter (wgpu takes a software one when there is one).
 
 ## Beyond the automated tests
