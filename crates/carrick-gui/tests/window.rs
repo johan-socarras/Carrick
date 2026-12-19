@@ -37,7 +37,7 @@ fn a_folder_goes_from_one_window_to_another() {
     assert!(shows(&sender, "Drop files or a folder here"));
     assert!(shows(&sender, "Nothing is being copied right now."));
     assert!(sender.get_by_role_and_label(Role::Button, "Start sending").accesskit_node().is_disabled());
-    drop_on(&mut sender, &[source.clone()]);
+    drop_on(&mut sender, std::slice::from_ref(&source));
     assert_eq!(sender.state().send.paths, vec![source.clone()]);
     assert!(shows(&sender, "photos"));
     assert!(!shows(&sender, "long code"), "no choice of a long code any more");
@@ -290,7 +290,7 @@ fn a_receive_paused_on_its_side_is_told_and_resumes() {
     std::fs::create_dir_all(&dest).unwrap();
     let mut sender = window(&tmp.path().join("home-a"), offline());
     let mut receiver = window(&tmp.path().join("home-b"), offline());
-    drop_on(&mut sender, &[source.clone()]);
+    drop_on(&mut sender, std::slice::from_ref(&source));
     button(&mut sender, "Start sending");
     wait(&mut sender, "the code", |app| sending(app).code.is_some());
     let code = sending(sender.state()).code.unwrap();
@@ -776,7 +776,7 @@ fn the_window_asks_about_files_that_already_exist() {
     let mut sender = window(&tmp.path().join("home-a"), offline());
     let mut receiver = window(&tmp.path().join("home-b"), offline());
 
-    drop_on(&mut sender, &[source.clone()]);
+    drop_on(&mut sender, std::slice::from_ref(&source));
     sender.state_mut().send.ticket = true;
     button(&mut sender, "Start sending");
     wait(&mut sender, "the ticket", |app| sending(app).ticket.is_some());

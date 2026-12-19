@@ -9,8 +9,8 @@ cargo test
 ```
 
 runs everything that needs neither the Internet nor a graphics adapter, on
-Windows and Linux. The CI runs it on Ubuntu on every push, and on Windows by
-hand.
+Windows and Linux. The CI runs it, with clippy, on Ubuntu and on Windows on
+every push.
 
 - **The core** (`crates/carrick-core/tests/transfer.rs`): real transfers
   between endpoints in one process, with no relay and no Internet. A folder

@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/johan-socarras/Carrick/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/johan-socarras/Carrick/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/johan-socarras/Carrick/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/johan-socarras/Carrick"></a>
   <a href="#license"><img alt="License: MIT or Apache 2.0" src="https://img.shields.io/badge/license-MIT%20or%20Apache%202.0-blue"></a>
   <img alt="Runs on Windows and Linux" src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux-2bb3ff">
   <img alt="Written in Rust" src="https://img.shields.io/badge/written%20in-Rust-dea584">
@@ -378,7 +379,8 @@ Carrick has no account and sends nothing about you to its author.
 
 ## Build from source
 
-Requires Rust 1.91 or newer.
+Requires Rust 1.91 or newer. `rust-toolchain.toml` pins the version the
+releases and the CI are built with, and rustup installs it on first build.
 
 ```
 cargo build --release

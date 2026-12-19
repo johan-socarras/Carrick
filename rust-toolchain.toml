@@ -1,0 +1,5 @@
+# The Rust that builds the releases. CI and local builds use the same one.
+[toolchain]
+channel = "1.97.1"
+components = ["clippy"]
+profile = "minimal"

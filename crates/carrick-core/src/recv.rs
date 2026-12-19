@@ -405,11 +405,9 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
         // Stopped or failed: note which files are already in place.
         let _ = home.save(&mut session.record);
     }
-    if completed {
-        if seed && session.router.is_some() {
-            emit(&events, Event::Note("Everything is here. Still passing pieces to other receivers; Ctrl+C stops.".into()));
-            stop.cancelled().await;
-        }
+    if completed && seed && session.router.is_some() {
+        emit(&events, Event::Note("Everything is here. Still passing pieces to other receivers; Ctrl+C stops.".into()));
+        stop.cancelled().await;
     }
     drop(session.downloader.take());
     if let Some(router) = session.router.take() {

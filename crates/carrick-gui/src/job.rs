@@ -398,7 +398,7 @@ impl JobView {
                 for r in &mut self.receivers {
                     r.done = false;
                 }
-                let what = tn(added as u64, "1 item added", "{0} items added", &[]);
+                let what = tn(added, "1 item added", "{0} items added", &[]);
                 self.added = Some(Ok(format!("{what}: {}", t("whoever has the code gets them too."))));
             }
             Event::AddFailed { reason } => {
@@ -547,13 +547,16 @@ pub enum Finish {
     Received(ReceiveOutcome),
 }
 
+/// Tells whether a record on disk belongs to a transfer.
+type OwnsFn = Box<dyn Fn(&Record, &JobView) -> bool + Send>;
+
 /// A transfer started from this window.
 pub struct Job {
     pub view: Arc<Mutex<JobView>>,
     stop: CancellationToken,
     /// Tells whether a record on disk is this transfer, so the list of
     /// unfinished transfers does not offer to continue it twice.
-    owns: Box<dyn Fn(&Record, &JobView) -> bool + Send>,
+    owns: OwnsFn,
     /// Where the answer goes when a receive asks about files that exist.
     pub answer: Option<recv::AnswerTx>,
     /// For a send: whether it may be on the network now, and its place in

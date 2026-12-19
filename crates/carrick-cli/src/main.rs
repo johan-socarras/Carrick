@@ -808,7 +808,7 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
             Event::ReceiverName { receiver, name } => say(&bar, format!("  > {receiver} is {name}")),
             Event::SenderName { name } => say(&bar, format!("Sent from {name}")),
             Event::ReceiverProgress { receiver, have, total } => {
-                let percent = if total == 0 { 100 } else { have * 100 / total };
+                let percent = (have * 100).checked_div(total).unwrap_or(100);
                 let previous = receivers.insert(receiver.clone(), percent);
                 let step = if plain { 10 } else { 5 };
                 if previous.map(|p| p / step) != Some(percent / step) {
@@ -903,7 +903,7 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
                 bar.set_position(have);
                 if plain && last_plain.elapsed() >= Duration::from_secs(2) {
                     last_plain = Instant::now();
-                    let percent = if total == 0 { 100 } else { have * 100 / total };
+                    let percent = (have * 100).checked_div(total).unwrap_or(100);
                     say(&bar, format!("{percent}%  {} of {}", HumanBytes(have), HumanBytes(total)));
                 }
             }

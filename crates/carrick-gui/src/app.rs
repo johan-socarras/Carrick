@@ -2863,7 +2863,7 @@ fn capitalized(text: &str) -> String {
 
 /// How far along, in whole percent.
 fn percent(have: u64, total: u64) -> u64 {
-    if total == 0 { 0 } else { have.saturating_mul(100) / total }
+    have.saturating_mul(100).checked_div(total).unwrap_or(0)
 }
 
 /// What a sender shows for a receiver that paused on its side.

@@ -93,13 +93,13 @@ fn every_screen_to_an_image() {
     // A four-word code, in both themes. Without a relay nothing reaches it
     // from outside, but the code is real and so is the screen.
     let mut c = drawable(&tmp.path().join("home-c"), egui::Theme::Light);
-    drop_on(&mut c, &[source.clone()]);
+    drop_on(&mut c, std::slice::from_ref(&source));
     button(&mut c, "Start sending");
     wait(&mut c, "the code", |app| sending(app).code.is_some());
     shoot(&mut c, "03-send-code");
     let code = sending(c.state()).code.unwrap();
     let mut d = drawable(&tmp.path().join("home-d"), egui::Theme::Dark);
-    drop_on(&mut d, &[source.clone()]);
+    drop_on(&mut d, std::slice::from_ref(&source));
     button(&mut d, "Start sending");
     wait(&mut d, "the code", |app| sending(app).code.is_some());
     shoot(&mut d, "04-send-code-dark");
@@ -192,7 +192,7 @@ fn every_screen_to_an_image() {
 
     // A second send while one is on offer waits in line; then it goes first.
     tab(&mut c, "Send");
-    drop_on(&mut c, &[video.clone()]);
+    drop_on(&mut c, std::slice::from_ref(&video));
     button(&mut c, "Start sending");
     wait(&mut c, "the second send to be in line", |app| sending(app).phase == Phase::Queued);
     shoot(&mut c, "19-send-queued");
@@ -339,7 +339,7 @@ fn styles_and_languages_to_images() {
         std::fs::write(home.join("carrick-gui.settings"), format!("style={style}\nlanguage={lang}\n")).unwrap();
         let mut w = drawable(&home, *theme);
         let name = format!("30-{style}-{lang}-{}", if *theme == egui::Theme::Dark { "dark" } else { "light" });
-        drop_on(&mut w, &[source.clone()]);
+        drop_on(&mut w, std::slice::from_ref(&source));
         w.state_mut().send.ticket = false;
         let start = match *lang {
             "es" => "Empezar a enviar",
