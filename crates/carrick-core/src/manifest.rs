@@ -118,8 +118,8 @@ pub fn local_path(dest: &Path, path: &str) -> Result<PathBuf> {
     let mut out = dest.to_path_buf();
     for part in path.split('/') {
         #[cfg(windows)]
-        let part = windows_safe(part);
-        out.push(&part);
+        let part = &*windows_safe(part);
+        out.push(part);
     }
     Ok(out)
 }
