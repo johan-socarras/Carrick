@@ -14,6 +14,7 @@
 use std::time::Duration;
 
 /// How long after a window is first seen its title bar is drawn once more.
+#[cfg(windows)]
 const AGAIN_AFTER: Duration = Duration::from_millis(500);
 
 /// Makes the title bar of every window of this program that is on screen
