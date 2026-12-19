@@ -1039,7 +1039,11 @@ fn files_can_be_added_to_a_send_from_its_card() {
     sender.state_mut().add_to(&ctx, &view, vec![later.join("last.bin")]);
     wait(&mut sender, "the paused send to grow", |app| sending(app).files == 9);
     button(&mut sender, "▶ Resume");
-    wait(&mut sender, "it to be offered again", |app| sending(app).phase == Phase::Offering);
+    // Stops early if the send ends instead, so a failure says how it ended.
+    wait(&mut sender, "it to be offered again", |app| {
+        matches!(sending(app).phase, Phase::Offering | Phase::Done | Phase::Failed(_))
+    });
+    assert_eq!(sending(sender.state()).phase, Phase::Offering, "{:?}", sending(sender.state()));
     assert_eq!(sending(sender.state()).files, 9);
 
     tab(&mut receiver, "Receive");

@@ -153,7 +153,7 @@ pub fn copy_with(w: &mut Window, name: &str) -> String {
 pub fn wait(w: &mut Window, what: &str, done: impl Fn(&App) -> bool) {
     let deadline = Instant::now() + WAIT;
     while !done(w.state()) {
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        assert!(Instant::now() < deadline, "timed out waiting for {what}; the window shows {:?}", painted(w));
         w.step();
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -164,7 +164,12 @@ pub fn wait(w: &mut Window, what: &str, done: impl Fn(&App) -> bool) {
 pub fn wait_both(a: &mut Window, b: &mut Window, what: &str, done: impl Fn(&App, &App) -> bool) {
     let deadline = Instant::now() + WAIT;
     while !done(a.state(), b.state()) {
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {what}; the windows show {:?} and {:?}",
+            painted(a),
+            painted(b)
+        );
         a.step();
         b.step();
         std::thread::sleep(Duration::from_millis(5));
