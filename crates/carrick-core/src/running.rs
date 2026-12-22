@@ -486,7 +486,7 @@ impl Tally {
             Event::Done { .. } => self.ended = Some(now_secs()),
             // Still looking, now for the fastest path.
             Event::FindingPath { .. } => self.stage = Stage::Looking,
-            Event::AlreadyHave { .. } | Event::Note(_) | Event::RelayWhy { .. } | Event::ReceiverRelayWhy { .. } => {}
+            Event::AlreadyHave { .. } | Event::Note(_) | Event::RelayWhy { .. } | Event::ReceiverRelayWhy { .. } | Event::RelayReport { .. } => {}
             // Fingerprinting what is added does not change the stage: the
             // send stays offered meanwhile.
             Event::Adding { .. } | Event::AddFailed { .. } => {}

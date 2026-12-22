@@ -73,6 +73,9 @@ Carrick explorer - Add to {0}
 Carrick explorer - Choose what to send
 = Проводник Carrick - Выберите, что отправить
 
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, which see network addresses but cannot read your files, and it asks GitHub for new versions.
+= В Carrick нет учётных записей, и он не сообщает автору, как вы им пользуетесь. Всё, что он записывает о ваших передачах, остаётся на этом компьютере, включая отчёты о ретрансляторе: они выключены, пока вы их не включите, и поделиться ими можете только вы. Чтобы соединить два компьютера, он использует серверы поиска и ретрансляторы, которые видят сетевые адреса, но не могут прочитать ваши файлы, и спрашивает у GitHub о новых версиях.
+
 Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
 = Carrick построен на библиотеках с открытым кодом, среди них iroh и iroh-blobs от n0 и egui. Их лицензии поставляются с Carrick в файле THIRD-PARTY-LICENSES.txt.
 
@@ -130,6 +133,9 @@ Choose where to save
 Choose where to save first.
 = Сначала выберите, куда сохранить.
 
+Choose where to save the report
+= Выберите, куда сохранить отчёт
+
 Choose…
 = Выбрать…
 
@@ -183,6 +189,9 @@ Could not read that transfer: {0}
 
 Could not read the list of transfers: {0}
 = Не удалось прочитать список передач: {0}
+
+Could not save the report: {0}
+= Не удалось сохранить отчёт: {0}
 
 Could not save the settings: {0}
 = Не удалось сохранить настройки: {0}
@@ -331,6 +340,9 @@ Interruptions
 It carries on when they resume it there; keep Carrick open.
 = Копирование продолжится, когда получатель возобновит его у себя; не закрывайте Carrick.
 
+Keep a report when a copy goes through a relay
+= Сохранять отчёт, когда копирование идёт через ретранслятор
+
 Keep both
 = Оставить оба
 
@@ -412,6 +424,9 @@ Notify me when a transfer ends, fails or needs an answer
 Now
 = Сейчас
 
+Off unless you turn it on. When a copy started after that goes through a relay for {0} seconds, Carrick writes down why in a file on this computer. It holds network addresses and the names of both computers, never the code or anything about your files. Carrick does not send it to anyone: only you can share it. The last {1} are kept.
+= Выключено, пока вы не включите. Если начатое после этого копирование идёт через ретранслятор {0} секунд, Carrick записывает причину в файл на этом компьютере. В нём есть сетевые адреса и имена обоих компьютеров, но никогда нет кода и сведений о ваших файлах. Carrick никому его не отправляет: поделиться им можете только вы. Хранятся последние {1}.
+
 Off: Carrick asks you when it opens.
 = Выкл.: Carrick спросит при запуске.
 
@@ -444,6 +459,9 @@ Open in Explorer
 
 Open the folder when a receive finishes
 = Открывать папку по окончании приёма
+
+Open the reports folder
+= Открыть папку с отчётами
 
 Open the third-party licences
 = Открыть лицензии сторонних библиотек
@@ -483,6 +501,9 @@ Please select files or folders first.
 
 Preparing: {0} of {1}
 = Подготовка: {0} из {1}
+
+Privacy
+= Конфиденциальность
 
 Quick
 = Быстрый доступ
@@ -526,6 +547,9 @@ Remove from list
 Replace them
 = Заменить
 
+Report saved: {0}
+= Отчёт сохранён: {0}
+
 Resume
 = Продолжить
 
@@ -538,11 +562,17 @@ Resume interrupted transfers by themselves
 Route
 = Путь
 
+Save report…
+= Сохранить отчёт…
+
 Save to
 = Сохранить в
 
 Saved in
 = Сохранено в
+
+Saves it in a file where you choose. It holds network addresses and the names of the computers: read it before you share it.
+= Сохраняет его в файл там, где вы выберете. В нём есть сетевые адреса и имена компьютеров: прочитайте его, прежде чем делиться.
 
 Saving files: {0} of {1}
 = Сохранение файлов: {0} из {1}
@@ -712,6 +742,9 @@ This is the newest version.
 Through a relay
 = Через ретранслятор
 
+To read them or delete them
+= Чтобы прочитать или удалить их
+
 To send:
 = Отправить:
 
@@ -774,6 +807,9 @@ Whoever has the code can still take it while Carrick is open. If you close, the 
 
 Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes.
 = Те, у кого есть коды, могут получить это, пока Carrick открыт. Если закрыть, предложения прекратятся; позже можно предложить снова с теми же кодами.
+
+Why it goes through a relay was written in a report on this computer. It was not sent to anyone.
+= Причина передачи через ретранслятор записана в отчёт на этом компьютере. Он никому не отправлен.
 
 With
 = С кем

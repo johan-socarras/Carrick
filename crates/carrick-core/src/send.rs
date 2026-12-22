@@ -30,6 +30,7 @@ use crate::{
     manifest::{manifest_path, FileEntry, Manifest, MANIFEST_FORMAT},
     net::{self, NetOptions, RelayChoice},
     proto::ALPN,
+    report::Reports,
     running,
 };
 
@@ -606,6 +607,7 @@ async fn serve(
         auth_key: decode_key(&record.auth_key)?,
     };
     let mut been_on = false;
+    let reports = Reports::new(home);
     // Each round puts the transfer on the network until it ends, or until
     // another send is let go first; then it waits and comes back.
     // Files added while it is offered, or while it waits for its turn: the
@@ -679,7 +681,16 @@ async fn serve(
         if wait_first {
             note_if_offline(&endpoint, &net_opts, &events).await;
         }
-        let gate = Gate::new(endpoint.id(), (*store).clone(), keys.auth_key, *root.as_bytes(), true, events.clone(), net_watch.subscribe());
+        let gate = Gate::new(
+            endpoint.id(),
+            (*store).clone(),
+            keys.auth_key,
+            *root.as_bytes(),
+            true,
+            events.clone(),
+            net_watch.subscribe(),
+            Some((reports.clone(), endpoint.clone())),
+        );
         let router = Router::builder(endpoint.clone()).accept(ALPN, gate.clone()).spawn();
         let _lan = record.code.is_some().then(|| lan::answer(endpoint.clone()));
 

@@ -73,6 +73,9 @@ Carrick explorer - Add to {0}
 Carrick explorer - Choose what to send
 = Explorador do Carrick - Escolha o que enviar
 
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, which see network addresses but cannot read your files, and it asks GitHub for new versions.
+= O Carrick não tem contas nem informa ao autor como você o usa. O que ele anota sobre as suas transferências fica neste computador, inclusive os relatórios de relay: ficam desligados, a menos que você os ligue, e só você pode compartilhá-los. Para conectar dois computadores, ele usa servidores de busca e relays, que veem endereços de rede mas não podem ler os seus arquivos, e consulta o GitHub sobre novas versões.
+
 Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
 = O Carrick é feito com bibliotecas de código aberto, entre elas iroh e iroh-blobs, da n0, e egui. As licenças delas vêm com o Carrick, em THIRD-PARTY-LICENSES.txt.
 
@@ -130,6 +133,9 @@ Choose where to save
 Choose where to save first.
 = Primeiro escolha onde salvar.
 
+Choose where to save the report
+= Escolha onde salvar o relatório
+
 Choose…
 = Escolher…
 
@@ -183,6 +189,9 @@ Could not read that transfer: {0}
 
 Could not read the list of transfers: {0}
 = Não foi possível ler a lista de transferências: {0}
+
+Could not save the report: {0}
+= Não foi possível salvar o relatório: {0}
 
 Could not save the settings: {0}
 = Não foi possível salvar as configurações: {0}
@@ -331,6 +340,9 @@ Interruptions
 It carries on when they resume it there; keep Carrick open.
 = Continua quando retomarem lá; deixe o Carrick aberto.
 
+Keep a report when a copy goes through a relay
+= Guardar um relatório quando uma cópia passar por um relay
+
 Keep both
 = Manter os dois
 
@@ -412,6 +424,9 @@ Notify me when a transfer ends, fails or needs an answer
 Now
 = Agora
 
+Off unless you turn it on. When a copy started after that goes through a relay for {0} seconds, Carrick writes down why in a file on this computer. It holds network addresses and the names of both computers, never the code or anything about your files. Carrick does not send it to anyone: only you can share it. The last {1} are kept.
+= Desligado, a menos que você ligue. Quando uma cópia iniciada depois disso passa {0} segundos por um relay, o Carrick anota o motivo em um arquivo neste computador. Ele contém endereços de rede e os nomes dos dois computadores, nunca o código nem nada sobre os seus arquivos. O Carrick não o envia a ninguém: só você pode compartilhá-lo. Os últimos {1} são guardados.
+
 Off: Carrick asks you when it opens.
 = Desligado: o Carrick pergunta ao abrir.
 
@@ -444,6 +459,9 @@ Open in Explorer
 
 Open the folder when a receive finishes
 = Abrir a pasta quando um recebimento terminar
+
+Open the reports folder
+= Abrir a pasta de relatórios
 
 Open the third-party licences
 = Abrir as licenças de terceiros
@@ -483,6 +501,9 @@ Please select files or folders first.
 
 Preparing: {0} of {1}
 = Preparando: {0} de {1}
+
+Privacy
+= Privacidade
 
 Quick
 = Acesso rápido
@@ -526,6 +547,9 @@ Remove from list
 Replace them
 = Substituir
 
+Report saved: {0}
+= Relatório salvo: {0}
+
 Resume
 = Retomar
 
@@ -538,11 +562,17 @@ Resume interrupted transfers by themselves
 Route
 = Rota
 
+Save report…
+= Salvar relatório…
+
 Save to
 = Salvar em
 
 Saved in
 = Salvo em
+
+Saves it in a file where you choose. It holds network addresses and the names of the computers: read it before you share it.
+= Salva em um arquivo onde você escolher. Contém endereços de rede e os nomes dos computadores: leia antes de compartilhar.
 
 Saving files: {0} of {1}
 = Salvando arquivos: {0} de {1}
@@ -712,6 +742,9 @@ This is the newest version.
 Through a relay
 = Por um relay
 
+To read them or delete them
+= Para lê-los ou apagá-los
+
 To send:
 = Para enviar:
 
@@ -774,6 +807,9 @@ Whoever has the code can still take it while Carrick is open. If you close, the 
 
 Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes.
 = Quem tiver os códigos ainda pode pegá-los enquanto o Carrick estiver aberto. Se você fechar, as ofertas param; dá para oferecer de novo depois com os mesmos códigos.
+
+Why it goes through a relay was written in a report on this computer. It was not sent to anyone.
+= O motivo de passar por um relay foi anotado em um relatório neste computador. Ele não foi enviado a ninguém.
 
 With
 = Com

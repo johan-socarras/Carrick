@@ -5,6 +5,26 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [0.5.0] - 2026-12-21
+
+### Added
+
+- **Relay reports**, off unless turned on under Settings, Transfers (or with
+  `carrick reports on`). When a copy has gone through a relay for 10 seconds,
+  Carrick writes down why in a file on this computer: the addresses tried,
+  the network cards, the firewall and what changed later. **Save report…**
+  on the transfer puts it in a file to share. It never holds the code or
+  anything about the files, and Carrick sends it to nobody
+  ([docs/relay-reports.md](docs/relay-reports.md)).
+- What Carrick keeps and what it sends, under Privacy in Settings, About.
+
+### Fixed
+
+- In a narrow window, how much a receiver had was written over the "through a
+  relay" tag. It now takes the next line when it does not fit.
+- In some languages, such as Spanish, the buttons of a transfer did not fit
+  in a narrow window and Cancel was cut off. They now take two lines.
+
 ## [0.4.2] - 2026-12-18
 
 ### Added
@@ -376,6 +396,7 @@ The first version.
 - Installers for Windows (per user, without administrator rights) and a
   `.deb` for Ubuntu and Debian, with the licences of every crate inside.
 
+[0.5.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.5.0
 [0.4.2]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.2
 [0.4.1]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.1
 [0.4.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.0

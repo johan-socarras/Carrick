@@ -136,6 +136,23 @@ fn sample_tree(root: &Path) -> PathBuf {
     top
 }
 
+/// With relay reports on, a copy that goes directly still leaves none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_direct_copy_leaves_no_relay_report() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let (a, b) = (Home::at(tmp.path().join("a")).unwrap(), Home::at(tmp.path().join("b")).unwrap());
+    for home in [&a, &b] {
+        carrick_core::report::set_enabled(home, true).unwrap();
+    }
+    let sending = start_sender(&a, vec![source], Some(1)).await;
+    let (outcome, seen) = receive_all(&b, &sending.ticket, &tmp.path().join("dest"), false).await;
+    assert!(matches!(outcome.unwrap(), ReceiveOutcome::Completed { .. }));
+    sending.task.await.unwrap().unwrap();
+    assert!(!seen.lock().unwrap().iter().any(|e| matches!(e, Event::RelayReport { .. })));
+    assert!(!carrick_core::report::folder(&a).exists() && !carrick_core::report::folder(&b).exists());
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_folder_arrives_identical() {
     let tmp = tempfile::tempdir().unwrap();

@@ -14,7 +14,7 @@ use std::{
 use iroh::{
     endpoint::Connection,
     protocol::{AcceptError, ProtocolHandler},
-    EndpointId,
+    Endpoint, EndpointId,
 };
 use iroh_blobs::{
     api::Store,
@@ -26,6 +26,7 @@ use crate::{
     events::{emit, Event, EventTx},
     net::{self, NetSummary},
     proto::{self, ClientMsg, Hello, HelloV1, HelloV2, Peer, Reply, ServerMsg, Welcome},
+    report::{About, Reports},
 };
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
@@ -59,6 +60,8 @@ struct Inner {
     events: EventTx,
     /// How this side's network looks, told to whoever connects.
     net: watch::Receiver<NetSummary>,
+    /// Writes down why a receiver is reached through the relay, if wanted.
+    reports: Option<(Reports, Endpoint)>,
 }
 
 /// Protocol handler for [`proto::ALPN`].
@@ -68,6 +71,7 @@ pub struct Gate {
 }
 
 impl Gate {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         me: EndpointId,
         store: Store,
@@ -76,6 +80,7 @@ impl Gate {
         origin: bool,
         events: EventTx,
         net: watch::Receiver<NetSummary>,
+        reports: Option<(Reports, Endpoint)>,
     ) -> Self {
         // Reads are allowed without asking; observe lets a peer learn which
         // ranges we hold. Push stays disabled: nobody writes into our store.
@@ -97,6 +102,7 @@ impl Gate {
                 done_version: watch::channel(0).0,
                 events,
                 net,
+                reports,
             }),
         }
     }
@@ -184,7 +190,7 @@ impl Gate {
         };
         // The first connection of a receiver is its control connection;
         // the sender reports how it reaches that receiver.
-        let (_route, _why) = if inner.origin && first_connection {
+        let (_route, _why, _report) = if inner.origin && first_connection {
             let receiver = remote.fmt_short().to_string();
             emit(&inner.events, Event::ReceiverJoined { receiver: receiver.clone() });
             if let Some(name) = hello.computer.clone() {
@@ -209,9 +215,13 @@ impl Gate {
                     }
                 }))
             };
-            (Some(route), Some(why))
+            let report = inner.reports.as_ref().and_then(|(reports, endpoint)| {
+                let about = About { computer: hello.computer.clone(), theirs: hello.net.clone(), notes: Vec::new() };
+                reports.watch(endpoint, &conn, inner.net.clone(), about, Some(remote.fmt_short().to_string()), inner.events.clone())
+            });
+            (Some(route), Some(why), report)
         } else {
-            (None, None)
+            (None, None, None)
         };
 
         // From here on the connection may ask for blobs.

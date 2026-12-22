@@ -73,6 +73,9 @@ Carrick explorer - Add to {0}
 Carrick explorer - Choose what to send
 = Carrick 资源管理器 - 选择要发送的内容
 
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, which see network addresses but cannot read your files, and it asks GitHub for new versions.
+= Carrick 没有账户，也不会向作者报告您的使用情况。它记录的传输信息都留在这台电脑上，中继报告也是如此：默认关闭，由您开启，也只有您可以分享。为了连接两台电脑，它使用查找服务器和中继服务器，它们能看到网络地址，但无法读取您的文件；它还会向 GitHub 查询新版本。
+
 Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
 = Carrick 基于开源库构建，其中包括 n0 的 iroh 和 iroh-blobs，以及 egui。它们的许可证随 Carrick 提供，见 THIRD-PARTY-LICENSES.txt。
 
@@ -130,6 +133,9 @@ Choose where to save
 Choose where to save first.
 = 请先选择保存位置。
 
+Choose where to save the report
+= 选择报告的保存位置
+
 Choose…
 = 选择…
 
@@ -183,6 +189,9 @@ Could not read that transfer: {0}
 
 Could not read the list of transfers: {0}
 = 无法读取传输列表：{0}
+
+Could not save the report: {0}
+= 无法保存报告：{0}
 
 Could not save the settings: {0}
 = 无法保存设置：{0}
@@ -331,6 +340,9 @@ Interruptions
 It carries on when they resume it there; keep Carrick open.
 = 对方在那边继续后就会接着传；请保持 Carrick 打开。
 
+Keep a report when a copy goes through a relay
+= 复制经过中继时保留报告
+
 Keep both
 = 两个都保留
 
@@ -412,6 +424,9 @@ Notify me when a transfer ends, fails or needs an answer
 Now
 = 进行中
 
+Off unless you turn it on. When a copy started after that goes through a relay for {0} seconds, Carrick writes down why in a file on this computer. It holds network addresses and the names of both computers, never the code or anything about your files. Carrick does not send it to anyone: only you can share it. The last {1} are kept.
+= 默认关闭，由您开启。开启后开始的复制如果经过中继达 {0} 秒，Carrick 会把原因写入这台电脑上的一个文件。其中有网络地址和两台电脑的名称，绝不包含代码或与您的文件有关的任何内容。Carrick 不会把它发送给任何人：只有您可以分享。保留最近 {1} 份。
+
 Off: Carrick asks you when it opens.
 = 关闭：Carrick 打开时会询问你。
 
@@ -444,6 +459,9 @@ Open in Explorer
 
 Open the folder when a receive finishes
 = 接收完成后打开文件夹
+
+Open the reports folder
+= 打开报告文件夹
 
 Open the third-party licences
 = 打开第三方许可证
@@ -483,6 +501,9 @@ Please select files or folders first.
 
 Preparing: {0} of {1}
 = 正在准备：{0} / {1}
+
+Privacy
+= 隐私
 
 Quick
 = 快速访问
@@ -526,6 +547,9 @@ Remove from list
 Replace them
 = 替换
 
+Report saved: {0}
+= 报告已保存：{0}
+
 Resume
 = 继续
 
@@ -538,11 +562,17 @@ Resume interrupted transfers by themselves
 Route
 = 路径
 
+Save report…
+= 保存报告…
+
 Save to
 = 保存到
 
 Saved in
 = 保存在
+
+Saves it in a file where you choose. It holds network addresses and the names of the computers: read it before you share it.
+= 保存到您选择的位置。其中有网络地址和电脑名称：分享前请先阅读。
 
 Saving files: {0} of {1}
 = 正在保存文件：{0} / {1}
@@ -712,6 +742,9 @@ This is the newest version.
 Through a relay
 = 经过中继
 
+To read them or delete them
+= 用于阅读或删除报告
+
 To send:
 = 待发送：
 
@@ -774,6 +807,9 @@ Whoever has the code can still take it while Carrick is open. If you close, the 
 
 Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes.
 = 只要 Carrick 开着，拿到代码的人仍可接收。如果关闭，这些提供会停止；之后可以用同样的代码再次提供。
+
+Why it goes through a relay was written in a report on this computer. It was not sent to anyone.
+= 经过中继的原因已写入这台电脑上的一份报告。没有发送给任何人。
 
 With
 = 对方

@@ -360,3 +360,38 @@ fn styles_and_languages_to_images() {
         wait(&mut w, "the send to stop", |app| app.jobs.iter().all(|j| !j.is_running()));
     }
 }
+
+/// A send that goes through a relay, with its report ready to save, in the
+/// narrow window where the tag used to be written over; and the choice.
+#[test]
+#[ignore]
+fn relay_report_to_images() {
+    use carrick_core::events::{Event, Route};
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    for (lang, start) in [("en", "Start sending"), ("es", "Empezar a enviar")] {
+        let home = tmp.path().join(lang);
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("carrick-gui.settings"), format!("language={lang}\n")).unwrap();
+        let mut w = drawable(&home, egui::Theme::Light);
+        w.set_size(egui::vec2(832.0, 1000.0));
+        drop_on(&mut w, std::slice::from_ref(&source));
+        button(&mut w, start);
+        wait(&mut w, "the code", |app| sending(app).code.is_some());
+        {
+            let view = w.state().jobs[0].view.clone();
+            let mut view = view.lock().unwrap();
+            let now = std::time::Instant::now();
+            for (id, route, have) in [("28279b070d", Route::Relay, 22_963_814), ("bf5b723557", Route::Direct, 556_793_856)] {
+                view.apply(Event::ReceiverJoined { receiver: id.into() }, now);
+                view.apply(Event::ReceiverRoute { receiver: id.into(), route }, now);
+                view.apply(Event::ReceiverProgress { receiver: id.into(), have, total: 1_352_914_698 }, now);
+            }
+            view.apply(Event::RelayReport { receiver: Some("28279b070d".into()), path: "report.txt".into() }, now);
+        }
+        shoot(&mut w, &format!("40-relay-report-{lang}"));
+        tab(&mut w, "Settings");
+        tab(&mut w, "Settings: Transfers");
+        shoot(&mut w, &format!("41-relay-report-setting-{lang}"));
+    }
+}

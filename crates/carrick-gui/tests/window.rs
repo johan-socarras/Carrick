@@ -12,7 +12,7 @@ use common::*;
 use eframe::egui::{self, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
 use carrick_core::{
-    events::Route,
+    events::{Event, Route},
     home::{now_secs, Home, Record, Role as Way, State},
     net::NetOptions,
     running::{Progress, Stage},
@@ -457,6 +457,70 @@ fn settings_are_kept_and_change_what_the_window_does() {
     settle(&mut next);
     assert!(!next.state().asking_to_close);
     wait(&mut next, "the send to pause", |app| sending(app).phase == Phase::Stopped);
+}
+
+/// Relay reports are off until the person turns them on, and a transfer with
+/// one offers to save it; where it went is said on its card.
+#[test]
+fn relay_reports_are_off_until_chosen_and_can_be_saved() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home_dir = tmp.path().join("home");
+    let home = Home::at(&home_dir).unwrap();
+    let mut w = window(&home_dir, offline());
+    assert!(!carrick_core::report::enabled(&home));
+    tab(&mut w, "Settings");
+    tab(&mut w, "Settings: Transfers");
+    assert!(shows(&w, "Carrick does not send it to anyone"));
+    tick(&mut w, carrick_gui::app::KEEP_REPORTS);
+    assert!(carrick_core::report::enabled(&home));
+    tick(&mut w, carrick_gui::app::KEEP_REPORTS);
+    assert!(!carrick_core::report::enabled(&home));
+
+    tab(&mut w, "Transfers");
+    drop_on(&mut w, &[sample_tree(&tmp.path().join("source"))]);
+    button(&mut w, "Start sending");
+    wait(&mut w, "the code", |app| sending(app).code.is_some());
+    assert!(!shows(&w, "Save report"), "nothing to save yet");
+    let report = tmp.path().join("report.txt");
+    std::fs::write(&report, "why").unwrap();
+    let view = w.state().jobs[0].view.clone();
+    view.lock().unwrap().reports.push(report);
+    settle(&mut w);
+    assert!(shows(&w, "It was not sent to anyone."));
+    assert!(w.query_by_role_and_label(Role::Button, carrick_gui::app::SAVE_REPORT).is_some());
+    // The system's dialog is not opened here: what follows it is.
+    let to = tmp.path().join("to-share.txt");
+    w.state_mut().save_report_of(&view, &to);
+    settle(&mut w);
+    assert_eq!(std::fs::read_to_string(&to).unwrap(), "why");
+    assert!(shows(&w, "Report saved:"));
+}
+
+/// How much a receiver has is never written over the tag of its route,
+/// however narrow the card (seen on 2026-12-21 with "through a relay").
+#[test]
+fn how_much_a_receiver_has_is_not_written_over_its_route() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut w = window(&tmp.path().join("home"), offline());
+    drop_on(&mut w, &[sample_tree(&tmp.path().join("source"))]);
+    button(&mut w, "Start sending");
+    wait(&mut w, "the code", |app| sending(app).code.is_some());
+    {
+        let view = w.state().jobs[0].view.clone();
+        let mut view = view.lock().unwrap();
+        let now = std::time::Instant::now();
+        let receiver = "28279b070d".to_string();
+        view.apply(Event::ReceiverJoined { receiver: receiver.clone() }, now);
+        view.apply(Event::ReceiverRoute { receiver: receiver.clone(), route: Route::Relay }, now);
+        view.apply(Event::ReceiverProgress { receiver, have: 22_963_814, total: 1_352_914_698 }, now);
+    }
+    for width in [400.0, 560.0, 780.0, 816.0, 900.0, 1000.0, 1400.0] {
+        w.set_size(egui::vec2(width, 1400.0));
+        settle(&mut w);
+        let tag = w.get_by_label("through a relay").rect();
+        let amount = w.get_by_label_contains(" of 1.26 GiB").rect();
+        assert!(!tag.intersects(amount), "at {width}: {tag:?} and {amount:?}");
+    }
 }
 
 /// A long name from a long folder stays in the left column: Remove is still

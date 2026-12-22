@@ -19,6 +19,7 @@ use carrick_core::{
     home::{now_secs, Existing, Home, Record, Role, State},
     net::NetOptions,
     recv::{self, ReceiveOptions},
+    report,
     running::{Finished, Progress, Stage},
     send::{self, SendOptions},
 };
@@ -135,6 +136,8 @@ pub const RECENT_FOLDERS: usize = 5;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Picking {
     Destination,
+    /// Where to put the relay reports of a transfer.
+    Report,
 }
 
 /// A file dialog that is open, on a thread of its own so the window keeps drawing.
@@ -181,6 +184,10 @@ pub struct App {
     /// Something the window itself could not do.
     pub problem: Option<String>,
     dialog: Option<Dialog>,
+    /// The transfer whose relay reports are being saved.
+    saving_report: Option<Arc<Mutex<JobView>>>,
+    /// Whether relay reports are kept, as last read or chosen.
+    keep_reports: bool,
     /// "Choose in PC", while it is open, and the folder it showed last.
     pub browser: Option<Browser>,
     browsed: Option<PathBuf>,
@@ -248,6 +255,7 @@ impl App {
             .unwrap_or_default();
         let updater = settings.updates.then(|| Updater::new(&settings.home));
         let prefs = Prefs::read(&settings.home);
+        let keep_reports = report::enabled(&settings.home);
         Self {
             updater,
             confirm_back: false,
@@ -278,6 +286,8 @@ impl App {
             minimized: false,
             problem: None,
             dialog: None,
+            saving_report: None,
+            keep_reports,
             browser: None,
             browsed: None,
             adding_to: None,
@@ -975,6 +985,10 @@ impl App {
             });
         }
         ui.add_space(10.0);
+        ui.label(RichText::new(t("Privacy")).strong());
+        ui.label(t("Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, which see network addresses but cannot read your files, and it asks GitHub for new versions."));
+        ui.hyperlink_to("docs/relay-reports.md", format!("{REPOSITORY}/blob/main/docs/relay-reports.md"));
+        ui.add_space(10.0);
         ui.label(RichText::new(t("Third-party software")).strong());
         ui.label(t("Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt."));
         ui.add_space(4.0);
@@ -1513,6 +1527,28 @@ impl App {
                 ] {
                     look::setting_row(ui, title, &note, |ui| look::switch(ui, on, title));
                 }
+                // Not among the others: the terminal reads this choice too.
+                let title = t(KEEP_REPORTS);
+                let mut on = self.keep_reports;
+                let note = tf(
+                    "Off unless you turn it on. When a copy started after that goes through a relay for {0} seconds, Carrick writes down why in a file on this computer. It holds network addresses and the names of both computers, never the code or anything about your files. Carrick does not send it to anyone: only you can share it. The last {1} are kept.",
+                    &[&carrick_core::net::DIRECT_WAIT.as_secs(), &report::KEPT],
+                );
+                if look::setting_row(ui, title, &note, |ui| look::switch(ui, &mut on, title).changed()) {
+                    match report::set_enabled(&self.settings.home, on) {
+                        Ok(()) => self.keep_reports = on,
+                        Err(e) => self.problem = Some(tf("Could not save the settings: {0}", &[&format!("{e:#}")])),
+                    }
+                }
+                let folder = report::folder(&self.settings.home);
+                if folder.is_dir() && look::button(ui, t("Open the reports folder")).on_hover_text(t("To read them or delete them")).clicked() {
+                    self.opened = Some(folder.clone());
+                    if self.open_folders {
+                        if let Err(e) = open_in_system(&folder) {
+                            self.problem = Some(tf("Could not open {0}: {1}", &[&folder.display(), &e]));
+                        }
+                    }
+                }
             }
             SettingsTab::History => {
                 let shows = &mut self.prefs.history_shows;
@@ -1672,6 +1708,10 @@ impl App {
                     job.answer(choice);
                 }
             }
+            CardAction::SaveReport => {
+                self.saving_report = Some(view.clone());
+                self.pick(ctx, Picking::Report);
+            }
             CardAction::Copied(what) => self.copied = Some((view.clone(), what, Instant::now())),
         }
     }
@@ -1812,6 +1852,7 @@ impl App {
         }
         let start = match what {
             Picking::Destination => Some(PathBuf::from(self.receive.dest.trim())).filter(|p| p.is_dir()),
+            Picking::Report => None,
         };
         let (tx, rx) = mpsc::channel();
         let repaint = ctx.clone();
@@ -1822,11 +1863,31 @@ impl App {
             }
             let picked = match what {
                 Picking::Destination => dialog.set_title(t("Choose where to save")).pick_folder().map(|p| vec![p]),
+                Picking::Report => {
+                    let computer = carrick_core::home::computer_name().unwrap_or_default();
+                    let computer: String = computer.chars().filter(|c| c.is_alphanumeric() || *c == '-').collect();
+                    dialog
+                        .set_title(t("Choose where to save the report"))
+                        .set_file_name(format!("carrick-relay-report-{computer}.txt"))
+                        .add_filter("txt", &["txt"])
+                        .save_file()
+                        .map(|p| vec![p])
+                }
             };
             let _ = tx.send(picked.unwrap_or_default());
             repaint.request_repaint();
         });
         self.dialog = Some(Dialog { what, rx });
+    }
+
+    /// Puts the relay reports of the transfer whose button was pressed in one
+    /// file, where the person chose.
+    pub fn save_report_of(&mut self, view: &Arc<Mutex<JobView>>, to: &Path) {
+        let mut view = view.lock().expect("view");
+        view.report_saved = Some(match report::save_together(&view.reports, to) {
+            Ok(()) => Ok(tf("Report saved: {0}", &[&to.display()])),
+            Err(e) => Err(tf("Could not save the report: {0}", &[&format!("{e:#}")])),
+        });
     }
 
     fn poll_dialog(&mut self) {
@@ -1843,6 +1904,11 @@ impl App {
         }
         match what {
             Picking::Destination => self.receive.dest = picked[0].display().to_string(),
+            Picking::Report => {
+                if let Some(view) = self.saving_report.take() {
+                    self.save_report_of(&view, &picked[0]);
+                }
+            }
         }
     }
 }
@@ -2038,6 +2104,8 @@ pub enum CardAction {
     OpenFolder,
     /// The code of a send, or the command with it, went to the clipboard.
     Copied(Copied),
+    /// Save the reports of why it goes through the relay.
+    SaveReport,
     /// Choose files to add to a send.
     Add,
 }
@@ -2207,6 +2275,11 @@ pub const COPY_COMMAND: &str = k("Copy terminal command");
 pub const ADD_FILES: &str = k("+ Add files…");
 const ADD_FILES_HOW: &str = k("Adds more files or folders to this send, after what it has. The code stays the same: whoever is copying gets them too, and whoever already has everything gets only the new ones by entering the code again.");
 
+/// Turns relay reports on, under Settings, Transfers.
+pub const KEEP_REPORTS: &str = k("Keep a report when a copy goes through a relay");
+/// Saves the reports of a transfer where the person chooses.
+pub const SAVE_REPORT: &str = k("Save report…");
+
 fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>, confirming: bool) -> Option<CardAction> {
     look::card(ui, |ui| {
         // The size first, from the right; the title takes what is left and
@@ -2282,25 +2355,42 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
         if view.kind == Kind::Send && !view.receivers.is_empty() {
             ui.add_space(4.0);
             for r in &view.receivers {
-                ui.horizontal(|ui| {
-                    ui.label(receiver_label(&r.id));
-                    match r.route {
-                        Some(Route::Direct) => look::chip(ui, t("direct"), look::good(ui)),
-                        Some(Route::Relay) => look::chip(ui, t("through a relay"), look::caution(ui)),
-                        None => {}
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if r.done {
-                            ui.label(RichText::new(t("has everything")).color(look::good(ui)));
-                        } else if r.paused {
-                            ui.label(RichText::new(paused_there(r.have, r.total)).color(look::caution(ui)));
-                        } else if !r.connected {
-                            ui.label(RichText::new(t("disconnected")).color(look::weak(ui)));
-                        } else {
-                            ui.label(RichText::new(tf("{0} of {1}", &[&fmt::bytes(r.have), &fmt::bytes(r.total)])).color(look::weak(ui)));
+                let (text, color) = if r.done {
+                    (t("has everything").to_string(), look::good(ui))
+                } else if r.paused {
+                    (paused_there(r.have, r.total), look::caution(ui))
+                } else if !r.connected {
+                    (t("disconnected").to_string(), look::weak(ui))
+                } else {
+                    (tf("{0} of {1}", &[&fmt::bytes(r.have), &fmt::bytes(r.total)]), look::weak(ui))
+                };
+                // How far it is goes at the end of the line when it fits
+                // after the tag; in a narrow card it takes the next line
+                // instead of being written over the tag.
+                let amount = egui::WidgetText::from(RichText::new(text).color(color));
+                let wide = amount.clone().into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x;
+                let at_the_end = |ui: &mut Ui, amount: egui::WidgetText| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(amount));
+                };
+                let left_over = ui
+                    .horizontal(|ui| {
+                        ui.label(receiver_label(&r.id));
+                        match r.route {
+                            Some(Route::Direct) => look::chip(ui, t("direct"), look::good(ui)),
+                            Some(Route::Relay) => look::chip(ui, t("through a relay"), look::caution(ui)),
+                            None => {}
                         }
-                    });
-                });
+                        if ui.available_width() >= wide {
+                            at_the_end(ui, amount);
+                            None
+                        } else {
+                            Some(amount)
+                        }
+                    })
+                    .inner;
+                if let Some(amount) = left_over {
+                    ui.horizontal(|ui| at_the_end(ui, amount));
+                }
                 if let (Some(Route::Relay), Some(why), true) = (r.route, &r.why, r.connected && !r.done) {
                     ui.add(egui::Label::new(RichText::new(i18n::t_any(why)).small().color(look::weak(ui))).wrap());
                 }
@@ -2340,6 +2430,25 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
                 ui.label(RichText::new(i18n::t_any(note)).color(look::weak(ui)));
             }
         }
+        if !view.reports.is_empty() {
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(RichText::new(t("Why it goes through a relay was written in a report on this computer. It was not sent to anyone.")).small().color(look::weak(ui))).wrap());
+            let pressed = look::button(ui, t(SAVE_REPORT))
+                .on_hover_text(t("Saves it in a file where you choose. It holds network addresses and the names of the computers: read it before you share it."))
+                .clicked();
+            match &view.report_saved {
+                Some(Ok(text)) => {
+                    ui.add(egui::Label::new(RichText::new(text).small().color(look::good(ui))).wrap());
+                }
+                Some(Err(text)) => {
+                    ui.add(egui::Label::new(RichText::new(text).small().color(look::caution(ui))).wrap());
+                }
+                None => {}
+            }
+            if pressed {
+                return Some(CardAction::SaveReport);
+            }
+        }
         ui.add_space(2.0);
         if confirming {
             // Cancel asks first: it cannot be undone.
@@ -2362,7 +2471,8 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
                 .inner;
         }
         if !view.phase.is_over() {
-            ui.horizontal(|ui| {
+            // Wrapped: in some languages the three do not fit in a narrow card.
+            ui.horizontal_wrapped(|ui| {
                 let mut pressed = None;
                 if matches!(view.phase, Phase::Queued | Phase::Paused)
                     && look::button(ui, t("Send this first")).on_hover_text(t("Goes before the others in line; the one sending now pauses and carries on after")).clicked()
@@ -2372,19 +2482,21 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
                 if view.can_grow() && look::button(ui, t(ADD_FILES)).on_hover_text(t(ADD_FILES_HOW)).clicked() {
                     pressed = Some(CardAction::Add);
                 }
-                ui.add_enabled_ui(!view.stopping, |ui| {
-                    if look::button(ui, &format!("⏸ {}", t("Pause"))).on_hover_text(t("Stops it for now: what arrived is kept, and Resume carries on")).clicked() {
-                        pressed = Some(CardAction::Pause);
+                // The rest of the row, while it winds down.
+                if view.stopping {
+                    ui.disable();
+                }
+                if look::button(ui, &format!("⏸ {}", t("Pause"))).on_hover_text(t("Stops it for now: what arrived is kept, and Resume carries on")).clicked() {
+                    pressed = Some(CardAction::Pause);
+                }
+                if served(view) {
+                    // Someone has it all: ending it now loses nothing.
+                    if look::button(ui, t("Stop offering")).on_hover_text(t("Someone already has everything; nobody else can come for it after")).clicked() {
+                        pressed = Some(CardAction::Stop);
                     }
-                    if served(view) {
-                        // Someone has it all: ending it now loses nothing.
-                        if look::button(ui, t("Stop offering")).on_hover_text(t("Someone already has everything; nobody else can come for it after")).clicked() {
-                            pressed = Some(CardAction::Stop);
-                        }
-                    } else if look::button_colored(ui, t("Cancel"), look::bad(ui)).clicked() {
-                        pressed = Some(CardAction::Cancel);
-                    }
-                });
+                } else if look::button_colored(ui, t("Cancel"), look::bad(ui)).clicked() {
+                    pressed = Some(CardAction::Cancel);
+                }
                 pressed
             })
             .inner

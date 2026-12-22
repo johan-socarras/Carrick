@@ -90,6 +90,11 @@ adapter (wgpu takes a software one when there is one).
   once however many times it ran, and took only its own away on uninstall. The
   installer then asked once for administrator rights on a Windows 11 machine,
   added the rules, and asked nothing when installed again.
+- **Relay reports.** With direct paths turned off on Windows, and with UDP
+  blocked on Linux, a copy through the public relay left a report on both
+  sides, with neither the code nor the file's name in it. When UDP was let
+  out again half way, the copy moved to a direct path by itself and the report
+  said when.
 - **The relay container** (`relay/`) was built and run with Docker Compose,
   with its own certificate authority, and a transfer forced through it
   arrived identical.

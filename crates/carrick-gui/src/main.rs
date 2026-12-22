@@ -93,6 +93,8 @@ fn main() {
     if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
         std::env::set_var("TOKIO_WORKER_THREADS", settings.threads.to_string());
     }
+    // So that relay reports, when wanted, can say which addresses were tried.
+    carrick_core::report::listen_alone();
     let root = settings.home.root().to_path_buf();
     let log = LOG.get_or_init(|| root.join("carrick-gui.log")).clone();
     let remembered = root.join("carrick-gui.renderer");

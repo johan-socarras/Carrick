@@ -9,6 +9,7 @@ use std::{
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use console::style;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, Layer};
 use indicatif::{HumanBytes, ProgressBar, ProgressDrawTarget, ProgressStyle};
 use carrick_core::{
     update,
@@ -16,6 +17,7 @@ use carrick_core::{
     home::{Existing, Home, Record, Role, State},
     net::{NetOptions, RelayChoice},
     recv::{self, ReceiveOptions, ReceiveOutcome},
+    report,
     send::{self, SendOptions, SendOutcome},
     system::{self, Awake},
     CancellationToken,
@@ -159,6 +161,14 @@ enum Command {
         #[arg(value_enum, default_value = "now")]
         action: UpdateAction,
     },
+    /// Keep a report on this computer when a copy goes through a relay, to
+    /// find out why: `on`, `off` or `status`. Off unless you turn it on. It
+    /// holds network addresses and the names of both computers, never the
+    /// code or anything about your files, and Carrick sends it to nobody.
+    Reports {
+        #[arg(value_enum, default_value = "status")]
+        action: AutostartAction,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -229,9 +239,11 @@ fn main() {
     if let Some(addrs) = &cli.public_addr {
         std::env::set_var("CARRICK_PUBLIC_ADDR", addrs);
     }
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| log_filter(cli.verbose).into()))
-        .with_writer(std::io::stderr)
+    let shown = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| log_filter(cli.verbose).into());
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_filter(shown))
+        // So that relay reports, when wanted, can say which addresses were tried.
+        .with(report::listen())
         .init();
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -344,7 +356,24 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
             Ok(0)
         }
         Command::Update { action } => update_command(&home, action).await,
+        Command::Reports { action } => reports_command(&home, action),
     }
+}
+
+fn reports_command(home: &Home, action: AutostartAction) -> Result<i32> {
+    match action {
+        AutostartAction::On => report::set_enabled(home, true)?,
+        AutostartAction::Off => report::set_enabled(home, false)?,
+        AutostartAction::Status => {}
+    }
+    if report::enabled(home) {
+        println!("On: a copy that starts from now on and goes through a relay leaves a report of why.");
+        println!("It holds network addresses and the names of both computers. It stays on this computer: Carrick sends it to nobody.");
+    } else {
+        println!("Off: no reports are written. `carrick reports on` turns them on.");
+    }
+    println!("They go in {} (the last {} are kept).", report::folder(home).display(), report::KEPT);
+    Ok(0)
 }
 
 async fn update_command(home: &Home, action: UpdateAction) -> Result<i32> {
@@ -865,6 +894,9 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
                 // Said now, with its reason: no need for the general hint later.
                 relay_hinted = true;
                 say(&bar, format!("{why} The free public relays are slowed down on purpose; a relay of your own (--relay) is far faster."));
+            }
+            Event::RelayReport { path, .. } => {
+                say(&bar, format!("A report of why was written on this computer, and sent to nobody: {}", path.display()));
             }
             Event::Listing { name, files, total } => {
                 say(&bar, format!("Receiving {} — {files} file(s), {}", style(&name).bold(), HumanBytes(total)));

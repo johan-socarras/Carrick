@@ -73,6 +73,9 @@ Carrick explorer - Add to {0}
 Carrick explorer - Choose what to send
 = Carrick エクスプローラー - 送るものを選ぶ
 
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, which see network addresses but cannot read your files, and it asks GitHub for new versions.
+= Carrick にはアカウントがなく、使用状況を作者に報告することもありません。転送について記録した内容は、リレーのレポートも含めてこのコンピューターに残ります。レポートはオンにするまでオフで、共有できるのはあなただけです。2 台のコンピューターを接続するために検索サーバーとリレーサーバーを使います。これらはネットワークアドレスを見ることができますが、ファイルを読むことはできません。また、新しいバージョンがあるか GitHub に問い合わせます。
+
 Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
 = Carrick はオープンソースのライブラリで作られています。n0 の iroh と iroh-blobs、egui などです。それらのライセンスは Carrick に同梱の THIRD-PARTY-LICENSES.txt にあります。
 
@@ -130,6 +133,9 @@ Choose where to save
 Choose where to save first.
 = 先に保存先を選んでください。
 
+Choose where to save the report
+= レポートの保存先を選択
+
 Choose…
 = 選ぶ…
 
@@ -183,6 +189,9 @@ Could not read that transfer: {0}
 
 Could not read the list of transfers: {0}
 = 転送の一覧を読み込めませんでした：{0}
+
+Could not save the report: {0}
+= レポートを保存できませんでした: {0}
 
 Could not save the settings: {0}
 = 設定を保存できませんでした：{0}
@@ -331,6 +340,9 @@ Interruptions
 It carries on when they resume it there; keep Carrick open.
 = 相手が再開すると続きます。Carrick を開いたままにしてください。
 
+Keep a report when a copy goes through a relay
+= コピーがリレーを経由したときにレポートを残す
+
 Keep both
 = 両方残す
 
@@ -412,6 +424,9 @@ Notify me when a transfer ends, fails or needs an answer
 Now
 = 進行中
 
+Off unless you turn it on. When a copy started after that goes through a relay for {0} seconds, Carrick writes down why in a file on this computer. It holds network addresses and the names of both computers, never the code or anything about your files. Carrick does not send it to anyone: only you can share it. The last {1} are kept.
+= オンにするまでオフです。オンにした後に始めたコピーがリレーを {0} 秒経由すると、Carrick はその理由をこのコンピューターのファイルに書き込みます。ネットワークアドレスと両方のコンピューターの名前が含まれますが、コードやファイルに関する情報は決して含まれません。Carrick は誰にも送信しません。共有できるのはあなただけです。最新の {1} 件を保存します。
+
 Off: Carrick asks you when it opens.
 = オフ：Carrick を開いたときに確認します。
 
@@ -444,6 +459,9 @@ Open in Explorer
 
 Open the folder when a receive finishes
 = 受信が終わったらフォルダーを開く
+
+Open the reports folder
+= レポートのフォルダーを開く
 
 Open the third-party licences
 = サードパーティのライセンスを開く
@@ -483,6 +501,9 @@ Please select files or folders first.
 
 Preparing: {0} of {1}
 = 準備中：{1} 中 {0}
+
+Privacy
+= プライバシー
 
 Quick
 = クイック アクセス
@@ -526,6 +547,9 @@ Remove from list
 Replace them
 = 置き換える
 
+Report saved: {0}
+= レポートを保存しました: {0}
+
 Resume
 = 再開
 
@@ -538,11 +562,17 @@ Resume interrupted transfers by themselves
 Route
 = 経路
 
+Save report…
+= レポートを保存…
+
 Save to
 = 保存先
 
 Saved in
 = 保存先
+
+Saves it in a file where you choose. It holds network addresses and the names of the computers: read it before you share it.
+= 選んだ場所のファイルに保存します。ネットワークアドレスとコンピューターの名前が含まれます。共有する前に内容を確認してください。
 
 Saving files: {0} of {1}
 = ファイルを保存中：{1} 中 {0}
@@ -712,6 +742,9 @@ This is the newest version.
 Through a relay
 = リレー経由
 
+To read them or delete them
+= 読んだり削除したりするため
+
 To send:
 = 送るもの：
 
@@ -774,6 +807,9 @@ Whoever has the code can still take it while Carrick is open. If you close, the 
 
 Whoever has the codes can still take them while Carrick is open. If you close, the offers stop; you can offer them again later with the same codes.
 = Carrick が開いている間は、コードを知っている人が受け取れます。閉じると提供は止まりますが、あとで同じコードでまた提供できます。
+
+Why it goes through a relay was written in a report on this computer. It was not sent to anyone.
+= リレーを経由している理由を、このコンピューターのレポートに書き込みました。誰にも送信していません。
 
 With
 = 相手

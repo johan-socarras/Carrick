@@ -74,6 +74,9 @@ pub enum Event {
     FindingPath { seconds: u64 },
     /// Why the copy goes through the relay, said once it starts that way.
     RelayWhy { why: String },
+    /// A report of why data goes through the relay was written on this
+    /// computer (see `report`); `receiver` says whom it is about on a send.
+    RelayReport { receiver: Option<String>, path: PathBuf },
     /// The list of files arrived.
     Listing { name: String, files: u64, total: u64 },
     /// Looking at what the destination already holds.

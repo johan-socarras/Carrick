@@ -248,6 +248,7 @@ carrick cancel <ID>              forget a transfer
 carrick autostart on|off|status  run `resume` at sign-in, to survive a reboot
 carrick update [check|on|off]    install a newer version now, only look, or
                                  turn updating by itself on or off
+carrick reports on|off|status    keep a report of why a copy goes through a relay
 ```
 
 | Option | What it does |
@@ -273,7 +274,10 @@ of them, so a direct path is still found.
 When it cannot be, Carrick goes through a relay, and says why: which side
 blocks direct connections (UDP), or that no direct path was found. By default
 the relay is one of the free public iroh relays, which are rate-limited on
-purpose: tens of KiB/s in our measurements. Two free ways around it:
+purpose: tens of KiB/s in our measurements. To find out more, turn on **Keep a
+report when a copy goes through a relay** in Settings, Transfers (or `carrick
+reports on`), best on both computers: see
+[docs/relay-reports.md](docs/relay-reports.md). Two free ways around it:
 
 - **Open one port** on the router of either side, and pass `--port` and
   `--public-addr`. The other side then connects directly, even from a strict
@@ -360,6 +364,11 @@ Carrick has no account and sends nothing about you to its author.
   newest release, and to download an update and its signature only when you
   choose Update now, or by itself if you turn on Install new versions by
   themselves. Look for new versions, in Settings, turns the looking off.
+- **Relay reports**, only if you turn them on: when a copy goes through a
+  relay, a file on your computer says why. It holds network addresses and the
+  names of both computers, never the code or anything about your files.
+  Carrick does not send it to anyone; sharing it is your choice
+  ([docs/relay-reports.md](docs/relay-reports.md)).
 - Notifications are shown by your own system, on your computer.
 
 ## Limits

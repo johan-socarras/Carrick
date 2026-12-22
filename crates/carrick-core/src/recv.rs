@@ -52,6 +52,7 @@ use crate::{
     manifest::{local_path, FileEntry, Manifest},
     net::{self, NetOptions, NetSummary, NetWatch, RelayChoice},
     proto::{self, ClientMsg, Hello, Peer, Reply, ReplyV1, ReplyV2, ServerMsg, Welcome, ALPN},
+    report::{About, Reports},
     running,
     send::{first_child, load_listing},
 };
@@ -250,6 +251,11 @@ struct Session<'a> {
     /// A direct path was waited for once and did not come: later attempts
     /// start at once, and move over if one appears.
     direct_missed: bool,
+    /// Writes down why the sender is reached through the relay, if wanted.
+    reports: Reports,
+    /// Whether the sender answered when this network was asked for it; None
+    /// with a ticket, which does not ask.
+    on_this_network: Option<bool>,
     store: Store,
     dest: PathBuf,
     events: EventTx,
@@ -309,10 +315,15 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
     // DNS over the Internet, and asking this network (see `lan`), first for a
     // moment so the first try already knows a sender in the same place.
     book.add_endpoint_info(access.endpoint_addr());
+    let mut on_this_network = None;
     let _lan = if access.addrs.is_empty() {
-        if let Err(e) = lan::find(&endpoint, &book, access.sender, Duration::from_millis(1500)).await {
-            tracing::debug!("asking this network for the sender: {e:#}");
-        }
+        on_this_network = match lan::find(&endpoint, &book, access.sender, Duration::from_millis(1500)).await {
+            Ok(found) => Some(found),
+            Err(e) => {
+                tracing::debug!("asking this network for the sender: {e:#}");
+                None
+            }
+        };
         Some(lan::keep_finding(endpoint.clone(), book.clone(), access.sender))
     } else {
         None
@@ -328,6 +339,8 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
         book,
         net_watch,
         direct_missed: false,
+        reports: Reports::new(home),
+        on_this_network,
         store: (*fs_store).clone(),
         dest,
         events: events.clone(),
@@ -512,6 +525,19 @@ impl Session<'_> {
             net::watch_route(conn.clone(), move |route| emit(&events, Event::Connected { route }))
         };
 
+        let _report = {
+            let mut notes = Vec::new();
+            if let Some(found) = self.on_this_network {
+                let answered = if found { "yes" } else { "no (it is on another network, or something here blocks the question)" };
+                notes.push(format!("Did the sender answer on this same network when asked: {answered}"));
+            }
+            if self.net.relay_only {
+                notes.push("CARRICK_RELAY_ONLY is set here: direct paths are turned off on purpose.".into());
+            }
+            let about = About { computer: welcome.computer.clone(), theirs: welcome.net.clone(), notes };
+            self.reports.watch(&self.endpoint, &conn, self.net_watch.subscribe(), about, None, self.events.clone())
+        };
+
         // The copy starts on a direct path when there is one: give it up to
         // DIRECT_WAIT to be found. It keeps being looked for afterwards, and
         // the copy moves over to it by itself, without starting again.
@@ -538,6 +564,7 @@ impl Session<'_> {
                 false,
                 self.events.clone(),
                 self.net_watch.subscribe(),
+                None,
             );
             self.router = Some(Router::builder(self.endpoint.clone()).accept(ALPN, gate.clone()).spawn());
             self.gate = Some(gate);

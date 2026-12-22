@@ -249,6 +249,10 @@ pub struct JobView {
     pub adding: Option<(u64, u64)>,
     /// For a send: how the last addition went, to say on the card.
     pub added: Option<Result<String, String>>,
+    /// Reports of why it goes through the relay, on this computer.
+    pub reports: Vec<PathBuf>,
+    /// How saving them where the person chose went, to say on the card.
+    pub report_saved: Option<Result<String, String>>,
 }
 
 impl JobView {
@@ -278,6 +282,8 @@ impl JobView {
             asking: None,
             adding: None,
             added: None,
+            reports: Vec::new(),
+            report_saved: None,
         }
     }
 
@@ -431,6 +437,11 @@ impl JobView {
             }
             Event::RelayWhy { why } => {
                 self.relay_why = Some(why);
+            }
+            Event::RelayReport { path, .. } => {
+                if !self.reports.contains(&path) {
+                    self.reports.push(path);
+                }
             }
             Event::Listing { name, files, total } => {
                 self.name = name;
