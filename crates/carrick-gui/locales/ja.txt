@@ -990,3 +990,18 @@ yesterday
 
 {1} of {0} receivers have everything.
 = {0} 人中 {1} 人がすべて受け取りました。
+
+The date of this computer looks wrong: {0}.
+= このコンピューターの日付が正しくないようです：{0}。
+
+With it, the other computer may not find this one. Put it right in the system's settings and Carrick goes on by itself, or copy anyway: Carrick then goes by the date of its servers.
+= このままでは、相手のコンピューターがこのコンピューターを見つけられないことがあります。システムの設定で直すと Carrick は自動的に続けます。このままコピーすることもできます。その場合、Carrick はサーバーの日付を使います。
+
+Copy anyway
+= このままコピー
+
+Don't copy
+= コピーしない
+
+The date of this computer looks wrong: copy anyway, or not?
+= このコンピューターの日付が正しくないようです。このままコピーしますか？

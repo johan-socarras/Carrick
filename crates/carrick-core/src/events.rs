@@ -1,6 +1,6 @@
 //! What the core tells whoever is showing the transfer to a person.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::SystemTime};
 
 /// How data is reaching the other side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +92,13 @@ pub enum Event {
     /// Moving finished files into place.
     Saving { done: u64, total: u64 },
     Done { files: u64, bytes: u64, dest: PathBuf },
+
+    /// The date of this computer, `today`, is so wrong that the other
+    /// computer may never find it. Nothing stops: whoever
+    /// shows it can offer `date::ignore`, to go on all the same, or to stop.
+    WrongDate { today: SystemTime },
+    /// The date no longer stands in the way: it was put right, or ignored.
+    DateSettled,
 
     /// Anything else worth a line.
     Note(String),

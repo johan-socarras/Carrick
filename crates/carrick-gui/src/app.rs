@@ -514,6 +514,7 @@ impl App {
             }
         }
         let wording = CloseWording::for_counts(copying.len(), offers.len(), self.tray);
+        let only_offers = copying.is_empty();
         let names: Vec<String> = copying.into_iter().chain(offers).collect();
         let mut answer = None;
         egui::Modal::new(egui::Id::unique("carrick-close")).show(ctx, |ui| egui::Frame::new().inner_margin(egui::Margin::same(12)).show(ui, |ui| {
@@ -528,7 +529,13 @@ impl App {
                 if look::brand(ui, wording.keep).on_hover_text(wording.keep_how).clicked() {
                     answer = Some(CloseAnswer::Minimize);
                 }
-                if look::button(ui, wording.close).clicked() {
+                // Reddish when it ends the offers; pausing copies loses nothing.
+                let close = if only_offers {
+                    look::button_colored(ui, wording.close, look::bad(ui))
+                } else {
+                    look::button(ui, wording.close)
+                };
+                if close.clicked() {
                     answer = Some(CloseAnswer::PauseAndClose);
                 }
                 if look::button(ui, t("Don't close")).clicked() {
@@ -1708,6 +1715,8 @@ impl App {
                     job.answer(choice);
                 }
             }
+            // The date is the computer's: this answers for every transfer.
+            CardAction::IgnoreDate => carrick_core::date::ignore(),
             CardAction::SaveReport => {
                 self.saving_report = Some(view.clone());
                 self.pick(ctx, Picking::Report);
@@ -2100,6 +2109,8 @@ pub enum CardAction {
     Remove,
     /// The answer about files that already exist.
     Answer(Existing),
+    /// Go on with the date of this computer wrong.
+    IgnoreDate,
     /// Show the folder a finished receive saved into.
     OpenFolder,
     /// The code of a send, or the command with it, went to the clipboard.
@@ -2303,6 +2314,11 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
             ui.add_space(4.0);
             if let Some(what) = code_in_card(ui, view, copied) {
                 return Some(CardAction::Copied(what));
+            }
+        }
+        if let Some(today) = view.wrong_date.filter(|_| !view.stopping) {
+            if let Some(action) = wrong_date(ui, today) {
+                return Some(action);
             }
         }
         if let Some((files, bytes, examples)) = &view.asking {
@@ -2531,6 +2547,33 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
         }
     })
 }
+
+/// The date of this computer keeps the other one from finding it: says so,
+/// and asks whether to copy anyway. Putting the date right answers it too.
+fn wrong_date(ui: &mut Ui, today: std::time::SystemTime) -> Option<CardAction> {
+    let secs = today.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let mut action = None;
+    look::card(ui, |ui| {
+        ui.label(RichText::new(tf("The date of this computer looks wrong: {0}.", &[&fmt::day_and_time(&fmt::local(secs))])).strong().color(look::caution(ui)));
+        ui.label(
+            RichText::new(t("With it, the other computer may not find this one. Put it right in the system's settings and Carrick goes on by itself, or copy anyway: Carrick then goes by the date of its servers."))
+                .color(look::weak(ui)),
+        );
+        ui.horizontal_wrapped(|ui| {
+            if look::button(ui, t(COPY_ANYWAY)).clicked() {
+                action = Some(CardAction::IgnoreDate);
+            }
+            if look::button(ui, t(DO_NOT_COPY)).on_hover_text(t("Stops it for now: what arrived is kept, and Resume carries on")).clicked() {
+                action = Some(CardAction::Pause);
+            }
+        });
+    });
+    action
+}
+
+/// The two answers when the date of this computer is wrong.
+pub const COPY_ANYWAY: &str = k("Copy anyway");
+pub const DO_NOT_COPY: &str = k("Don't copy");
 
 fn status(ui: &mut Ui, view: &JobView) {
     if view.stopping && !view.phase.is_over() {

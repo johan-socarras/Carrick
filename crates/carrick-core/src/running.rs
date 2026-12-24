@@ -490,6 +490,8 @@ impl Tally {
             // Fingerprinting what is added does not change the stage: the
             // send stays offered meanwhile.
             Event::Adding { .. } | Event::AddFailed { .. } => {}
+            // The transfer goes on trying meanwhile.
+            Event::WrongDate { .. } | Event::DateSettled => {}
             Event::Grew { files, total, .. } => {
                 self.files = *files;
                 self.total = *total;

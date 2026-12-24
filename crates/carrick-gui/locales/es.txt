@@ -990,3 +990,18 @@ yesterday
 
 {0} already existed with different content; the incoming ones were saved beside them, like {1}.
 = {0} ya existían con otro contenido; los que llegaron se guardaron a su lado, como {1}.
+
+The date of this computer looks wrong: {0}.
+= La fecha de este equipo parece estar mal: {0}.
+
+With it, the other computer may not find this one. Put it right in the system's settings and Carrick goes on by itself, or copy anyway: Carrick then goes by the date of its servers.
+= Con ella, puede que el otro equipo no encuentre a este. Corrígela en los ajustes del sistema y Carrick sigue solo, o copia igualmente: Carrick usará entonces la fecha de sus servidores.
+
+Copy anyway
+= Copiar igualmente
+
+Don't copy
+= No copiar
+
+The date of this computer looks wrong: copy anyway, or not?
+= La fecha de este equipo parece estar mal: ¿copiar igualmente o no?

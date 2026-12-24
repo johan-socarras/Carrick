@@ -45,6 +45,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     access::Access,
+    date,
     events::{emit, Event, EventTx},
     gate::Gate,
     home::{decode_key, now_secs, Existing, Home, Record, Role, State},
@@ -259,6 +260,8 @@ struct Session<'a> {
     store: Store,
     dest: PathBuf,
     events: EventTx,
+    /// The sender let us in and the connection stands.
+    connected: Arc<AtomicBool>,
     /// Set whenever verified bytes arrive; read by the retry loop.
     progressed: Arc<AtomicBool>,
     /// Pressed to pause; the copy tells the sender before it stops.
@@ -311,6 +314,8 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
         emit(&events, Event::Note(note));
     }
     let net_watch = net::watch_exits(&endpoint, &net_opts);
+    let connected = Arc::new(AtomicBool::new(false));
+    let date_watch = (net_opts.relay != RelayChoice::Disabled).then(|| date::watch(endpoint.clone(), events.clone(), date::RECEIVE_PATIENCE, connected.clone()));
     // A ticket carries the sender's addresses; a code relies on lookup: n0's
     // DNS over the Internet, and asking this network (see `lan`), first for a
     // moment so the first try already knows a sender in the same place.
@@ -344,6 +349,7 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
         store: (*fs_store).clone(),
         dest,
         events: events.clone(),
+        connected: connected.clone(),
         progressed: Arc::new(AtomicBool::new(false)),
         stop: stop.clone(),
         telling: Arc::new(AtomicBool::new(false)),
@@ -389,6 +395,7 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
                 continue;
             }
             Err(Stop::Retry(e)) => {
+                connected.store(false, Ordering::Relaxed);
                 if session.progressed.swap(false, Ordering::Relaxed) {
                     step = 0;
                     idle_attempts = 0;
@@ -410,6 +417,7 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
         }
     };
 
+    drop(date_watch);
     let completed = matches!(result, Ok(ReceiveOutcome::Completed { .. }));
     if completed {
         session.record.state = State::Done;
@@ -498,6 +506,7 @@ impl Session<'_> {
 
         let (mut send, recv, welcome) =
             handshake(&self.endpoint, &conn, &self.access.auth_key, true, Some(self.net_watch.summary())).await?;
+        self.connected.store(true, Ordering::Relaxed);
         let root = Hash::from_bytes(welcome.root);
         if let Some(name) = welcome.computer.clone().filter(|_| welcome.origin) {
             emit(&self.events, Event::SenderName { name });

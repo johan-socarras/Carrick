@@ -245,6 +245,9 @@ pub struct JobView {
     /// Files that already exist and differ, waiting for an answer:
     /// (files, bytes, a few of their names).
     pub asking: Option<(u64, u64, Vec<String>)>,
+    /// The date of this computer, when it is wrong and keeps the other one
+    /// from finding it: waiting for "Copy anyway" or "Don't copy".
+    pub wrong_date: Option<std::time::SystemTime>,
     /// For a send: files being added, fingerprinted so far (done, total).
     pub adding: Option<(u64, u64)>,
     /// For a send: how the last addition went, to say on the card.
@@ -280,6 +283,7 @@ impl JobView {
             cancelled: false,
             opened: false,
             asking: None,
+            wrong_date: None,
             adding: None,
             added: None,
             reports: Vec::new(),
@@ -348,7 +352,10 @@ impl JobView {
                 self.total = total;
                 self.phase = Phase::Queued;
             }
+            Event::WrongDate { today } => self.wrong_date = Some(today),
+            Event::DateSettled => self.wrong_date = None,
             Event::Paused => {
+                self.wrong_date = None;
                 for r in &mut self.receivers {
                     r.connected = false;
                 }
@@ -483,6 +490,7 @@ impl JobView {
     /// Records how the transfer ended.
     pub fn finish(&mut self, outcome: Result<Finish>) {
         self.stopping = false;
+        self.wrong_date = None;
         let now = Instant::now();
         self.pace.end(now);
         self.receiver_pace.values_mut().for_each(|p| p.end(now));
@@ -605,6 +613,9 @@ impl Job {
                             t("Carrick is waiting for you"),
                             &tn(*files, "1 file already exists with different content: replace, skip or keep both?", "{0} files already exist with different content: replace, skip or keep both?", &[]),
                         );
+                    }
+                    if let Event::WrongDate { .. } = &event {
+                        system::notify(t("Carrick is waiting for you"), t("The date of this computer looks wrong: copy anyway, or not?"));
                     }
                     if let Event::ReceiverDone { receiver } = &event {
                         let name = shown.lock().expect("view").name.clone();

@@ -95,6 +95,12 @@ adapter (wgpu takes a software one when there is one).
   sides, with neither the code nor the file's name in it. When UDP was let
   out again half way, the copy moved to a direct path by itself and the report
   said when.
+- **A wrong date.** On Linux, with a made-up date for Carrick alone and the
+  search on the same network cut off: 8 days and a year behind, the receiver
+  never found the sender, and Carrick said why; with `--ignore-date`, or once
+  the date was put right half way, the file arrived. A year ahead, it arrived
+  with `--ignore-date`. Five days behind needs nothing. Not tried yet on a
+  Windows computer with its clock changed.
 - **The relay container** (`relay/`) was built and run with Docker Compose,
   with its own certificate authority, and a transfer forced through it
   arrived identical.

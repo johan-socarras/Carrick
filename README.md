@@ -261,6 +261,7 @@ carrick reports on|off|status    keep a report of why a copy goes through a rela
 | `--relay-ca PEM` | Also trust the certificate authorities in this file (`CARRICK_RELAY_CA`), for a relay with a certificate from a private authority. |
 | `--port PORT` | Listen on a fixed UDP port instead of a random one (`CARRICK_PORT`). If it is taken, Carrick says so and uses another. |
 | `--public-addr IP[:PORT]` | The address this computer is reached at from outside, usually the router's public IP (`CARRICK_PUBLIC_ADDR`). It goes into the ticket. |
+| `--ignore-date` | Copy although the date of this computer is wrong (`CARRICK_IGNORE_DATE`): it goes by the date of its servers. Without it, Carrick asks, or only says so if nobody is at the terminal. |
 | `--threads N` | Worker threads. Low by default, so a long transfer does not take over the computer. |
 
 ## Getting through networks

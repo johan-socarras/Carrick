@@ -5,6 +5,20 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [0.6.0] - 2026-12-24
+
+### Added
+
+- When the date of a computer is so wrong that the other one cannot find it,
+  Carrick now says so, with the date it has. It goes on by itself once the
+  date is put right, or at once with **Copy anyway**, which goes by the date
+  of its servers until Carrick closes; **Don't copy** pauses it. In a terminal
+  it asks too, and `--ignore-date` answers beforehand.
+
+### Changed
+
+- **Stop offering and close**, in the question on closing, is now reddish.
+
 ## [0.5.0] - 2026-12-21
 
 ### Added
@@ -396,6 +410,7 @@ The first version.
 - Installers for Windows (per user, without administrator rights) and a
   `.deb` for Ubuntu and Debian, with the licences of every crate inside.
 
+[0.6.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.6.0
 [0.5.0]: https://github.com/johan-socarras/Carrick/releases/tag/v0.5.0
 [0.4.2]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.2
 [0.4.1]: https://github.com/johan-socarras/Carrick/releases/tag/v0.4.1

@@ -63,6 +63,19 @@ A ticket (`carrick send --ticket`) carries the sender's identity, a random
 longer than a code, but it needs no lookup service, it pins the content, and
 it cannot be used to pose as the sender.
 
+## A computer with the wrong date
+
+The relays and the lookup service are reached over TLS, and their
+certificates have dates. When a transfer starts, Carrick asks the lookup
+service for the date; only for that one question, a certificate is let
+through if its dates are all that is wrong with it. If the computer's own
+date is days off, Carrick says so and asks. After *Copy anyway*, and until
+Carrick closes, certificates are checked by the date the lookup service gave
+instead of the computer's; who signed them and for which name is checked as
+always. Someone able to answer in its place could at most make an expired
+certificate of theirs pass: the transfer itself does not rely on those
+certificates, but on the two computers' own keys.
+
 ## Updates
 
 Carrick installs an update only if the installer carries a valid Ed25519

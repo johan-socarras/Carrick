@@ -1122,3 +1122,40 @@ fn files_can_be_added_to_a_send_from_its_card() {
     expected.sort();
     assert_eq!(expected, snapshot(&dest));
 }
+
+/// The date of this computer is wrong: the card says so and asks. "Don't
+/// copy" leaves it resumable, "Copy anyway" goes on, and a date put right
+/// takes the question away.
+#[test]
+fn a_wrong_date_asks_whether_to_copy_anyway() {
+    use carrick_core::events::Event;
+    use std::time::{Instant, SystemTime};
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let mut w = window(&tmp.path().join("home"), offline());
+    drop_on(&mut w, &[source]);
+    button(&mut w, "Start sending");
+    wait(&mut w, "the code", |app| sending(app).code.is_some());
+    let tell = |w: &mut Window, event| {
+        w.state().jobs[0].view.lock().unwrap().apply(event, Instant::now());
+        settle(w);
+    };
+    assert!(!shows(&w, "Copy anyway"));
+    tell(&mut w, Event::WrongDate { today: SystemTime::now() });
+    assert!(shows(&w, "The date of this computer looks wrong"), "{:?}", painted(&w));
+    tell(&mut w, Event::DateSettled);
+    assert!(!shows(&w, "Copy anyway"), "it still asks with the date put right");
+
+    tell(&mut w, Event::WrongDate { today: SystemTime::now() });
+    button(&mut w, "Copy anyway");
+    assert_eq!(sending(w.state()).phase, Phase::Offering, "Copy anyway stopped the send");
+    // The core says it is settled, once it has gone on.
+    tell(&mut w, Event::DateSettled);
+
+    tell(&mut w, Event::WrongDate { today: SystemTime::now() });
+    button(&mut w, "Don't copy");
+    wait(&mut w, "the send to pause", |app| sending(app).phase == Phase::Stopped);
+    settle(&mut w);
+    assert!(!shows(&w, "Copy anyway"));
+    assert!(shows(&w, "Resume"));
+}

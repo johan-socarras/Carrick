@@ -23,7 +23,7 @@ use rustls_pki_types::{pem::PemObject, CertificateDer};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
-use crate::{events::Route, proto::ALPN};
+use crate::{date::DateAware, events::Route, proto::ALPN};
 
 /// Which relay servers to use.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -189,15 +189,19 @@ fn builder(secret: SecretKey, opts: &NetOptions, book: &MemoryLookup, port: Opti
     if opts.relay_only {
         builder = builder.clear_ip_transports();
     }
+    // The public authorities, and any added to them.
+    let mut authorities = CaTlsConfig::embedded();
     if let Some(path) = &opts.relay_ca {
         let roots = CertificateDer::pem_file_iter(path)
             .map_err(|e| anyhow::anyhow!("cannot read the certificate file {}: {e}", path.display()))?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| anyhow::anyhow!("{} is not a PEM certificate file: {e}", path.display()))?;
         anyhow::ensure!(!roots.is_empty(), "{} holds no certificate", path.display());
-        // The public authorities stay trusted; these are added to them.
-        builder = builder.ca_tls_config(CaTlsConfig::embedded().with_extra_roots(roots));
+        authorities = authorities.with_extra_roots(roots);
     }
+    builder = builder.ca_tls_config(CaTlsConfig::custom_server_cert_verifier(Arc::new(move |crypto| {
+        Ok(Arc::new(DateAware::new(authorities.server_cert_verifier(crypto)?)))
+    })));
     if let Some(port) = port {
         builder = builder
             .bind_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port))

@@ -5,6 +5,7 @@
 //! itself after a dropped connection or a restart.
 
 pub mod access;
+pub mod date;
 pub mod events;
 pub mod gate;
 pub mod home;

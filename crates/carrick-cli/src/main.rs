@@ -12,6 +12,7 @@ use console::style;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, Layer};
 use indicatif::{HumanBytes, ProgressBar, ProgressDrawTarget, ProgressStyle};
 use carrick_core::{
+    date,
     update,
     events::{self, Event, EventRx, Route},
     home::{Existing, Home, Record, Role, State},
@@ -69,6 +70,11 @@ struct Cli {
     /// take over the computer.
     #[arg(long, global = true, env = "CARRICK_THREADS", value_name = "N")]
     threads: Option<usize>,
+
+    /// Go on although the date of this computer is wrong. Without it, Carrick
+    /// asks, or only says so if nobody is at the terminal.
+    #[arg(long, global = true, env = "CARRICK_IGNORE_DATE", value_parser = clap::builder::BoolishValueParser::new())]
+    ignore_date: bool,
 
     /// Print plain lines instead of a progress bar.
     #[arg(long, global = true)]
@@ -271,12 +277,15 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
     }
     let plain = cli.plain || !cursor_commands || !std::io::stderr().is_terminal();
     let notify = !cli.no_notify;
+    if cli.ignore_date {
+        date::ignore();
+    }
     match cli.command {
         Command::Send { paths, ticket, receivers } => {
             let _awake = Awake::hold();
             let stop = stop_on_ctrl_c();
             let (tx, rx) = events::channel();
-            let ui = tokio::spawn(show(rx, plain, notify));
+            let ui = tokio::spawn(show_labelled(rx, plain, notify, String::new(), None, stop_if_asked(&stop)));
             let outcome = send::send(&home, SendOptions { paths, ticket, receivers, net, turn: None, adds: None }, tx, stop).await;
             ui.await.ok();
             finish_send(outcome, notify)
@@ -300,7 +309,7 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
             } else {
                 (None, None)
             };
-            let ui = tokio::spawn(show_labelled(rx, plain, notify, String::new(), ask));
+            let ui = tokio::spawn(show_labelled(rx, plain, notify, String::new(), ask, stop_if_asked(&stop)));
             let dest = match out {
                 Some(dir) => dir,
                 None => std::env::current_dir().context("no current folder")?,
@@ -528,14 +537,17 @@ async fn resume(home: &Home, plain: bool, notify: bool) -> Result<i32> {
     let stop = stop_on_ctrl_c();
     let mut tasks = tokio::task::JoinSet::new();
     // With several transfers at once the bars would fight; use plain lines.
-    let plain = plain || active.len() > 1;
+    let alone = active.len() == 1;
+    let plain = plain || !alone;
     for record in active {
         let home = home.clone();
         let stop = stop.clone();
         let label = format!("[{}] ", record.id);
+        // Several at once would all ask at the same terminal.
+        let asked = if alone { stop_if_asked(&stop) } else { None };
         tasks.spawn(async move {
             let (tx, rx) = events::channel();
-            let ui = tokio::spawn(show_labelled(rx, plain, notify, label.clone(), None));
+            let ui = tokio::spawn(show_labelled(rx, plain, notify, label.clone(), None, asked));
             let code = match record.role {
                 Role::Send => finish_send(send::resume_send(&home, record, None, None, tx, stop).await, notify),
                 Role::Receive => finish_receive(recv::resume_receive(&home, record, None, tx, stop).await, notify),
@@ -597,8 +609,10 @@ fn cancel(home: &Home, id: &str) -> Result<()> {
     Ok(())
 }
 
-async fn show(rx: EventRx, plain: bool, notify: bool) {
-    show_labelled(rx, plain, notify, String::new(), None).await
+/// What stops the transfer when the person answers that it should not go on;
+/// `None` when nobody is at the terminal to answer.
+fn stop_if_asked(stop: &CancellationToken) -> Option<CancellationToken> {
+    std::io::stdin().is_terminal().then(|| stop.clone())
 }
 
 /// The terminal, as the progress bar sees it.
@@ -741,8 +755,10 @@ const RELAY_HINT_AFTER: Duration = Duration::from_secs(20);
 
 /// Turns core events into what a person sees.
 /// `ask` is where the answer goes when the receive asks what to do with
-/// files that already exist; without it, nobody is asked.
-async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String, ask: Option<recv::AnswerTx>) {
+/// files that already exist; without it, nobody is asked. `stop` ends the
+/// transfer if the person does not want it with the date of this computer
+/// wrong; without it, that is only said.
+async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String, ask: Option<recv::AnswerTx>, stop: Option<CancellationToken>) {
     let target = if plain { ProgressDrawTarget::hidden() } else { ProgressDrawTarget::term_like_with_hz(Box::new(BarTerm::new()), 20) };
     let bar = ProgressBar::with_draw_target(None, target);
     // A bar of fixed width, so the line stays well under the width of a
@@ -772,10 +788,14 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
     let mut relay_hinted = false;
     let mut last_data: Option<Instant> = None;
     let mut last_have = 0u64;
+    // What came while a question waited for its answer.
+    let mut held: std::collections::VecDeque<Event> = Default::default();
 
     loop {
         let hint_at = relay_since.filter(|_| !relay_hinted).map(|since| since + RELAY_HINT_AFTER);
         let event = tokio::select! {
+            biased;
+            _ = std::future::ready(()), if !held.is_empty() => held.pop_front().expect("one is held"),
             event = rx.recv() => match event {
                 Some(event) => event,
                 None => break,
@@ -981,6 +1001,45 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
                 };
                 let _ = ask.send(answer);
             }
+            Event::WrongDate { today } => {
+                say(&bar, String::new());
+                say(&bar, format!("The date of this computer looks wrong: it says {}.", style(date::day(today)).bold()));
+                say(&bar, "With it, the other computer may not find this one.".to_string());
+                let Some(stop) = &stop else {
+                    say(&bar, "Put it right, and Carrick goes on by itself; or use --ignore-date to copy anyway.".to_string());
+                    continue;
+                };
+                bar.suspend(|| eprint!("Put it right and Carrick goes on by itself. Or: [c]opy anyway, or [d]o not copy? "));
+                'asking: loop {
+                    let mut line = tokio::task::spawn_blocking(|| {
+                        let mut line = String::new();
+                        std::io::stdin().read_line(&mut line).map(|n| (n > 0).then_some(line))
+                    });
+                    let line = loop {
+                        tokio::select! {
+                            line = &mut line => break line.ok().and_then(Result::ok).flatten(),
+                            _ = stop.cancelled() => break 'asking,
+                            // The date may be put right instead of answering.
+                            event = rx.recv() => {
+                                let over = matches!(event, None | Some(Event::DateSettled));
+                                held.extend(event);
+                                if over {
+                                    eprintln!();
+                                    break 'asking;
+                                }
+                            }
+                        }
+                    };
+                    match line.map(|l| l.trim().to_lowercase()) {
+                        Some(l) if l.starts_with('c') => break date::ignore(),
+                        Some(l) if l.starts_with('d') => break stop.cancel(),
+                        // End of input: nobody answers; it stays as it was.
+                        None => break,
+                        Some(_) => eprint!("c or d? "),
+                    }
+                }
+            }
+            Event::DateSettled => say(&bar, "The date no longer stands in the way; going on.".to_string()),
             Event::Note(text) => say(&bar, text),
         }
     }

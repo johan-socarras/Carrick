@@ -395,3 +395,25 @@ fn relay_report_to_images() {
         shoot(&mut w, &format!("41-relay-report-setting-{lang}"));
     }
 }
+
+/// The question when the date of this computer is wrong.
+#[test]
+#[ignore]
+fn wrong_date_to_images() {
+    use carrick_core::events::Event;
+    use std::time::{Duration, Instant, SystemTime};
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    for (lang, start) in [("en", "Start sending"), ("es", "Empezar a enviar")] {
+        let home = tmp.path().join(lang);
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("carrick-gui.settings"), format!("language={lang}\n")).unwrap();
+        let mut w = drawable(&home, egui::Theme::Light);
+        drop_on(&mut w, std::slice::from_ref(&source));
+        button(&mut w, start);
+        wait(&mut w, "the code", |app| sending(app).code.is_some());
+        let a_year_ago = SystemTime::now() - Duration::from_secs(365 * 86_400);
+        w.state().jobs[0].view.lock().unwrap().apply(Event::WrongDate { today: a_year_ago }, Instant::now());
+        shoot(&mut w, &format!("42-wrong-date-{lang}"));
+    }
+}

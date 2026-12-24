@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "carrick"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -839,7 +839,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -851,6 +851,7 @@ dependencies = [
  "filetime",
  "fs4",
  "hex",
+ "httpdate",
  "iroh",
  "iroh-blobs",
  "iroh-relay",
@@ -860,6 +861,7 @@ dependencies = [
  "postcard",
  "rand",
  "reqwest",
+ "rustls",
  "rustls-pki-types",
  "semver",
  "serde",
@@ -877,7 +879,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-gui"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -898,7 +900,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-sign"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "carrick-core",

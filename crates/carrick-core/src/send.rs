@@ -23,6 +23,7 @@ use walkdir::WalkDir;
 
 use crate::{
     access::{Code, SenderKeys, Ticket},
+    date,
     lan,
     events::{emit, Event, EventTx, Turn},
     gate::Gate,
@@ -674,6 +675,7 @@ async fn serve(
         // Every public address of this network gets announced, in the
         // background, for as long as this round is on the network.
         let net_watch = net::watch_exits(&endpoint, &net_opts);
+        let _date = (net_opts.relay != RelayChoice::Disabled).then(|| date::watch(endpoint.clone(), events.clone(), Duration::ZERO, Default::default()));
         // A ticket needs the addresses the endpoint learns once online; a code
         // is good at once, and receivers on this network find the sender by
         // asking it (see `lan`), so it is shown without waiting.

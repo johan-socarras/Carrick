@@ -9,7 +9,7 @@ use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::{SystemTime, UNIX_EPOCH},
+    time::SystemTime,
 };
 
 use eframe::egui::{self, vec2, Align, Layout, Rect, RichText, Role, ScrollArea, Sense, TextEdit, Ui, WidgetInfo};
@@ -575,7 +575,7 @@ impl Browser {
                             },
                             _ => String::new(),
                         };
-                        let date = e.modified.map(day).unwrap_or_default();
+                        let date = e.modified.map(carrick_core::date::day).unwrap_or_default();
                         columns(ui, RichText::new(label.clone()), RichText::new(size).color(weak), RichText::new(date).color(weak));
                     });
                 }
@@ -752,38 +752,9 @@ fn drives() -> Vec<(String, PathBuf)> {
     }
 }
 
-/// The day of a time, `2026-12-12` (UTC: close enough for a list of files).
-fn day(time: SystemTime) -> String {
-    let secs = time
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let days = (secs / 86_400) as i64;
-    // Howard Hinnant's days-to-civil.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn days_read_as_dates() {
-        assert_eq!(day(UNIX_EPOCH), "1970-01-01");
-        assert_eq!(
-            day(UNIX_EPOCH + std::time::Duration::from_secs(1_765_497_600)),
-            "2025-12-12"
-        );
-    }
 
     #[test]
     fn lists_folders_first_and_hides_dot_files_on_linux() {

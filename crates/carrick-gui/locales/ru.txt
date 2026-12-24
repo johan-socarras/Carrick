@@ -990,3 +990,18 @@ yesterday
 
 {1} of {0} receivers have everything.
 = Всё получили: {1} из {0}.
+
+The date of this computer looks wrong: {0}.
+= Похоже, на этом компьютере неверная дата: {0}.
+
+With it, the other computer may not find this one. Put it right in the system's settings and Carrick goes on by itself, or copy anyway: Carrick then goes by the date of its servers.
+= Из-за неё другой компьютер может не найти этот. Исправьте её в настройках системы, и Carrick продолжит сам, или копируйте всё равно: тогда Carrick возьмёт дату со своих серверов.
+
+Copy anyway
+= Всё равно копировать
+
+Don't copy
+= Не копировать
+
+The date of this computer looks wrong: copy anyway, or not?
+= Похоже, на этом компьютере неверная дата: всё равно копировать или нет?

@@ -990,3 +990,18 @@ yesterday
 
 {1} of {0} receivers have everything.
 = {1} von 1 Empfänger hat alles. | {1} von {0} Empfängern haben alles.
+
+The date of this computer looks wrong: {0}.
+= Das Datum dieses Computers scheint falsch zu sein: {0}.
+
+With it, the other computer may not find this one. Put it right in the system's settings and Carrick goes on by itself, or copy anyway: Carrick then goes by the date of its servers.
+= Damit findet der andere Computer diesen womöglich nicht. Stellen Sie es in den Systemeinstellungen richtig, dann macht Carrick von selbst weiter, oder kopieren Sie trotzdem: Carrick richtet sich dann nach dem Datum seiner Server.
+
+Copy anyway
+= Trotzdem kopieren
+
+Don't copy
+= Nicht kopieren
+
+The date of this computer looks wrong: copy anyway, or not?
+= Das Datum dieses Computers scheint falsch zu sein: trotzdem kopieren oder nicht?

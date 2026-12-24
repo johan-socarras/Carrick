@@ -14,6 +14,8 @@ directories = "6.0.0"
 filetime = "0.2.30"
 fs4 = "1.1.0"
 hex = "0.4.3"
+# To read the date a server gives (see date.rs); reqwest already builds it.
+httpdate = "1"
 # `unstable-net-report` lets Carrick read what iroh learns about the network
 # (UDP or not, the public address). iroh may change it in any release: the
 # lock file pins the version, and `net.rs` is where it is used.
@@ -32,6 +34,9 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 semver = "1"
 postcard = { version = "1.2.0", features = ["alloc", "use-std"] }
 rustls-pki-types = "1"
+# Only to look at why a server's certificate is refused (see date.rs): the
+# same one iroh builds.
+rustls = { version = "0.23", default-features = false }
 rand = "0.10.4"
 serde = { version = "1.0.229", features = ["derive"] }
 # The sockets that ask this network for a sender (see lan.rs), shared by several
