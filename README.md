@@ -136,9 +136,10 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
 
 `carrick-gui` is one screen in two columns. On the left, **Send** and
 **Receive**: drop files or a folder, or pick them with **Choose in PC…**, a
-browser of its own that works like File Explorer (a click, Ctrl, Shift, a
-double click, or the boxes), where files and folders are selected together
-(the system's dialogs choose one or the other); or type the four words and
+browser of its own that looks and works like the system's, File Explorer on
+Windows and Files on Ubuntu, where files and folders are selected together
+(the system's dialogs choose one or the other) and which can also make
+folders, rename and move to the Recycle Bin; or type the four words and
 choose a folder.
 On the right, **Now** follows every transfer live, beside where it was
 started, each with a tag saying what it does. A send shows its code in large

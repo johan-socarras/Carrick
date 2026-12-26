@@ -181,6 +181,15 @@ Could not cancel that transfer: {0}
 Could not change how Carrick starts: {0}
 = Impossible de changer le démarrage de Carrick : {0}
 
+Could not create it: {0}
+= Impossible de le créer : {0}
+
+Could not move it to the Recycle Bin: {0}
+= Impossible de le placer dans la Corbeille : {0}
+
+Could not move it to the Trash: {0}
+= Impossible de le mettre à la corbeille : {0}
+
 Could not open {0}: {1}
 = Impossible d’ouvrir {0} : {1}
 
@@ -189,6 +198,9 @@ Could not read that transfer: {0}
 
 Could not read the list of transfers: {0}
 = Impossible de lire la liste des transferts : {0}
+
+Could not rename it: {0}
+= Impossible de le renommer : {0}
 
 Could not save the report: {0}
 = Impossible d’enregistrer le rapport : {0}
@@ -199,8 +211,17 @@ Could not save the settings: {0}
 Could not update: {0}
 = Impossible de mettre à jour : {0}
 
+Create
+= Créer
+
 Dark
 = Sombre
+
+Date modified
+= Modifié le
+
+Delete
+= Supprimer
 
 Desktop
 = Bureau
@@ -238,9 +259,6 @@ Downloads
 Downloads it, checks its signature, and installs it when no transfer is running; the window opens again
 = Le télécharge, vérifie sa signature et l’installe quand aucun transfert n’est en cours ; la fenêtre se rouvre
 
-Drives
-= Lecteurs
-
 Drop files or a folder here
 = Déposez ici des fichiers ou un dossier
 
@@ -256,6 +274,12 @@ Everything is here. Still passing pieces to other receivers; Ctrl+C stops.
 Failed: {0}
 = Échec : {0}
 
+File
+= Fichier
+
+File folder
+= Dossier de fichiers
+
 Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext.
 = Les fichiers déjà présents et identiques ne voyagent jamais. « Garder les deux » enregistre le nouveau à côté de l’ancien, sous nom (2).ext.
 
@@ -264,6 +288,9 @@ Files cannot be added to that send: its record is gone.
 
 Finished
 = Terminés
+
+Folder
+= Dossier
 
 Folders used lately
 = Dossiers utilisés récemment
@@ -294,6 +321,9 @@ History
 
 Home
 = Dossier personnel
+
+Icons
+= Icônes
 
 If a file already exists:
 = Si un fichier existe déjà :
@@ -373,6 +403,9 @@ Licence
 Light
 = Clair
 
+List
+= Liste
+
 Look for new versions
 = Chercher les nouvelles versions
 
@@ -388,11 +421,47 @@ Looking for the sender again (attempt {0})…
 Looking for the sender…
 = Recherche de l’expéditeur…
 
-Modified
-= Modifié
+More
+= Plus
+
+Move
+= Déplacer
+
+Move to Trash
+= Mettre à la corbeille
+
+Move {0} items to the Recycle Bin?
+= Placer 1 élément dans la Corbeille ? | Placer {0} éléments dans la Corbeille ?
+
+Move {0} items to the Trash?
+= Mettre 1 élément à la corbeille ? | Mettre {0} éléments à la corbeille ?
+
+Move “{0}” to the Recycle Bin?
+= Placer « {0} » dans la Corbeille ?
+
+Move “{0}” to the Trash?
+= Mettre « {0} » à la corbeille ?
+
+Moving to the Recycle Bin…
+= Déplacement vers la Corbeille…
+
+Moving to the Trash…
+= Mise à la corbeille…
 
 Music
 = Musique
+
+Name
+= Nom
+
+Name of the new folder
+= Nom du nouveau dossier
+
+New folder
+= Nouveau dossier
+
+New name
+= Nouveau nom
 
 No direct path was found yet, so it started through the relay; Carrick keeps looking and moves over by itself if one appears.
 = Aucun chemin direct n’a encore été trouvé, donc le transfert a commencé par le relais ; Carrick continue de chercher et bascule seul s’il en trouve un.
@@ -447,6 +516,9 @@ On the other computer, open Carrick, choose Receive and paste this long code:
 
 Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.
 = Seulement quand un redémarrage ou une coupure de courant a interrompu un transfert : Carrick s’ouvre réduit et le reprend, ou vous prévient. Sinon, il ne démarre pas.
+
+Open
+= Ouvrir
 
 Open Carrick to resume{0}.
 = Ouvrez Carrick pour reprendre{0}.
@@ -505,9 +577,6 @@ Preparing: {0} of {1}
 Privacy
 = Confidentialité
 
-Quick
-= Accès rapide
-
 Quit Carrick
 = Quitter Carrick
 
@@ -535,6 +604,9 @@ Receiving {0}
 Recent folders
 = Dossiers récents
 
+Refresh
+= Actualiser
+
 Relay
 = Relais
 
@@ -543,6 +615,9 @@ Remove
 
 Remove from list
 = Retirer de la liste
+
+Rename
+= Renommer
 
 Replace them
 = Les remplacer
@@ -631,6 +706,9 @@ Some files already exist with different content: it is waiting for an answer the
 Someone already has everything; nobody else can come for it after
 = Quelqu’un a déjà tout reçu ; personne d’autre ne pourra le recevoir ensuite
 
+Sort
+= Trier
+
 Start receiving
 = Commencer à recevoir
 
@@ -685,6 +763,9 @@ Takes them off this list; History keeps them
 Terminal
 = Terminal
 
+That name cannot be used. It cannot be empty or have any of these: {0}
+= Ce nom ne peut pas être utilisé. Il ne peut pas être vide ni contenir l’un de ces caractères : {0}
+
 That transfer can no longer be resumed: its record is gone.
 = Ce transfert ne peut plus être repris : son enregistrement a disparu.
 
@@ -721,6 +802,9 @@ The window hides and the transfers carry on. Carrick's icon stays next to the cl
 The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.
 = Les mots des codes viennent de l’EFF Large Wordlist for Passphrases, de l’Electronic Frontier Foundation, sous licence CC BY 3.0 US. Carrick l’utilise sans ses quatre mots à trait d’union.
 
+There is already something with that name here.
+= Il y a déjà quelque chose qui porte ce nom ici.
+
 They carry on where they were{0}.
 = Ils reprennent là où ils en étaient{0}.
 
@@ -738,6 +822,9 @@ This folder no longer exists: {0}
 
 This is the newest version.
 = C’est la version la plus récente.
+
+This place has no Recycle Bin, so it was not deleted.
+= Cet emplacement n’a pas de Corbeille : rien n’a été supprimé.
 
 Through a relay
 = Par un relais
@@ -759,6 +846,9 @@ Transfers shown in History
 
 Travelled
 = Transmis
+
+Type
+= Type
 
 Type or paste the four words the sender sees, or the long code.
 = Saisissez ou collez les quatre mots que voit l’expéditeur, ou le code long.
@@ -897,6 +987,9 @@ yesterday
 
 {0} days ago
 = il y a 1 jour | il y a {0} jours
+
+{0} file
+= Fichier {0}
 
 {0} files
 = 1 fichier | {0} fichiers

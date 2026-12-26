@@ -8,6 +8,8 @@
 
 mod common;
 
+use std::path::{Path, PathBuf};
+
 use common::*;
 use eframe::egui::{self, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -19,6 +21,8 @@ use carrick_core::{
 };
 use carrick_gui::{
     app::{Mode, OPEN_FOLDER},
+    browser::Browser,
+    explorer::Look,
     job::Phase,
     Screen,
 };
@@ -973,6 +977,13 @@ fn a_new_version_is_only_announced_until_the_person_chooses() {
 
 #[test]
 fn choose_in_pc_picks_files_and_folders_together() {
+    // The same in lines, as in Windows, and in icons, as in Ubuntu.
+    for look in [Look::Windows, Look::Ubuntu] {
+        picks_files_and_folders_together(look);
+    }
+}
+
+fn picks_files_and_folders_together(look: Look) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("pc");
     std::fs::create_dir_all(root.join("Store reports/old")).unwrap();
@@ -985,7 +996,7 @@ fn choose_in_pc_picks_files_and_folders_together() {
     button(&mut w, "Choose in PC…");
     assert!(w.state().browser.is_some());
     // Shown on a folder of the test, not on this computer's Desktop.
-    w.state_mut().browser = Some(carrick_gui::browser::Browser::new(Some(root.clone())));
+    w.state_mut().browser = Some(browser_as(look, &root));
     settle(&mut w);
     assert!(shows(&w, "Choose what to send"));
     assert!(shows(&w, "inventory.xlsx"));
@@ -997,26 +1008,26 @@ fn choose_in_pc_picks_files_and_folders_together() {
 
     // Into a folder with a double click, as in File Explorer, and back up.
     // The click before it does not leave the folder selected.
-    double_click(&mut w, "🗀 Store reports");
+    double_click(&mut w, "Store reports");
     assert_eq!(w.state().browser.as_ref().unwrap().cwd(), root.join("Store reports"));
     assert!(w.state().browser.as_ref().unwrap().chosen().is_empty());
     assert!(shows(&w, "week 49.pdf"));
-    button(&mut w, "⬆");
+    button(&mut w, "Up one folder");
     assert_eq!(w.state().browser.as_ref().unwrap().cwd(), root);
 
     // Clicks select as in File Explorer: one alone, Ctrl adds, Shift a range.
     let ctrl = egui::Modifiers::COMMAND;
-    line_click(&mut w, "🗋 inventory.xlsx", egui::Modifiers::NONE);
+    line_click(&mut w, "inventory.xlsx", egui::Modifiers::NONE);
     assert_eq!(w.state().browser.as_ref().unwrap().chosen(), vec![root.join("inventory.xlsx")]);
-    line_click(&mut w, "🗀 Store reports", egui::Modifiers::NONE);
+    line_click(&mut w, "Store reports", egui::Modifiers::NONE);
     assert_eq!(w.state().browser.as_ref().unwrap().chosen(), vec![root.join("Store reports")]);
-    line_click(&mut w, "🗋 inventory.xlsx", ctrl);
+    line_click(&mut w, "inventory.xlsx", ctrl);
     assert!(shows(&w, "2 selected — 1 file, 1 folder"));
-    line_click(&mut w, "🗋 inventory.xlsx", ctrl);
+    line_click(&mut w, "inventory.xlsx", ctrl);
     assert_eq!(w.state().browser.as_ref().unwrap().chosen(), vec![root.join("Store reports")]);
     // Shift selects from the line clicked before to this one.
-    line_click(&mut w, "🗀 Store reports", egui::Modifiers::NONE);
-    line_click(&mut w, "🗋 inventory.xlsx", egui::Modifiers::SHIFT);
+    line_click(&mut w, "Store reports", egui::Modifiers::NONE);
+    line_click(&mut w, "inventory.xlsx", egui::Modifiers::SHIFT);
     // A folder and a file selected together go to the send list.
     assert!(shows(&w, "2 selected — 1 file, 1 folder"));
     button(&mut w, "Add to send");
@@ -1029,6 +1040,196 @@ fn choose_in_pc_picks_files_and_folders_together() {
     button(&mut w, "Cancel");
     assert!(w.state().browser.is_none());
     assert_eq!(w.state().send.paths.len(), 2);
+}
+
+/// Carrick's browser on `dir`, in the look of one system. What it deletes
+/// goes to a folder of the test, not to the bin of this computer.
+fn browser_as(look: Look, dir: &Path) -> Browser {
+    let mut browser = Browser::new(Some(dir.to_path_buf()));
+    browser.look = look;
+    browser.to_bin = |paths| {
+        for path in paths {
+            let bin = path.parent().unwrap().parent().unwrap().join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::fs::rename(path, bin.join(path.file_name().unwrap())).unwrap();
+        }
+        Ok(())
+    };
+    browser
+}
+
+fn chosen(w: &Window) -> Vec<PathBuf> {
+    w.state().browser.as_ref().unwrap().chosen()
+}
+
+/// Right click on a line of the browser.
+fn right_click(w: &mut Window, name: &str) {
+    w.get_by_role_and_label(egui::Role::ListItem, name).click_secondary();
+    settle(w);
+}
+
+/// Types a name in the question on screen, over the one it offers.
+fn answer(w: &mut Window, name: &str, yes: &str) {
+    let field = w.get_all_by_role(egui::Role::TextInput).last().unwrap();
+    field.type_text(name);
+    settle(w);
+    // The last button with these words is the one of the question.
+    w.get_all_by_role_and_label(egui::Role::Button, yes).last().unwrap().click_accesskit();
+    settle(w);
+}
+
+fn wait_for_the_bin(w: &mut Window) {
+    wait(w, "the bin", |app| !app.browser.as_ref().unwrap().is_moving());
+}
+
+#[test]
+fn the_browser_makes_folders_renames_and_deletes_as_in_windows() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("pc");
+    std::fs::create_dir_all(root.join("Scans/2025")).unwrap();
+    std::fs::write(root.join("a.txt"), b"a").unwrap();
+    std::fs::write(root.join("b.txt"), b"b").unwrap();
+    let mut w = window(&tmp.path().join("home"), offline());
+    w.state_mut().browser = Some(browser_as(Look::Windows, &root));
+    settle(&mut w);
+
+    // A new folder; a name already taken is refused and nothing is lost.
+    button(&mut w, "New folder");
+    answer(&mut w, "Scans", "Create");
+    assert!(shows(&w, "There is already something with that name here."), "{:?}", painted(&w));
+    answer(&mut w, "Reports", "Create");
+    assert!(root.join("Reports").is_dir());
+    assert!(shows(&w, "Reports"));
+
+    // Renaming keeps the ending of a file and what was ticked, and never
+    // writes over another file.
+    line_click(&mut w, "a.txt", egui::Modifiers::NONE);
+    button(&mut w, "Rename");
+    answer(&mut w, "b", "Rename");
+    assert!(shows(&w, "There is already something with that name here."), "{:?}", painted(&w));
+    assert_eq!(std::fs::read(root.join("b.txt")).unwrap(), b"b");
+    answer(&mut w, "a/b", "Rename");
+    assert!(shows(&w, "That name cannot be used."), "{:?}", painted(&w));
+    answer(&mut w, "notes", "Rename");
+    assert!(root.join("notes.txt").is_file() && !root.join("a.txt").exists());
+    assert_eq!(chosen(&w), vec![root.join("notes.txt")]);
+
+    // Deleting asks first. Escape leaves the question, not the browser.
+    line_click(&mut w, "Scans", egui::Modifiers::COMMAND);
+    button(&mut w, "Delete");
+    assert!(shows(&w, "Move 2 items to the Recycle Bin?"), "{:?}", painted(&w));
+    w.key_press(egui::Key::Escape);
+    settle(&mut w);
+    assert!(!shows(&w, "Move 2 items"));
+    assert!(w.state().browser.is_some());
+    assert!(root.join("Scans").is_dir() && root.join("notes.txt").is_file());
+    button(&mut w, "Delete");
+    button(&mut w, "Move");
+    wait_for_the_bin(&mut w);
+    assert!(!root.join("Scans").exists() && !root.join("notes.txt").exists());
+    assert!(tmp.path().join("bin/Scans/2025").is_dir());
+    assert!(chosen(&w).is_empty(), "what was deleted stayed ticked");
+    assert!(shows(&w, "b.txt") && !shows(&w, "notes.txt"));
+}
+
+/// Delete takes only what is ticked on screen: not what was ticked in
+/// another folder, nor what the search hides.
+#[test]
+fn the_browser_deletes_only_what_is_on_screen() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("pc");
+    std::fs::create_dir_all(root.join("Other")).unwrap();
+    for name in ["Other/far.txt", "one.txt", "two.txt"] {
+        std::fs::write(root.join(name), b"x").unwrap();
+    }
+    let mut w = window(&tmp.path().join("home"), offline());
+    w.state_mut().browser = Some(browser_as(Look::Windows, &root));
+    let ctx = w.ctx.clone();
+    let browser = w.state_mut().browser.as_mut().unwrap();
+    for name in ["Other/far.txt", "one.txt", "two.txt"] {
+        browser.set_picked(&root.join(name), false, true, &ctx);
+    }
+    settle(&mut w);
+    w.get_by_role(egui::Role::TextInput).focus();
+    w.step();
+    w.get_by_role(egui::Role::TextInput).type_text("one");
+    settle(&mut w);
+    assert!(!shows(&w, "two.txt"));
+    button(&mut w, "Delete");
+    assert!(shows(&w, "Move “one.txt” to the Recycle Bin?"), "{:?}", painted(&w));
+    button(&mut w, "Move");
+    wait_for_the_bin(&mut w);
+    assert!(!root.join("one.txt").exists());
+    assert!(root.join("two.txt").exists() && root.join("Other/far.txt").exists());
+    assert_eq!(chosen(&w).len(), 2);
+}
+
+/// Where there is no bin nothing is deleted, and it says so.
+#[test]
+fn the_browser_says_when_there_is_no_bin() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("pc");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("one.txt"), b"x").unwrap();
+    let mut w = window(&tmp.path().join("home"), offline());
+    let mut browser = browser_as(Look::Windows, &root);
+    browser.to_bin = |_| Err(carrick_gui::trash::Problem::NoBin);
+    w.state_mut().browser = Some(browser);
+    settle(&mut w);
+    line_click(&mut w, "one.txt", egui::Modifiers::NONE);
+    button(&mut w, "Delete");
+    button(&mut w, "Move");
+    wait_for_the_bin(&mut w);
+    assert!(shows(&w, "This place has no Recycle Bin, so it was not deleted."), "{:?}", painted(&w));
+    assert!(root.join("one.txt").exists() && shows(&w, "one.txt"));
+}
+
+#[test]
+fn the_browser_orders_and_changes_view_as_in_ubuntu() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("pc");
+    std::fs::create_dir_all(root.join("Scans")).unwrap();
+    std::fs::write(root.join("big.pdf"), vec![0; 9000]).unwrap();
+    std::fs::write(root.join("small.txt"), b"x").unwrap();
+    let mut w = window(&tmp.path().join("home"), offline());
+    w.state_mut().browser = Some(browser_as(Look::Ubuntu, &root));
+    settle(&mut w);
+    let names = |w: &Window| w.state().browser.as_ref().unwrap().entries().iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&w), ["Scans", "big.pdf", "small.txt"]);
+    assert!(!shows(&w, "Date modified"));
+
+    // In lines, with the date, the type and the size; the columns order.
+    button(&mut w, "List");
+    assert!(shows(&w, "Date modified") && shows(&w, "PDF file") && shows(&w, "8.79 KiB"), "{:?}", painted(&w));
+    press(&mut w, egui::Role::ColumnHeader, "Size");
+    assert_eq!(names(&w), ["Scans", "small.txt", "big.pdf"]);
+    press(&mut w, egui::Role::ColumnHeader, "Size");
+    assert_eq!(names(&w), ["Scans", "big.pdf", "small.txt"]);
+    button(&mut w, "Icons");
+
+    // The menu: Select all, and a new folder.
+    button(&mut w, "More");
+    button(&mut w, "Select all");
+    assert_eq!(chosen(&w).len(), 3);
+    button(&mut w, "Clear");
+    button(&mut w, "More");
+    button(&mut w, "New folder");
+    answer(&mut w, "Letters", "Create");
+    assert!(root.join("Letters").is_dir());
+
+    // The right button ticks what is under it, and its menu is about that.
+    line_click(&mut w, "Scans", egui::Modifiers::NONE);
+    right_click(&mut w, "small.txt");
+    assert_eq!(chosen(&w), vec![root.join("small.txt")]);
+    button(&mut w, "Move to Trash");
+    assert!(shows(&w, "Move “small.txt” to the Trash?"), "{:?}", painted(&w));
+    button(&mut w, "Move");
+    wait_for_the_bin(&mut w);
+    assert!(!root.join("small.txt").exists() && root.join("Scans").is_dir());
+    right_click(&mut w, "Scans");
+    button(&mut w, "Open");
+    assert_eq!(w.state().browser.as_ref().unwrap().cwd(), root.join("Scans"));
+    assert!(chosen(&w).is_empty());
 }
 
 #[test]

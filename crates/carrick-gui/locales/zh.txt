@@ -181,6 +181,15 @@ Could not cancel that transfer: {0}
 Could not change how Carrick starts: {0}
 = 无法更改 Carrick 的启动方式：{0}
 
+Could not create it: {0}
+= 无法创建：{0}
+
+Could not move it to the Recycle Bin: {0}
+= 无法移到回收站：{0}
+
+Could not move it to the Trash: {0}
+= 无法移到回收站：{0}
+
 Could not open {0}: {1}
 = 无法打开 {0}：{1}
 
@@ -189,6 +198,9 @@ Could not read that transfer: {0}
 
 Could not read the list of transfers: {0}
 = 无法读取传输列表：{0}
+
+Could not rename it: {0}
+= 无法重命名：{0}
 
 Could not save the report: {0}
 = 无法保存报告：{0}
@@ -199,8 +211,17 @@ Could not save the settings: {0}
 Could not update: {0}
 = 无法更新：{0}
 
+Create
+= 创建
+
 Dark
 = 深色
+
+Date modified
+= 修改日期
+
+Delete
+= 删除
 
 Desktop
 = 桌面
@@ -238,9 +259,6 @@ Downloads
 Downloads it, checks its signature, and installs it when no transfer is running; the window opens again
 = 下载、校验签名，并在没有传输进行时安装；窗口会重新打开
 
-Drives
-= 驱动器
-
 Drop files or a folder here
 = 将文件或文件夹拖到这里
 
@@ -256,6 +274,12 @@ Everything is here. Still passing pieces to other receivers; Ctrl+C stops.
 Failed: {0}
 = 失败：{0}
 
+File
+= 文件
+
+File folder
+= 文件夹
+
 Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext.
 = 已经存在且完全相同的文件不会传输。“两个都保留”会把新文件保存在旧文件旁边，命名为 name (2).ext。
 
@@ -264,6 +288,9 @@ Files cannot be added to that send: its record is gone.
 
 Finished
 = 已完成
+
+Folder
+= 文件夹
 
 Folders used lately
 = 最近使用的文件夹
@@ -294,6 +321,9 @@ History
 
 Home
 = 主目录
+
+Icons
+= 图标
 
 If a file already exists:
 = 如果文件已存在：
@@ -373,6 +403,9 @@ Licence
 Light
 = 浅色
 
+List
+= 列表
+
 Look for new versions
 = 检查新版本
 
@@ -388,11 +421,47 @@ Looking for the sender again (attempt {0})…
 Looking for the sender…
 = 正在寻找发送方…
 
-Modified
-= 修改时间
+More
+= 更多
+
+Move
+= 移动
+
+Move to Trash
+= 移到回收站
+
+Move {0} items to the Recycle Bin?
+= 将 {0} 个项目移到回收站？
+
+Move {0} items to the Trash?
+= 将 {0} 个项目移到回收站？
+
+Move “{0}” to the Recycle Bin?
+= 将“{0}”移到回收站？
+
+Move “{0}” to the Trash?
+= 将“{0}”移到回收站？
+
+Moving to the Recycle Bin…
+= 正在移到回收站…
+
+Moving to the Trash…
+= 正在移到回收站…
 
 Music
 = 音乐
+
+Name
+= 名称
+
+Name of the new folder
+= 新文件夹的名称
+
+New folder
+= 新建文件夹
+
+New name
+= 新名称
 
 No direct path was found yet, so it started through the relay; Carrick keeps looking and moves over by itself if one appears.
 = 暂时没有找到直连路径，所以先通过中继开始；Carrick 会继续寻找，一旦找到就会自动切换。
@@ -447,6 +516,9 @@ On the other computer, open Carrick, choose Receive and paste this long code:
 
 Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.
 = 仅当重启或断电中断了传输时：Carrick 会最小化打开并继续传输，或通知你。否则不会启动。
+
+Open
+= 打开
 
 Open Carrick to resume{0}.
 = 打开 Carrick 以继续{0}。
@@ -505,9 +577,6 @@ Preparing: {0} of {1}
 Privacy
 = 隐私
 
-Quick
-= 快速访问
-
 Quit Carrick
 = 退出 Carrick
 
@@ -535,6 +604,9 @@ Receiving {0}
 Recent folders
 = 最近的文件夹
 
+Refresh
+= 刷新
+
 Relay
 = 中继
 
@@ -543,6 +615,9 @@ Remove
 
 Remove from list
 = 从列表中移除
+
+Rename
+= 重命名
 
 Replace them
 = 替换
@@ -631,6 +706,9 @@ Some files already exist with different content: it is waiting for an answer the
 Someone already has everything; nobody else can come for it after
 = 已有人全部收到；之后其他人将无法再接收
 
+Sort
+= 排序
+
 Start receiving
 = 开始接收
 
@@ -685,6 +763,9 @@ Takes them off this list; History keeps them
 Terminal
 = 终端
 
+That name cannot be used. It cannot be empty or have any of these: {0}
+= 不能使用该名称。名称不能为空，也不能包含以下字符：{0}
+
 That transfer can no longer be resumed: its record is gone.
 = 该传输已无法继续：它的记录已不存在。
 
@@ -721,6 +802,9 @@ The window hides and the transfers carry on. Carrick's icon stays next to the cl
 The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.
 = 代码中的单词来自电子前哨基金会（Electronic Frontier Foundation）的 EFF Large Wordlist for Passphrases，采用 CC BY 3.0 US 许可。Carrick 使用时去掉了其中四个带连字符的单词。
 
+There is already something with that name here.
+= 这里已有同名的项目。
+
 They carry on where they were{0}.
 = 它们会从中断处继续{0}。
 
@@ -738,6 +822,9 @@ This folder no longer exists: {0}
 
 This is the newest version.
 = 这是最新版本。
+
+This place has no Recycle Bin, so it was not deleted.
+= 此位置没有回收站，因此没有删除。
 
 Through a relay
 = 经过中继
@@ -759,6 +846,9 @@ Transfers shown in History
 
 Travelled
 = 已传输
+
+Type
+= 类型
 
 Type or paste the four words the sender sees, or the long code.
 = 输入或粘贴发送方看到的四个单词，或长代码。
@@ -897,6 +987,9 @@ yesterday
 
 {0} days ago
 = {0} 天前
+
+{0} file
+= {0} 文件
 
 {0} files
 = {0} 个文件

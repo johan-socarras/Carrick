@@ -40,7 +40,7 @@ section = "net"
 priority = "optional"
 depends = "$auto"
 # The window loads these when it opens; the terminal command needs none of them.
-recommends = "libxkbcommon-x11-0, libvulkan1, mesa-vulkan-drivers, xdg-desktop-portal"
+recommends = "libxkbcommon-x11-0, libvulkan1, mesa-vulkan-drivers, xdg-desktop-portal, libglib2.0-bin"
 assets = [
     ["target/release/carrick", "usr/bin/", "755"],
     ["target/release/carrick-gui", "usr/bin/", "755"],

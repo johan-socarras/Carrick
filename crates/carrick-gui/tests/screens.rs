@@ -16,7 +16,7 @@ use common::*;
 use eframe::egui;
 use egui_kittest::{kittest::Queryable, Harness};
 use carrick_core::home::Home;
-use carrick_gui::{job::Phase, App, Settings};
+use carrick_gui::{explorer::Look, job::Phase, App, Settings};
 
 fn folder() -> PathBuf {
     let dir = std::env::var_os("CARRICK_SCREENS")
@@ -279,7 +279,8 @@ fn terminal_receive(home: &Home, dest: &Path) -> carrick_core::running::Claim {
 }
 
 
-/// "Choose in PC", with a folder and a file ticked, on made-up folders.
+/// "Choose in PC", with a folder and a file ticked, on made-up folders: as in
+/// Windows and as in Ubuntu, in icons and in lines, and what it asks.
 #[test]
 #[ignore]
 fn choose_in_pc_to_an_image() {
@@ -288,18 +289,39 @@ fn choose_in_pc_to_an_image() {
     std::fs::create_dir_all(root.join("Store reports")).unwrap();
     std::fs::create_dir_all(root.join("Scans")).unwrap();
     std::fs::write(root.join("Store reports/week 49.pdf"), vec![0; 1_200_000]).unwrap();
-    std::fs::write(root.join("Inventory December.xlsx"), vec![0; 420_000]).unwrap();
-    std::fs::write(root.join("Notes.txt"), b"notes").unwrap();
-    for theme in [egui::Theme::Dark, egui::Theme::Light] {
-        let mut w = drawable(&tmp.path().join(format!("home-{theme:?}")), theme);
-        w.state_mut().browser = Some(carrick_gui::browser::Browser::new(Some(root.clone())));
-        settle(&mut w);
-        let ctx = w.ctx.clone();
-        let browser = w.state_mut().browser.as_mut().unwrap();
-        browser.set_picked(&root.join("Store reports"), true, true, &ctx);
-        browser.set_picked(&root.join("Inventory December.xlsx"), false, true, &ctx);
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        shoot(&mut w, &format!("20-choose-in-pc-{theme:?}").to_lowercase());
+    for (name, size) in [
+        ("Inventory December.xlsx", 420_000),
+        ("Budget 2027.xlsx", 88_000),
+        ("Meeting notes with a name too long for two lines of an icon.docx", 24_000),
+        ("Store tour.mp4", 7_340_032),
+        ("Notes.txt", 5),
+    ] {
+        std::fs::write(root.join(name), vec![0; size]).unwrap();
+    }
+    for look in [Look::Windows, Look::Ubuntu] {
+        for theme in [egui::Theme::Dark, egui::Theme::Light] {
+            let mut w = drawable(&tmp.path().join(format!("home-{look:?}-{theme:?}")), theme);
+            let mut browser = carrick_gui::browser::Browser::new(Some(root.clone()));
+            browser.look = look;
+            browser.set_picked(&root.join("Store reports"), true, true, &w.ctx);
+            browser.set_picked(&root.join("Inventory December.xlsx"), false, true, &w.ctx);
+            w.state_mut().browser = Some(browser);
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let named = |w: &mut Window, what: &str| {
+                shoot(w, &format!("20-choose-in-pc-{look:?}-{theme:?}{what}").to_lowercase());
+            };
+            named(&mut w, "");
+            if look == Look::Ubuntu {
+                button(&mut w, "More");
+                named(&mut w, "-menu");
+                button(&mut w, "Refresh");
+                button(&mut w, "List");
+                named(&mut w, "-list");
+            } else {
+                button(&mut w, "Delete");
+                named(&mut w, "-delete");
+            }
+        }
     }
 }
 

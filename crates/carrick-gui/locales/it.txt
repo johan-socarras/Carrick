@@ -181,6 +181,15 @@ Could not cancel that transfer: {0}
 Could not change how Carrick starts: {0}
 = Impossibile cambiare l’avvio di Carrick: {0}
 
+Could not create it: {0}
+= Impossibile crearlo: {0}
+
+Could not move it to the Recycle Bin: {0}
+= Impossibile spostarlo nel Cestino: {0}
+
+Could not move it to the Trash: {0}
+= Impossibile spostarlo nel cestino: {0}
+
 Could not open {0}: {1}
 = Impossibile aprire {0}: {1}
 
@@ -189,6 +198,9 @@ Could not read that transfer: {0}
 
 Could not read the list of transfers: {0}
 = Impossibile leggere l’elenco dei trasferimenti: {0}
+
+Could not rename it: {0}
+= Impossibile rinominarlo: {0}
 
 Could not save the report: {0}
 = Impossibile salvare il rapporto: {0}
@@ -199,8 +211,17 @@ Could not save the settings: {0}
 Could not update: {0}
 = Impossibile aggiornare: {0}
 
+Create
+= Crea
+
 Dark
 = Scuro
+
+Date modified
+= Ultima modifica
+
+Delete
+= Elimina
 
 Desktop
 = Desktop
@@ -238,9 +259,6 @@ Downloads
 Downloads it, checks its signature, and installs it when no transfer is running; the window opens again
 = Lo scarica, ne verifica la firma e lo installa quando non ci sono trasferimenti in corso; la finestra si riapre
 
-Drives
-= Unità
-
 Drop files or a folder here
 = Trascina qui file o una cartella
 
@@ -256,6 +274,12 @@ Everything is here. Still passing pieces to other receivers; Ctrl+C stops.
 Failed: {0}
 = Non riuscito: {0}
 
+File
+= File
+
+File folder
+= Cartella di file
+
 Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext.
 = I file già presenti e identici non viaggiano mai. «Tieni entrambi» salva quello in arrivo accanto al vecchio, come nome (2).ext.
 
@@ -264,6 +288,9 @@ Files cannot be added to that send: its record is gone.
 
 Finished
 = Terminati
+
+Folder
+= Cartella
 
 Folders used lately
 = Cartelle usate di recente
@@ -294,6 +321,9 @@ History
 
 Home
 = Home
+
+Icons
+= Icone
 
 If a file already exists:
 = Se un file esiste già:
@@ -373,6 +403,9 @@ Licence
 Light
 = Chiaro
 
+List
+= Elenco
+
 Look for new versions
 = Cerca nuove versioni
 
@@ -388,11 +421,47 @@ Looking for the sender again (attempt {0})…
 Looking for the sender…
 = Cerco il mittente…
 
-Modified
-= Modificato
+More
+= Altro
+
+Move
+= Sposta
+
+Move to Trash
+= Sposta nel cestino
+
+Move {0} items to the Recycle Bin?
+= Spostare 1 elemento nel Cestino? | Spostare {0} elementi nel Cestino?
+
+Move {0} items to the Trash?
+= Spostare 1 elemento nel cestino? | Spostare {0} elementi nel cestino?
+
+Move “{0}” to the Recycle Bin?
+= Spostare “{0}” nel Cestino?
+
+Move “{0}” to the Trash?
+= Spostare “{0}” nel cestino?
+
+Moving to the Recycle Bin…
+= Spostamento nel Cestino…
+
+Moving to the Trash…
+= Spostamento nel cestino…
 
 Music
 = Musica
+
+Name
+= Nome
+
+Name of the new folder
+= Nome della nuova cartella
+
+New folder
+= Nuova cartella
+
+New name
+= Nuovo nome
 
 No direct path was found yet, so it started through the relay; Carrick keeps looking and moves over by itself if one appears.
 = Non è ancora stato trovato un percorso diretto, quindi è partito tramite il relay; Carrick continua a cercare e passa da solo se ne compare uno.
@@ -447,6 +516,9 @@ On the other computer, open Carrick, choose Receive and paste this long code:
 
 Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.
 = Solo quando un riavvio o un’interruzione di corrente ha interrotto un trasferimento: Carrick si apre ridotto a icona e lo riprende, o ti avvisa. Altrimenti non si avvia.
+
+Open
+= Apri
 
 Open Carrick to resume{0}.
 = Apri Carrick per riprendere{0}.
@@ -505,9 +577,6 @@ Preparing: {0} of {1}
 Privacy
 = Privacy
 
-Quick
-= Accesso rapido
-
 Quit Carrick
 = Esci da Carrick
 
@@ -535,6 +604,9 @@ Receiving {0}
 Recent folders
 = Cartelle recenti
 
+Refresh
+= Aggiorna
+
 Relay
 = Relay
 
@@ -543,6 +615,9 @@ Remove
 
 Remove from list
 = Rimuovi dall’elenco
+
+Rename
+= Rinomina
 
 Replace them
 = Sostituiscili
@@ -631,6 +706,9 @@ Some files already exist with different content: it is waiting for an answer the
 Someone already has everything; nobody else can come for it after
 = Qualcuno ha già tutto; dopo nessun altro potrà riceverlo
 
+Sort
+= Ordina
+
 Start receiving
 = Inizia a ricevere
 
@@ -685,6 +763,9 @@ Takes them off this list; History keeps them
 Terminal
 = Terminale
 
+That name cannot be used. It cannot be empty or have any of these: {0}
+= Questo nome non si può usare. Non può essere vuoto né contenere uno di questi: {0}
+
 That transfer can no longer be resumed: its record is gone.
 = Quel trasferimento non può più essere ripreso: il suo registro non c’è più.
 
@@ -721,6 +802,9 @@ The window hides and the transfers carry on. Carrick's icon stays next to the cl
 The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.
 = Le parole dei codici vengono dalla EFF Large Wordlist for Passphrases, della Electronic Frontier Foundation, con licenza CC BY 3.0 US. Carrick la usa senza le sue quattro parole con il trattino.
 
+There is already something with that name here.
+= Qui c’è già qualcosa con questo nome.
+
 They carry on where they were{0}.
 = Riprendono da dove erano{0}.
 
@@ -738,6 +822,9 @@ This folder no longer exists: {0}
 
 This is the newest version.
 = Questa è la versione più recente.
+
+This place has no Recycle Bin, so it was not deleted.
+= Qui non c’è il Cestino, quindi non è stato eliminato.
 
 Through a relay
 = Tramite un relay
@@ -759,6 +846,9 @@ Transfers shown in History
 
 Travelled
 = Trasmessi
+
+Type
+= Tipo
 
 Type or paste the four words the sender sees, or the long code.
 = Scrivi o incolla le quattro parole che vede il mittente, o il codice lungo.
@@ -897,6 +987,9 @@ yesterday
 
 {0} days ago
 = 1 giorno fa | {0} giorni fa
+
+{0} file
+= File {0}
 
 {0} files
 = 1 file | {0} file

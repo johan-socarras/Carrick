@@ -181,6 +181,15 @@ Could not cancel that transfer: {0}
 Could not change how Carrick starts: {0}
 = Не удалось изменить запуск Carrick: {0}
 
+Could not create it: {0}
+= Не удалось создать: {0}
+
+Could not move it to the Recycle Bin: {0}
+= Не удалось переместить в корзину: {0}
+
+Could not move it to the Trash: {0}
+= Не удалось переместить в корзину: {0}
+
 Could not open {0}: {1}
 = Не удалось открыть {0}: {1}
 
@@ -189,6 +198,9 @@ Could not read that transfer: {0}
 
 Could not read the list of transfers: {0}
 = Не удалось прочитать список передач: {0}
+
+Could not rename it: {0}
+= Не удалось переименовать: {0}
 
 Could not save the report: {0}
 = Не удалось сохранить отчёт: {0}
@@ -199,8 +211,17 @@ Could not save the settings: {0}
 Could not update: {0}
 = Не удалось обновить: {0}
 
+Create
+= Создать
+
 Dark
 = Тёмная
+
+Date modified
+= Дата изменения
+
+Delete
+= Удалить
 
 Desktop
 = Рабочий стол
@@ -238,9 +259,6 @@ Downloads
 Downloads it, checks its signature, and installs it when no transfer is running; the window opens again
 = Скачивает, проверяет подпись и устанавливает, когда нет передач; окно откроется снова
 
-Drives
-= Диски
-
 Drop files or a folder here
 = Перетащите сюда файлы или папку
 
@@ -256,6 +274,12 @@ Everything is here. Still passing pieces to other receivers; Ctrl+C stops.
 Failed: {0}
 = Ошибка: {0}
 
+File
+= Файл
+
+File folder
+= Папка с файлами
+
 Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext.
 = Файлы, которые уже здесь и совпадают, не передаются. «Оставить оба» сохраняет новый рядом со старым как имя (2).ext.
 
@@ -264,6 +288,9 @@ Files cannot be added to that send: its record is gone.
 
 Finished
 = Завершённые
+
+Folder
+= Папка
 
 Folders used lately
 = Недавно использованные папки
@@ -294,6 +321,9 @@ History
 
 Home
 = Домашняя папка
+
+Icons
+= Значки
 
 If a file already exists:
 = Если файл уже существует:
@@ -373,6 +403,9 @@ Licence
 Light
 = Светлая
 
+List
+= Список
+
 Look for new versions
 = Искать новые версии
 
@@ -388,11 +421,47 @@ Looking for the sender again (attempt {0})…
 Looking for the sender…
 = Поиск отправителя…
 
-Modified
-= Изменён
+More
+= Ещё
+
+Move
+= Переместить
+
+Move to Trash
+= Переместить в корзину
+
+Move {0} items to the Recycle Bin?
+= Переместить {0} элемент в корзину? | Переместить {0} элемента в корзину? | Переместить {0} элементов в корзину?
+
+Move {0} items to the Trash?
+= Переместить {0} элемент в корзину? | Переместить {0} элемента в корзину? | Переместить {0} элементов в корзину?
+
+Move “{0}” to the Recycle Bin?
+= Переместить «{0}» в корзину?
+
+Move “{0}” to the Trash?
+= Переместить «{0}» в корзину?
+
+Moving to the Recycle Bin…
+= Перемещение в корзину…
+
+Moving to the Trash…
+= Перемещение в корзину…
 
 Music
 = Музыка
+
+Name
+= Имя
+
+Name of the new folder
+= Имя новой папки
+
+New folder
+= Новая папка
+
+New name
+= Новое имя
 
 No direct path was found yet, so it started through the relay; Carrick keeps looking and moves over by itself if one appears.
 = Прямой путь пока не найден, поэтому передача началась через ретранслятор; Carrick продолжает искать и сам перейдёт, если путь появится.
@@ -447,6 +516,9 @@ On the other computer, open Carrick, choose Receive and paste this long code:
 
 Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.
 = Только если перезагрузка или отключение питания прервали передачу: Carrick откроется свёрнутым и продолжит её или сообщит вам. Иначе он не запускается.
+
+Open
+= Открыть
 
 Open Carrick to resume{0}.
 = Откройте Carrick, чтобы продолжить{0}.
@@ -505,9 +577,6 @@ Preparing: {0} of {1}
 Privacy
 = Конфиденциальность
 
-Quick
-= Быстрый доступ
-
 Quit Carrick
 = Выйти из Carrick
 
@@ -535,6 +604,9 @@ Receiving {0}
 Recent folders
 = Недавние папки
 
+Refresh
+= Обновить
+
 Relay
 = Ретранслятор
 
@@ -543,6 +615,9 @@ Remove
 
 Remove from list
 = Убрать из списка
+
+Rename
+= Переименовать
 
 Replace them
 = Заменить
@@ -631,6 +706,9 @@ Some files already exist with different content: it is waiting for an answer the
 Someone already has everything; nobody else can come for it after
 = Кто-то уже получил всё; после этого больше никто не сможет получить
 
+Sort
+= Сортировать
+
 Start receiving
 = Начать приём
 
@@ -685,6 +763,9 @@ Takes them off this list; History keeps them
 Terminal
 = Терминал
 
+That name cannot be used. It cannot be empty or have any of these: {0}
+= Это имя нельзя использовать. Оно не может быть пустым и содержать эти знаки: {0}
+
 That transfer can no longer be resumed: its record is gone.
 = Эту передачу уже нельзя продолжить: её запись пропала.
 
@@ -721,6 +802,9 @@ The window hides and the transfers carry on. Carrick's icon stays next to the cl
 The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.
 = Слова кодов взяты из EFF Large Wordlist for Passphrases от Electronic Frontier Foundation по лицензии CC BY 3.0 US. Carrick использует его без четырёх слов с дефисом.
 
+There is already something with that name here.
+= Здесь уже есть что-то с таким именем.
+
 They carry on where they were{0}.
 = Они продолжаются с того же места{0}.
 
@@ -738,6 +822,9 @@ This folder no longer exists: {0}
 
 This is the newest version.
 = Это самая новая версия.
+
+This place has no Recycle Bin, so it was not deleted.
+= Здесь нет корзины, поэтому ничего не удалено.
 
 Through a relay
 = Через ретранслятор
@@ -759,6 +846,9 @@ Transfers shown in History
 
 Travelled
 = Передано
+
+Type
+= Тип
 
 Type or paste the four words the sender sees, or the long code.
 = Введите или вставьте четыре слова, которые видит отправитель, или длинный код.
@@ -897,6 +987,9 @@ yesterday
 
 {0} days ago
 = {0} день назад | {0} дня назад | {0} дней назад
+
+{0} file
+= Файл {0}
 
 {0} files
 = {0} файл | {0} файла | {0} файлов

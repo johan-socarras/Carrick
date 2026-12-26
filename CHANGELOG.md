@@ -5,6 +5,20 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [Unreleased]
+
+### Added
+
+- **Choose in PC…** can make a new folder, rename, order by name, date, type
+  or size, and delete: always to the Recycle Bin or the Trash, after asking.
+  Where there is none, as on a network drive, nothing is deleted.
+
+### Changed
+
+- **Choose in PC…** looks like the file explorer of the system: File Explorer
+  on Windows, and Files, with large icons or a list, on Ubuntu. It looks the
+  same in the Classic and Terminal styles.
+
 ## [0.6.0] - 2026-12-24
 
 ### Added

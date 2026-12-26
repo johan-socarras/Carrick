@@ -379,6 +379,14 @@ pub fn apply(ctx: &egui::Context, chosen: Option<Lang>, system: bool) {
             }
         }
     }
+    // The file browser's own letters, those of the system's explorer, with
+    // the window's behind them for what they lack.
+    let mut explorer = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
+    if let Some(bytes) = crate::explorer::system_font().and_then(|p| std::fs::read(p).ok()) {
+        fonts.font_data.insert(crate::explorer::FONT.into(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
+        explorer.insert(0, crate::explorer::FONT.into());
+    }
+    fonts.families.insert(egui::FontFamily::Name(crate::explorer::FONT.into()), explorer);
     ctx.set_fonts(fonts);
 }
 

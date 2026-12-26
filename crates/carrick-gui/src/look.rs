@@ -334,6 +334,11 @@ fn gradient_button(ui: &mut Ui, enabled: bool, text: RichText, min_size: egui::V
         let label = text.text().to_string();
         return terminal_button(ui, enabled, &label, true, None, vec2(0.0, min_size.y.min(34.0)), false);
     }
+    gradient_painted(ui, enabled, text, min_size)
+}
+
+/// The gradient button of the Classic style.
+fn gradient_painted(ui: &mut Ui, enabled: bool, text: RichText, min_size: egui::Vec2) -> Response {
     let dark = ui.visuals().dark_mode;
     // Disabled, the gradient pales. White on that pale blue cannot be read on
     // a light window, so the words turn the dark blue of the code there.
@@ -361,10 +366,12 @@ fn gradient_button(ui: &mut Ui, enabled: bool, text: RichText, min_size: egui::V
     .inner
 }
 
-/// A main button that looks disabled while `enabled` is false but still
-/// answers a press, so the caller can say what is missing.
+/// The main button of the file browser: it looks disabled while `enabled` is
+/// false but still answers a press, so the caller can say what is missing.
+/// Always as in the Classic style: the browser looks like the system's own in
+/// both styles.
 pub fn gradient_pressable(ui: &mut Ui, enabled: bool, text: &str, min_size: egui::Vec2) -> (Response, bool) {
-    let response = gradient_button(ui, enabled, RichText::new(text), min_size);
+    let response = gradient_painted(ui, enabled, RichText::new(text), min_size);
     let pressed_anyway = !enabled
         && ui.input(|i| i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| response.rect.contains(p)));
     (response, pressed_anyway)

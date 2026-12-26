@@ -6,12 +6,14 @@
 
 pub mod app;
 pub mod browser;
+pub mod explorer;
 pub mod fmt;
 pub mod i18n;
 pub mod job;
 mod look;
 pub mod prefs;
 mod titlebar;
+pub mod trash;
 pub mod updater;
 
 pub use app::{App, Screen, Settings};

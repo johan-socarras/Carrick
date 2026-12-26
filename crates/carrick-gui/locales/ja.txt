@@ -181,6 +181,15 @@ Could not cancel that transfer: {0}
 Could not change how Carrick starts: {0}
 = Carrick の起動方法を変更できませんでした：{0}
 
+Could not create it: {0}
+= 作成できませんでした: {0}
+
+Could not move it to the Recycle Bin: {0}
+= ごみ箱に移動できませんでした: {0}
+
+Could not move it to the Trash: {0}
+= ゴミ箱に移動できませんでした: {0}
+
 Could not open {0}: {1}
 = {0} を開けませんでした：{1}
 
@@ -189,6 +198,9 @@ Could not read that transfer: {0}
 
 Could not read the list of transfers: {0}
 = 転送の一覧を読み込めませんでした：{0}
+
+Could not rename it: {0}
+= 名前を変更できませんでした: {0}
 
 Could not save the report: {0}
 = レポートを保存できませんでした: {0}
@@ -199,8 +211,17 @@ Could not save the settings: {0}
 Could not update: {0}
 = 更新できませんでした：{0}
 
+Create
+= 作成
+
 Dark
 = ダーク
+
+Date modified
+= 更新日時
+
+Delete
+= 削除
 
 Desktop
 = デスクトップ
@@ -238,9 +259,6 @@ Downloads
 Downloads it, checks its signature, and installs it when no transfer is running; the window opens again
 = ダウンロードして署名を確認し、転送がないときにインストールします。ウィンドウはもう一度開きます
 
-Drives
-= ドライブ
-
 Drop files or a folder here
 = ここにファイルかフォルダーをドロップ
 
@@ -256,6 +274,12 @@ Everything is here. Still passing pieces to other receivers; Ctrl+C stops.
 Failed: {0}
 = 失敗：{0}
 
+File
+= ファイル
+
+File folder
+= ファイル フォルダー
+
 Files already here and identical never travel. Keep both saves the incoming one beside the old, as name (2).ext.
 = すでにあって同じ内容のファイルは転送されません。「両方残す」は届いたファイルを古いものの隣に 名前 (2).拡張子 として保存します。
 
@@ -264,6 +288,9 @@ Files cannot be added to that send: its record is gone.
 
 Finished
 = 完了
+
+Folder
+= フォルダー
 
 Folders used lately
 = 最近使ったフォルダー
@@ -294,6 +321,9 @@ History
 
 Home
 = ホーム
+
+Icons
+= アイコン
 
 If a file already exists:
 = ファイルがすでにある場合：
@@ -373,6 +403,9 @@ Licence
 Light
 = ライト
 
+List
+= リスト
+
 Look for new versions
 = 新しいバージョンを確認
 
@@ -388,11 +421,47 @@ Looking for the sender again (attempt {0})…
 Looking for the sender…
 = 送信者を探しています…
 
-Modified
-= 更新日
+More
+= その他
+
+Move
+= 移動
+
+Move to Trash
+= ゴミ箱に移動
+
+Move {0} items to the Recycle Bin?
+= {0} 個の項目をごみ箱に移動しますか？
+
+Move {0} items to the Trash?
+= {0} 個の項目をゴミ箱に移動しますか？
+
+Move “{0}” to the Recycle Bin?
+= 「{0}」をごみ箱に移動しますか？
+
+Move “{0}” to the Trash?
+= 「{0}」をゴミ箱に移動しますか？
+
+Moving to the Recycle Bin…
+= ごみ箱に移動しています…
+
+Moving to the Trash…
+= ゴミ箱に移動しています…
 
 Music
 = ミュージック
+
+Name
+= 名前
+
+Name of the new folder
+= 新しいフォルダーの名前
+
+New folder
+= 新しいフォルダー
+
+New name
+= 新しい名前
 
 No direct path was found yet, so it started through the relay; Carrick keeps looking and moves over by itself if one appears.
 = まだ直接の経路が見つからないので、リレー経由で始めました。Carrick は探し続け、見つかれば自動で切り替えます。
@@ -447,6 +516,9 @@ On the other computer, open Carrick, choose Receive and paste this long code:
 
 Only when a restart or a power cut interrupted a transfer: Carrick opens minimized and resumes it, or tells you. Otherwise it does not start.
 = 再起動や停電で転送が中断されたときだけ、Carrick は最小化して開き、転送を再開するかお知らせします。それ以外は起動しません。
+
+Open
+= 開く
 
 Open Carrick to resume{0}.
 = Carrick を開いて再開してください{0}。
@@ -505,9 +577,6 @@ Preparing: {0} of {1}
 Privacy
 = プライバシー
 
-Quick
-= クイック アクセス
-
 Quit Carrick
 = Carrick を終了
 
@@ -535,6 +604,9 @@ Receiving {0}
 Recent folders
 = 最近のフォルダー
 
+Refresh
+= 最新の情報に更新
+
 Relay
 = リレー
 
@@ -543,6 +615,9 @@ Remove
 
 Remove from list
 = 一覧から外す
+
+Rename
+= 名前の変更
 
 Replace them
 = 置き換える
@@ -631,6 +706,9 @@ Some files already exist with different content: it is waiting for an answer the
 Someone already has everything; nobody else can come for it after
 = すでに誰かがすべて受け取りました。このあとは誰も受け取れなくなります
 
+Sort
+= 並べ替え
+
 Start receiving
 = 受信を開始
 
@@ -685,6 +763,9 @@ Takes them off this list; History keeps them
 Terminal
 = ターミナル
 
+That name cannot be used. It cannot be empty or have any of these: {0}
+= その名前は使えません。空にはできず、次の文字も使えません: {0}
+
 That transfer can no longer be resumed: its record is gone.
 = その転送はもう再開できません：記録がなくなっています。
 
@@ -721,6 +802,9 @@ The window hides and the transfers carry on. Carrick's icon stays next to the cl
 The words in the codes come from the EFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation, licensed under CC BY 3.0 US. Carrick uses it without its four hyphenated words.
 = コードの単語は Electronic Frontier Foundation の EFF Large Wordlist for Passphrases（CC BY 3.0 US ライセンス）から取っています。Carrick はハイフンを含む 4 語を除いて使っています。
 
+There is already something with that name here.
+= ここには同じ名前のものがすでにあります。
+
 They carry on where they were{0}.
 = 中断したところから続きます{0}。
 
@@ -738,6 +822,9 @@ This folder no longer exists: {0}
 
 This is the newest version.
 = これが最新のバージョンです。
+
+This place has no Recycle Bin, so it was not deleted.
+= この場所にはごみ箱がないため、削除しませんでした。
 
 Through a relay
 = リレー経由
@@ -759,6 +846,9 @@ Transfers shown in History
 
 Travelled
 = 転送量
+
+Type
+= 種類
 
 Type or paste the four words the sender sees, or the long code.
 = 送信者に表示されている 4 つの単語か、長いコードを入力または貼り付けてください。
@@ -897,6 +987,9 @@ yesterday
 
 {0} days ago
 = {0} 日前
+
+{0} file
+= {0} ファイル
 
 {0} files
 = {0} 個のファイル
