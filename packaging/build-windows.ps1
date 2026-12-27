@@ -6,7 +6,11 @@ param([switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $version = (Select-String -Path (Join-Path $repo 'Cargo.toml') -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $repo 'target' }
+# Wherever cargo builds on this computer: its config or CARGO_TARGET_DIR may move it.
+Push-Location $repo  # cargo reads its config from the current folder
+try { $target = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).target_directory }
+finally { Pop-Location }
+if (-not $target) { throw 'cargo metadata failed' }
 $bin = Join-Path $target 'release'
 # Built output stays with the build, out of the source tree.
 $dist = Join-Path $target 'dist'
