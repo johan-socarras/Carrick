@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use iroh::{
     address_lookup::MemoryLookup,
     endpoint::{presets, Connection},
-    Endpoint, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey, Watcher,
+    Endpoint, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr, Watcher,
 };
 use iroh_relay::{
     quic::{QuicClient, QUIC_ADDR_DISC_CLOSE_CODE, QUIC_ADDR_DISC_CLOSE_REASON},
@@ -241,12 +241,26 @@ pub async fn wait_online(endpoint: &Endpoint, opts: &NetOptions, limit: Duration
 }
 
 /// Calls `report` whenever data on this connection switches between a
-/// direct path and the relay, for as long as the handle lives.
-pub(crate) fn watch_route(conn: Connection, report: impl Fn(Route) + Send + 'static) -> AbortOnDropHandle<()> {
+/// direct path and the relay, and `address` whenever a direct path goes to
+/// another address, for as long as the handle lives.
+pub(crate) fn watch_route(
+    conn: Connection,
+    report: impl Fn(Route) + Send + 'static,
+    address: impl Fn(IpAddr) + Send + 'static,
+) -> AbortOnDropHandle<()> {
     AbortOnDropHandle::new(tokio::spawn(async move {
         let mut paths = conn.paths_stream();
         let mut last = None;
+        let mut last_ip = None;
         while let Some(list) = paths.next().await {
+            let ip = (&list).into_iter().find(|p| p.is_selected()).and_then(|p| match p.remote_addr() {
+                TransportAddr::Ip(addr) => Some(addr.ip().to_canonical()),
+                _ => None,
+            });
+            if let Some(ip) = ip.filter(|_| ip != last_ip) {
+                address(ip);
+                last_ip = Some(ip);
+            }
             let relayed = (&list).into_iter().find(|p| p.is_selected()).map(|p| p.is_relay());
             if relayed.is_some() && relayed != last {
                 report(if relayed == Some(true) { Route::Relay } else { Route::Direct });

@@ -107,7 +107,7 @@ fn a_folder_goes_from_one_window_to_another() {
     let me = carrick_core::home::computer_name().expect("this computer has a name");
     for text in [
         "RECEIVED", "photos", "Started", "Ended", "Took", "Average · peak", "Size", "5 files", "Travelled", "With", &me,
-        "Route", "Direct", "Saved in", "Interruptions", "None", "Show files",
+        "Route · IP", "Direct · ", "Saved in", "Interruptions", "None", "Show files",
     ] {
         assert!(shows(&receiver, text), "{text} is not in the history: {:?}", painted(&receiver));
     }
@@ -143,6 +143,29 @@ fn a_folder_goes_from_one_window_to_another() {
     assert_eq!(sender.state().opened.as_deref(), Some(source.as_path()));
 }
 
+/// "Send anonymously" goes with one send, whose card says so, and is off
+/// again for the next; History shows no address for what came that way.
+#[test]
+fn a_send_can_be_anonymous() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let home_dir = tmp.path().join("home");
+    let mut w = window(&home_dir, offline());
+    w.state_mut().send.paths = vec![source];
+    w.state_mut().send.ticket = true;
+    settle(&mut w);
+    assert!(!w.state().send.anonymous, "off unless asked");
+    w.query_all_by_label(carrick_gui::app::SEND_ANONYMOUSLY).next().unwrap().click();
+    settle(&mut w);
+    assert!(w.state().send.anonymous);
+    button(&mut w, "Start sending");
+    assert!(!w.state().send.anonymous, "it stayed on for the next send");
+    wait(&mut w, "the send to be offered", |app| sending(app).phase == Phase::Offering);
+    settle(&mut w);
+    assert!(shows(&w, "Anonymous: this computer's name is not sent."), "{:?}", painted(&w));
+    assert!(Home::at(&home_dir).unwrap().list().unwrap()[0].anonymous);
+}
+
 /// History shows old entries, kept by 0.4.0, with a dash where nothing was
 /// kept, and Show files says so when the folder is gone.
 #[test]
@@ -164,6 +187,7 @@ fn history_says_what_it_does_not_know_and_what_is_gone() {
         direct: Some(false),
         sources: Vec::new(),
         with: None,
+        address: None,
         peak: None,
         interruptions: None,
     };
@@ -642,6 +666,7 @@ fn receive_record(id: &str, name: &str, dest: &std::path::Path) -> Record {
         overwrite: false,
         existing: None,
         saved: vec![0],
+        anonymous: false,
     }
 }
 
@@ -797,6 +822,7 @@ fn an_unfinished_transfer_with_a_long_name_fits_and_can_be_forgotten() {
         overwrite: false,
         existing: None,
         saved: vec![0],
+        anonymous: false,
     };
     home.save(&mut record).unwrap();
 

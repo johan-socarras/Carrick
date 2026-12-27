@@ -55,6 +55,10 @@ pub struct SendOptions {
     /// Where more files to add come from while it is offered. `None`: it
     /// keeps what it was given.
     pub adds: Option<Adds>,
+    /// Do not tell receivers this computer's name, and have their Carrick
+    /// write down neither it nor this computer's address. The copy still goes
+    /// directly when it can.
+    pub anonymous: bool,
 }
 
 /// Files to add to a send while it runs: whoever shows the send keeps one
@@ -481,6 +485,7 @@ pub async fn send(home: &Home, opts: SendOptions, events: EventTx, stop: Cancell
         overwrite: false,
         existing: None,
         saved: Vec::new(),
+        anonymous: opts.anonymous,
     };
     home.save(&mut record)?;
 
@@ -692,6 +697,7 @@ async fn serve(
             events.clone(),
             net_watch.subscribe(),
             Some((reports.clone(), endpoint.clone())),
+            record.anonymous,
         );
         let router = Router::builder(endpoint.clone()).accept(ALPN, gate.clone()).spawn();
         let _lan = record.code.is_some().then(|| lan::answer(endpoint.clone()));

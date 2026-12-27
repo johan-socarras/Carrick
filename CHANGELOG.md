@@ -5,6 +5,19 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [0.8.0] - 2026-12-27
+
+### Added
+
+- **Send anonymously**, for one send at a time (`carrick send --anonymous`):
+  the other computer gets the word *Anonymous* instead of this one's name, and
+  its Carrick writes down neither the name nor the IP address. The copy still
+  goes directly, so the address is not hidden from the network. A receiver
+  with 0.7.0 or older shows *Anonymous* too, but if it keeps relay reports,
+  one may still hold the address.
+- **History** also shows the IP address of the other computer, unless it was
+  sent anonymously.
+
 ## [0.7.0] - 2026-12-27
 
 ### Added

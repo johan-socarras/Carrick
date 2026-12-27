@@ -634,8 +634,8 @@ Resume all
 Resume interrupted transfers by themselves
 = Unterbrochene Übertragungen selbst fortsetzen
 
-Route
-= Verbindung
+Route · IP
+= Verbindung · IP
 
 Save report…
 = Bericht speichern…
@@ -1098,3 +1098,15 @@ Don't copy
 
 The date of this computer looks wrong: copy anyway, or not?
 = Das Datum dieses Computers scheint falsch zu sein: trotzdem kopieren oder nicht?
+
+Send anonymously
+= Anonym senden
+
+The other computer's History will show neither this computer's name nor its IP address. The copy still goes directly, so the address is not hidden from the network.
+= Der Verlauf des anderen Computers zeigt weder den Namen noch die IP-Adresse dieses Computers. Die Kopie läuft weiterhin direkt, im Netzwerk bleibt die Adresse also sichtbar.
+
+Anonymous: this computer's name is not sent.
+= Anonym: Der Name dieses Computers wird nicht gesendet.
+
+Anonymous
+= Anonym

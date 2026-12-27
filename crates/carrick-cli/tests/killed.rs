@@ -48,7 +48,7 @@ async fn a_receiver_that_dies_half_way_is_noticed() {
     let net = NetOptions { relay: RelayChoice::Disabled, ..Default::default() };
     let sending = tokio::spawn({
         let (home, stop) = (home.clone(), stop.clone());
-        let opts = SendOptions { paths: vec![source.clone()], ticket: true, receivers: None, net, turn: None, adds: None };
+        let opts = SendOptions { paths: vec![source.clone()], ticket: true, receivers: None, net, turn: None, adds: None, anonymous: false };
         async move { send::send(&home, opts, tx, stop).await }
     });
     let ticket = loop {

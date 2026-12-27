@@ -256,6 +256,8 @@ pub struct JobView {
     pub reports: Vec<PathBuf>,
     /// How saving them where the person chose went, to say on the card.
     pub report_saved: Option<Result<String, String>>,
+    /// For a send: it does not say who sends.
+    pub anonymous: bool,
 }
 
 impl JobView {
@@ -288,6 +290,7 @@ impl JobView {
             added: None,
             reports: Vec::new(),
             report_saved: None,
+            anonymous: false,
         }
     }
 
@@ -316,6 +319,7 @@ impl JobView {
             total: record.total_bytes,
             code: record.code.clone(),
             dest: record.dest.clone(),
+            anonymous: record.anonymous,
             ..Self::new(kind)
         }
     }
@@ -384,9 +388,9 @@ impl JobView {
             Event::ReceiverRelayWhy { receiver, why } => {
                 self.receiver(&receiver).why = Some(why);
             }
-            // The names of the computers are for History, which the core
-            // writes.
-            Event::ReceiverName { .. } | Event::SenderName { .. } => {}
+            // The names and addresses of the computers are for History, which
+            // the core writes.
+            Event::ReceiverName { .. } | Event::SenderName { .. } | Event::ReceiverAddress { .. } | Event::SenderAddress { .. } => {}
             Event::ReceiverProgress { receiver, have, total } => {
                 self.receiver_pace.entry(receiver.clone()).or_default().add(now, have);
                 let r = self.receiver(&receiver);

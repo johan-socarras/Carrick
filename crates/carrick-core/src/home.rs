@@ -88,6 +88,11 @@ pub struct Record {
     /// as it is complete, so a stopped transfer leaves what had arrived.
     #[serde(default)]
     pub saved: Vec<u32>,
+    /// For a send: this computer's name is not told, and the other one is
+    /// asked not to write down its address. Kept so that a resumed send
+    /// stays anonymous.
+    #[serde(default)]
+    pub anonymous: bool,
 }
 
 /// What to do with an incoming file whose place in the destination is taken
@@ -129,6 +134,11 @@ pub fn computer_name() -> Option<String> {
     let name: String = name.trim().chars().filter(|c| !c.is_control()).take(64).collect();
     (!name.is_empty()).then_some(name)
 }
+
+/// What an anonymous send says instead of the computer's name. A Carrick that
+/// knows the word writes down nothing that tells who sent; an older one
+/// (0.4.1 to 0.7.0) shows it in its History like any other name.
+pub const ANONYMOUS: &str = "Anonymous";
 
 /// Carrick's data folder.
 #[derive(Debug, Clone)]
@@ -276,6 +286,7 @@ mod tests {
             overwrite: false,
             existing: None,
             saved: vec![],
+            anonymous: false,
         }
     }
 

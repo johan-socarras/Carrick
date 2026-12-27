@@ -97,7 +97,8 @@ chooses Go back.
 Each side of a transfer also tells the other, inside the encrypted
 connection, whether its network lets UDP out and by which public addresses it
 goes out, so that both can say why a transfer goes through a relay. The
-addresses are the same the other side already sees to connect.
+addresses are the same the other side already sees to connect. An anonymous
+send leaves its own out.
 
 ## What it does not protect
 
@@ -107,7 +108,12 @@ addresses are the same the other side already sees to connect.
 - **Relays and the lookup service see metadata**: IP addresses, times and
   how much is transferred. Never content. Run your own relay
   ([relay/README.md](../relay/README.md)) to keep that metadata on your side.
-- Carrick does not hide who talks to whom.
+- Carrick does not hide who talks to whom. **Send anonymously** keeps the
+  sender's name from being sent, and the receiver's Carrick from writing down
+  the sender's address in its History or in a relay report. It is not a way to
+  hide from the receiver: the two computers still connect to each other, so
+  other tools there can see the address, and an altered or older Carrick can
+  keep it.
 - Carrick does not protect files at rest, on either computer. While a
   transfer is unfinished, its verified pieces wait in a hidden
   `.carrick-<id>` folder inside the destination.

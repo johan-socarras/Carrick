@@ -105,6 +105,12 @@ enum Command {
         /// transfer stays on offer until you stop it.
         #[arg(long, value_name = "N")]
         receivers: Option<u32>,
+        /// Do not say who sends: the other computer gets the word Anonymous
+        /// instead of this one's name, and its Carrick writes down neither the
+        /// name nor the IP address. The copy still goes directly when it can.
+        /// Not with --ticket, which carries this computer's addresses.
+        #[arg(long, conflicts_with = "ticket")]
+        anonymous: bool,
     },
     /// Receive what someone is sending.
     #[command(visible_alias = "recv")]
@@ -281,12 +287,12 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
         date::ignore();
     }
     match cli.command {
-        Command::Send { paths, ticket, receivers } => {
+        Command::Send { paths, ticket, receivers, anonymous } => {
             let _awake = Awake::hold();
             let stop = stop_on_ctrl_c();
             let (tx, rx) = events::channel();
             let ui = tokio::spawn(show_labelled(rx, plain, notify, String::new(), None, stop_if_asked(&stop)));
-            let outcome = send::send(&home, SendOptions { paths, ticket, receivers, net, turn: None, adds: None }, tx, stop).await;
+            let outcome = send::send(&home, SendOptions { paths, ticket, receivers, net, turn: None, adds: None, anonymous }, tx, stop).await;
             ui.await.ok();
             finish_send(outcome, notify)
         }
@@ -855,7 +861,10 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
             }
             Event::ReceiverRelayWhy { receiver, why } => say(&bar, format!("  > {receiver}: {why}")),
             Event::ReceiverName { receiver, name } => say(&bar, format!("  > {receiver} is {name}")),
+            Event::SenderName { name } if name == carrick_core::home::ANONYMOUS => say(&bar, "Sent anonymously".to_string()),
             Event::SenderName { name } => say(&bar, format!("Sent from {name}")),
+            // For the history, which the core writes.
+            Event::ReceiverAddress { .. } | Event::SenderAddress { .. } => {}
             Event::ReceiverProgress { receiver, have, total } => {
                 let percent = (have * 100).checked_div(total).unwrap_or(100);
                 let previous = receivers.insert(receiver.clone(), percent);

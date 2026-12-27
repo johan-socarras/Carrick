@@ -24,6 +24,9 @@ With it on, a file is written only when a copy has gone through a relay for
   its ways out to the Internet, and what the firewall does with Carrick;
 - which relay was used, and when the path changed.
 
+A receive that was sent anonymously leaves no report on the receiver's
+computer.
+
 **What it does not hold:** the code or ticket, any key, or the name, size or
 content of your files.
 

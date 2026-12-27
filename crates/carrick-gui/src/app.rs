@@ -105,6 +105,8 @@ pub struct SendForm {
     /// Give a long ticket instead of a four-word code. The window no longer
     /// offers it (the words work without the Internet too); tests still use it.
     pub ticket: bool,
+    /// Do not say who sends. For the next send only: it goes back to off.
+    pub anonymous: bool,
     /// The send started last, followed on the right.
     pub current: Option<Arc<Mutex<JobView>>>,
 }
@@ -129,6 +131,9 @@ pub struct ReceiveForm {
     /// Folders received into lately, newest first, kept between runs.
     pub recent: Vec<PathBuf>,
 }
+
+/// The switch of the send form.
+pub const SEND_ANONYMOUSLY: &str = k("Send anonymously");
 
 /// How many folders "Save to" remembers.
 pub const RECENT_FOLDERS: usize = 5;
@@ -269,7 +274,7 @@ impl App {
             runtime: Some(runtime),
             screen: Screen::Home,
             mode: Mode::Send,
-            send: SendForm { paths: Vec::new(), ticket: false, current: None },
+            send: SendForm { paths: Vec::new(), ticket: false, anonymous: false, current: None },
             receive: ReceiveForm { code: String::new(), dest, existing: Existing::Ask, current: None, recent },
             jobs: Vec::new(),
             unfinished: Vec::new(),
@@ -747,6 +752,19 @@ impl App {
         // words also work between computers on the same network without the
         // Internet (see `carrick_core::lan`). The terminal keeps `--ticket`.
         ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            let title = t(SEND_ANONYMOUSLY);
+            look::switch(ui, &mut self.send.anonymous, title);
+            if ui.add(egui::Label::new(title).sense(egui::Sense::click())).clicked() {
+                self.send.anonymous = !self.send.anonymous;
+            }
+        });
+        ui.label(
+            RichText::new(t("The other computer's History will show neither this computer's name nor its IP address. The copy still goes directly, so the address is not hidden from the network."))
+                .small()
+                .color(look::weak(ui)),
+        );
+        ui.add_space(12.0);
         let missing = self.send.paths.is_empty().then_some(t("Choose files or a folder to send first."));
         if look::primary_needing(ui, missing, t("Start sending")) {
             self.start_send(ui.ctx());
@@ -756,6 +774,7 @@ impl App {
     fn start_send(&mut self, ctx: &egui::Context) {
         let paths = self.send.paths.clone();
         let ticket = self.send.ticket;
+        let anonymous = std::mem::take(&mut self.send.anonymous);
         let home = self.settings.home.clone();
         let net = self.settings.net.clone();
         let absolute: Vec<PathBuf> = paths.iter().map(|p| std::path::absolute(p).unwrap_or_else(|_| p.clone())).collect();
@@ -765,14 +784,14 @@ impl App {
         let mut job = Job::start(
             self.runtime(),
             ctx,
-            JobView::new(Kind::Send),
+            JobView { anonymous, ..JobView::new(Kind::Send) },
             self.notifies(),
             move |record, view| {
                 view.id.as_deref() == Some(record.id.as_str())
                     || (record.role == Role::Send && record.root.is_none() && record.sources == absolute)
             },
             move |events, stop| async move {
-                let opts = SendOptions { paths, ticket, receivers: None, net, turn: Some(turn), adds: Some(more) };
+                let opts = SendOptions { paths, ticket, receivers: None, net, turn: Some(turn), adds: Some(more), anonymous };
                 send::send(&home, opts, events, stop).await.map(Finish::Sent)
             },
         );
@@ -2235,6 +2254,9 @@ fn code_in_card(ui: &mut Ui, view: &JobView, copied: Option<Copied>) -> Option<C
         } else {
             ui.add(egui::Label::new(RichText::new(&key).monospace().size(12.0).color(color)).wrap());
         }
+        if view.anonymous {
+            ui.label(RichText::new(t("Anonymous: this computer's name is not sent.")).small().color(look::good(ui)));
+        }
         ui.add_space(4.0);
         // Two blocks, each with its own button that says what it copies:
         // the code, for Carrick; the whole command, for a terminal.
@@ -2731,6 +2753,16 @@ pub fn history_facts(f: &Finished, this_year: i32) -> Vec<(&'static str, String)
         Some(false) => t("Relay"),
         None => UNKNOWN,
     };
+    let route = match &f.address {
+        Some(address) => format!("{route} · {address}"),
+        None => route.to_string(),
+    };
+    // The word an anonymous send gives for a name, in the language on screen.
+    let with = match f.with.as_deref() {
+        Some(carrick_core::home::ANONYMOUS) => t("Anonymous").to_string(),
+        Some(name) => name.to_string(),
+        None => UNKNOWN.to_string(),
+    };
     let last = match f.role {
         Role::Send => ("Receivers", tn(f.receivers as u64, "1 got everything", "{0} got everything", &[])),
         Role::Receive => ("Saved in", f.dest.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| UNKNOWN.into())),
@@ -2747,8 +2779,8 @@ pub fn history_facts(f: &Finished, this_year: i32) -> Vec<(&'static str, String)
         ("Average · peak", speeds),
         ("Size", format!("{}, {}", fmt::files(f.files), fmt::bytes(f.bytes))),
         ("Travelled", travelled),
-        ("With", f.with.clone().unwrap_or_else(|| UNKNOWN.into())),
-        ("Route", route.to_string()),
+        ("With", with),
+        ("Route · IP", route),
         last,
         ("Interruptions", interruptions),
     ]
@@ -2764,7 +2796,7 @@ fn fact_label(label: &str) -> &'static str {
         "Size" => t("Size"),
         "Travelled" => t("Travelled"),
         "With" => t("With"),
-        "Route" => t("Route"),
+        "Route · IP" => t("Route · IP"),
         "Receivers" => t("Receivers"),
         "Saved in" => t("Saved in"),
         _ => t("Interruptions"),

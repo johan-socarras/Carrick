@@ -1,6 +1,6 @@
 //! What the core tells whoever is showing the transfer to a person.
 
-use std::{path::PathBuf, time::SystemTime};
+use std::{net::IpAddr, path::PathBuf, time::SystemTime};
 
 /// How data is reaching the other side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +42,10 @@ pub enum Event {
     /// The name of the receiver's computer, when its Carrick says it (0.4.1
     /// and later).
     ReceiverName { receiver: String, name: String },
+    /// The address of the receiver's computer, for the history: the one in
+    /// use on a direct path, or the public one it gives when data goes
+    /// through the relay. Sent again whenever it changes.
+    ReceiverAddress { receiver: String, address: IpAddr },
     /// How data reaches this receiver; sent again whenever it changes.
     ReceiverRoute { receiver: String, route: Route },
     /// Why this receiver is still reached through the relay a while after
@@ -69,6 +73,9 @@ pub enum Event {
     /// The name of the sender's computer, when its Carrick says it (0.4.1
     /// and later).
     SenderName { name: String },
+    /// The address of the sender's computer, as in `ReceiverAddress`. Never
+    /// said of an anonymous send.
+    SenderAddress { address: IpAddr },
     /// Connected through the relay; waiting up to `seconds` for a direct
     /// path before the copy starts.
     FindingPath { seconds: u64 },

@@ -80,7 +80,7 @@ async fn start_sender(home: &Home, paths: Vec<PathBuf>, receivers: Option<u32>) 
         let home = home.clone();
         let stop = stop.clone();
         async move {
-            let opts = SendOptions { paths, ticket: true, receivers, net: offline(), turn: None, adds: None };
+            let opts = SendOptions { paths, ticket: true, receivers, net: offline(), turn: None, adds: None, anonymous: false };
             send::send(&home, opts, tx, stop).await
         }
     });
@@ -267,7 +267,7 @@ async fn a_send_waits_its_turn_and_can_give_way() {
     let queued = tokio::spawn({
         let home = sender_home.clone();
         let stop = stop_queued.clone();
-        let opts = SendOptions { paths: vec![source.clone()], ticket: true, receivers: None, net: offline(), turn: Some(waiting), adds: None };
+        let opts = SendOptions { paths: vec![source.clone()], ticket: true, receivers: None, net: offline(), turn: Some(waiting), adds: None, anonymous: false };
         async move { send::send(&home, opts, tx, stop).await }
     });
     loop {
@@ -288,7 +288,7 @@ async fn a_send_waits_its_turn_and_can_give_way() {
     let (tx, mut rx) = events::channel();
     let sending = tokio::spawn({
         let home = sender_home.clone();
-        let opts = SendOptions { paths: vec![source], ticket: true, receivers: Some(1), net, turn: Some(turn), adds: None };
+        let opts = SendOptions { paths: vec![source], ticket: true, receivers: Some(1), net, turn: Some(turn), adds: None, anonymous: false };
         async move { send::send(&home, opts, tx, CancellationToken::new()).await }
     });
     let ticket = loop {
@@ -332,6 +332,11 @@ async fn a_send_waits_its_turn_and_can_give_way() {
     let me = carrick_core::home::computer_name();
     assert!(me.is_some(), "this computer has a name");
     assert_eq!((got[0].with.clone(), sent[0].with.clone()), (me.clone(), me));
+    // And the address each was reached at.
+    for one in [&got[0], &sent[0]] {
+        let address = one.address.as_deref().expect("an address");
+        assert!(address.parse::<std::net::IpAddr>().is_ok(), "{address}");
+    }
     assert!(matches!(sent[0].sources.as_slice(), [one] if one.ends_with("photos")), "{:?}", sent[0].sources);
     assert!(got[0].sources.is_empty());
     assert_eq!((got[0].interruptions, sent[0].interruptions), (Some(0), Some(0)));
@@ -357,6 +362,7 @@ fn the_history_keeps_the_last_ones() {
             direct: None,
             sources: Vec::new(),
             with: None,
+            address: None,
             peak: None,
             interruptions: None,
         });
@@ -710,7 +716,7 @@ async fn a_code_works_on_the_same_network_without_the_internet() {
     let task = tokio::spawn({
         let (home, stop) = (sender_home.clone(), stop.clone());
         async move {
-            let opts = SendOptions { paths: vec![source], ticket: false, receivers: Some(1), net: offline(), turn: None, adds: None };
+            let opts = SendOptions { paths: vec![source], ticket: false, receivers: Some(1), net: offline(), turn: None, adds: None, anonymous: false };
             send::send(&home, opts, tx, stop).await
         }
     });
@@ -749,7 +755,7 @@ async fn start_growing(home: &Home, paths: Vec<PathBuf>) -> Growing {
     let task = tokio::spawn({
         let (home, stop, adds) = (home.clone(), stop.clone(), adds.clone());
         async move {
-            let opts = SendOptions { paths, ticket: false, receivers: None, net: offline(), turn: None, adds: Some(adds) };
+            let opts = SendOptions { paths, ticket: false, receivers: None, net: offline(), turn: None, adds: Some(adds), anonymous: false };
             send::send(&home, opts, tx, stop).await
         }
     });
@@ -924,4 +930,58 @@ async fn a_paused_send_takes_more_files() {
     assert_eq!(expected, snapshot(&dest));
     stop.cancel();
     let _ = tokio::time::timeout(WAIT, task).await;
+}
+
+/// An anonymous send, paused and offered again from its record: the receiver
+/// gets everything directly, and nothing it keeps on disk names the sender's
+/// computer or its address. The sender still knows who received.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_anonymous_send_leaves_no_name_or_address_even_after_a_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let sender_home = Home::at(tmp.path().join("home-a")).unwrap();
+    let receiver_home = Home::at(tmp.path().join("home-b")).unwrap();
+    let dest = tmp.path().join("dest");
+
+    // Offered and stopped before anyone came.
+    let (tx, mut rx) = events::channel();
+    let stop = CancellationToken::new();
+    let first = tokio::spawn({
+        let (home, stop) = (sender_home.clone(), stop.clone());
+        let opts = SendOptions { paths: vec![source], ticket: true, receivers: Some(1), net: offline(), turn: None, adds: None, anonymous: true };
+        async move { send::send(&home, opts, tx, stop).await }
+    });
+    while !matches!(tokio::time::timeout(WAIT, rx.recv()).await.unwrap().unwrap(), Event::Ready { .. }) {}
+    stop.cancel();
+    first.await.unwrap().unwrap();
+
+    let record = sender_home.list().unwrap().remove(0);
+    assert!(record.anonymous, "the record does not keep it");
+    let (tx, mut rx) = events::channel();
+    let again = tokio::spawn({
+        let home = sender_home.clone();
+        async move { send::resume_send(&home, record, None, None, tx, CancellationToken::new()).await }
+    });
+    let ticket = loop {
+        if let Event::Ready { ticket: Some(ticket), .. } = tokio::time::timeout(WAIT, rx.recv()).await.unwrap().unwrap() {
+            break ticket;
+        }
+    };
+    let _seen = collect(rx);
+    let (outcome, seen) = receive_all(&receiver_home, &ticket, &dest, false).await;
+    assert!(matches!(outcome.unwrap(), ReceiveOutcome::Completed { files: 6, .. }));
+    tokio::time::timeout(WAIT, again).await.unwrap().unwrap().unwrap();
+    assert_eq!(snapshot(&tmp.path().join("source")), snapshot(&dest));
+
+    let got = receiver_home.history();
+    assert_eq!(got[0].with.as_deref(), Some(carrick_core::home::ANONYMOUS));
+    assert_eq!((got[0].address.as_deref(), got[0].direct), (None, Some(true)));
+    assert!(!seen.lock().unwrap().iter().any(|e| matches!(e, Event::SenderAddress { .. })));
+    let kept = std::fs::read_to_string(receiver_home.root().join("history.json")).unwrap();
+    let me = carrick_core::home::computer_name().unwrap();
+    assert!(!kept.contains(&me), "{kept}");
+
+    let sent = sender_home.history();
+    assert_eq!(sent[0].with.as_deref(), Some(me.as_str()));
+    assert!(sent[0].address.is_some());
 }

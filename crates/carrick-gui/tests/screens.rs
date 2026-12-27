@@ -64,6 +64,15 @@ fn shoot(w: &mut Window, name: &str) {
     println!("wrote {}", path.display());
 }
 
+/// These images are published: History shows an address for documentation
+/// instead of the one of the computer that draws them.
+fn example_address(w: &mut Window) {
+    for finished in &mut w.state_mut().history {
+        assert!(finished.address.is_some(), "no address in the history");
+        finished.address = Some("203.0.113.45".into());
+    }
+}
+
 #[test]
 #[ignore]
 fn every_screen_to_an_image() {
@@ -185,9 +194,11 @@ fn every_screen_to_an_image() {
     wait(&mut a, "the send to stop", |app| sending(app).phase.is_over());
     a.state_mut().scan();
     tab(&mut a, "History");
+    example_address(&mut a);
     shoot(&mut a, "12-transfers-history");
     tab(&mut r, "Transfers");
     tab(&mut r, "History");
+    example_address(&mut r);
     shoot(&mut r, "13-transfers-receiver-history");
 
     // A second send while one is on offer waits in line; then it goes first.
@@ -255,6 +266,7 @@ fn terminal_receive(home: &Home, dest: &Path) -> carrick_core::running::Claim {
         overwrite: false,
         existing: None,
         saved: Vec::new(),
+        anonymous: false,
     };
     home.save(&mut record).unwrap();
     let held = home.claim(&record.id).unwrap();

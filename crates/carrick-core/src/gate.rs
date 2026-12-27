@@ -24,6 +24,7 @@ use tokio::sync::watch;
 
 use crate::{
     events::{emit, Event, EventTx},
+    home::ANONYMOUS,
     net::{self, NetSummary},
     proto::{self, ClientMsg, Hello, HelloV1, HelloV2, Peer, Reply, ServerMsg, Welcome},
     report::{About, Reports},
@@ -62,6 +63,8 @@ struct Inner {
     net: watch::Receiver<NetSummary>,
     /// Writes down why a receiver is reached through the relay, if wanted.
     reports: Option<(Reports, Endpoint)>,
+    /// Neither this computer's name nor its public addresses are told.
+    anonymous: bool,
 }
 
 /// Protocol handler for [`proto::ALPN`].
@@ -81,6 +84,7 @@ impl Gate {
         events: EventTx,
         net: watch::Receiver<NetSummary>,
         reports: Option<(Reports, Endpoint)>,
+        anonymous: bool,
     ) -> Self {
         // Reads are allowed without asking; observe lets a peer learn which
         // ranges we hold. Push stays disabled: nobody writes into our store.
@@ -103,6 +107,7 @@ impl Gate {
                 events,
                 net,
                 reports,
+                anonymous,
             }),
         }
     }
@@ -173,12 +178,18 @@ impl Gate {
         }
 
         let mut root_changed = inner.root.subscribe();
+        let mut net = inner.net.borrow().clone();
+        if inner.anonymous {
+            // Whether UDP gets out is still told: it identifies nobody,
+            // and explains a copy that goes through the relay.
+            net.exits.clear();
+        }
         let welcome = Welcome {
             root: *root_changed.borrow_and_update(),
             origin: inner.origin,
             peers: self.peers_for(&remote),
-            net: Some(inner.net.borrow().clone()),
-            computer: crate::home::computer_name(),
+            net: Some(net),
+            computer: if inner.anonymous { Some(ANONYMOUS.into()) } else { crate::home::computer_name() },
         };
         proto::write_frame(&mut send, &Reply::Welcome(welcome)).await?;
 
@@ -196,11 +207,21 @@ impl Gate {
             if let Some(name) = hello.computer.clone() {
                 emit(&inner.events, Event::ReceiverName { receiver: receiver.clone(), name });
             }
-            let events = inner.events.clone();
-            let route = net::watch_route(conn.clone(), {
-                let receiver = receiver.clone();
-                move |route| emit(&events, Event::ReceiverRoute { receiver: receiver.clone(), route })
-            });
+            // Until a direct path says which address is in use.
+            if let Some(address) = hello.net.as_ref().and_then(|n| n.exits.first().copied()) {
+                emit(&inner.events, Event::ReceiverAddress { receiver: receiver.clone(), address });
+            }
+            let route = net::watch_route(
+                conn.clone(),
+                {
+                    let (events, receiver) = (inner.events.clone(), receiver.clone());
+                    move |route| emit(&events, Event::ReceiverRoute { receiver: receiver.clone(), route })
+                },
+                {
+                    let (events, receiver) = (inner.events.clone(), receiver.clone());
+                    move |address| emit(&events, Event::ReceiverAddress { receiver: receiver.clone(), address })
+                },
+            );
             // If the receiver is still reached through the relay once it has
             // had its time to find a direct path, say why.
             let why = {

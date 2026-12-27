@@ -12,6 +12,7 @@
 use std::{
     collections::{BTreeMap, VecDeque},
     fs::{File, OpenOptions, TryLockError},
+    net::IpAddr,
     path::PathBuf,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -79,6 +80,9 @@ pub struct ReceiverProgress {
     /// The name of its computer, when its Carrick says it (0.4.1 and later).
     #[serde(default)]
     pub name: Option<String>,
+    /// The address of its computer.
+    #[serde(default)]
+    pub address: Option<IpAddr>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -202,6 +206,11 @@ pub struct Finished {
     /// receiver that got everything), when its Carrick said it. Since 0.4.1.
     #[serde(default)]
     pub with: Option<String>,
+    /// The address of the computer at the other end (for a send, of every
+    /// receiver that got everything). None for a receive that was sent
+    /// anonymously, and before 0.8.0.
+    #[serde(default)]
+    pub address: Option<String>,
     /// The fastest it went, in bytes per second over a few seconds. Since
     /// 0.4.1; `None` before, or when it was too quick to measure.
     #[serde(default)]
@@ -281,6 +290,14 @@ impl Watch {
                     tally.receivers.values().filter(|r| r.done).filter_map(|r| r.name.as_deref()).collect();
                 (!names.is_empty()).then(|| names.join(", "))
             },
+            address: if record.role == Role::Receive {
+                tally.sender_address.map(|a| a.to_string())
+            } else {
+                let mut all: Vec<String> =
+                    tally.receivers.values().filter(|r| r.done).filter_map(|r| r.address).map(|a| a.to_string()).collect();
+                all.dedup();
+                (!all.is_empty()).then(|| all.join(", "))
+            },
             peak: tally.peak.map(|p| p as u64),
             interruptions: Some(tally.interruptions),
         });
@@ -337,6 +354,8 @@ struct Tally {
     ended: Option<u64>,
     /// For a receive: the name of the sender's computer.
     sender: Option<String>,
+    /// For a receive: the address of the sender's computer.
+    sender_address: Option<IpAddr>,
     /// The fastest speed measured, in bytes per second.
     peak: Option<f64>,
     /// Connections that dropped before the end and were carried on.
@@ -358,6 +377,7 @@ impl Tally {
             since: None,
             ended: None,
             sender: None,
+            sender_address: None,
             peak: None,
             interruptions: 0,
         }
@@ -403,6 +423,7 @@ impl Tally {
             direct: None,
             paused: false,
             name: None,
+            address: None,
         })
     }
 
@@ -447,6 +468,7 @@ impl Tally {
                 self.ended = Some(now_secs());
             }
             Event::ReceiverName { receiver, name } => self.receiver(receiver).name = Some(name.clone()),
+            Event::ReceiverAddress { receiver, address } => self.receiver(receiver).address = Some(*address),
             Event::ReceiverLeft { receiver } => {
                 let giving_way = self.stage == Stage::Paused;
                 let r = self.receiver(receiver);
@@ -469,6 +491,7 @@ impl Tally {
             }
             Event::Connecting { .. } => self.stage = Stage::Looking,
             Event::SenderName { name } => self.sender = Some(name.clone()),
+            Event::SenderAddress { address } => self.sender_address = Some(*address),
             Event::Connected { route } => {
                 self.direct = Some(*route == Route::Direct);
                 self.was_direct = self.direct;

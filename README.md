@@ -178,7 +178,8 @@ itself:
 **History** shows the last transfers that ended, three unless Settings says
 otherwise (up to 100), across the width of the window: when each started and
 ended, to the second; how long it took; the average and the fastest speed; the
-size and what travelled; the other computer's name; the route; and how many
+size and what travelled; the other computer's name; the route and its IP
+address; and how many
 times the connection dropped. **Show files** opens its folder. On the Receive side, **Save
 to** opens with the folder used last time, and its arrow offers the last five:
 
@@ -256,6 +257,7 @@ carrick reports on|off|status    keep a report of why a copy goes through a rela
 |---|---|
 | `send --ticket` | Give a long ticket instead of a code. A ticket carries addresses and needs no lookup at all, for a sender reached from outside through a forwarded port. On one network, with or without the Internet, a code is enough. |
 | `send --receivers N` | Stop once N receivers have everything. By default the transfer stays on offer until you stop it. |
+| `send --anonymous` | Do not say who sends: the other computer's History shows *Anonymous*, with no name or IP address. The copy still goes directly when it can, so the address is not hidden from the network. Not with `--ticket`, which carries addresses. |
 | `receive --overwrite`, `--skip-existing`, `--keep-both` | What to do with destination files that differ from the incoming ones: replace them, leave them (and not fetch them), or save the incoming one beside as `name (2).ext`. Without any, Carrick asks, or keeps both if nobody is at the terminal. |
 | `receive --seed` | After finishing, keep passing files to other receivers. |
 | `--relay URL` | Use your own relay (`CARRICK_RELAY`). `disabled` turns relays off. |
@@ -351,14 +353,16 @@ Carrick has no account and sends nothing about you to its author.
   Linux, or `CARRICK_HOME`): a record of each transfer that is not finished or
   was finished on it (names, sizes, the folder, and the code or ticket, so it
   can continue after a restart), the last 100 finished transfers for the
-  history, the last five folders received into, light or dark, the style and
+  history, with the name and IP address of the other computer, the last five folders received into, light or dark, the style and
   the language, a log of how
   the window draws, and the installers kept for updating and going back. Keep
   that folder as private as the files you send: the code in a record lets
   anyone receive them while the transfer is on offer.
 - **On the network** it talks to the other computer of a transfer, directly or
   through a relay, encrypted end to end, and tells it this computer's name,
-  for its History (since 0.4.1). To find each other and get past
+  for its History (since 0.4.1), which also keeps the IP address. **Send
+  anonymously** leaves both out of it; the other computer still connects to
+  that address. To find each other and get past
   routers it uses n0's public relays and lookup service, or yours; they see
   addresses, times and amounts, never content
   ([Security](#security)).

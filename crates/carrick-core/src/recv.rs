@@ -185,6 +185,7 @@ pub async fn receive(home: &Home, opts: ReceiveOptions, events: EventTx, stop: C
                 overwrite: opts.existing == Existing::Replace,
                 existing: Some(opts.existing),
                 saved: Vec::new(),
+                anonymous: false,
             };
             home.save(&mut record)?;
             record
@@ -508,8 +509,17 @@ impl Session<'_> {
             handshake(&self.endpoint, &conn, &self.access.auth_key, true, Some(self.net_watch.summary())).await?;
         self.connected.store(true, Ordering::Relaxed);
         let root = Hash::from_bytes(welcome.root);
+        // An anonymous send: nothing that tells who sent is written down here,
+        // neither the address in the history nor a relay report.
+        let anonymous = welcome.computer.as_deref() == Some(crate::home::ANONYMOUS);
         if let Some(name) = welcome.computer.clone().filter(|_| welcome.origin) {
             emit(&self.events, Event::SenderName { name });
+        }
+        if !anonymous {
+            // Until a direct path says which address is in use.
+            if let Some(address) = welcome.net.as_ref().and_then(|n| n.exits.first().copied()) {
+                emit(&self.events, Event::SenderAddress { address });
+            }
         }
         if let Some(expected) = self.access.root {
             if expected != welcome.root {
@@ -530,11 +540,21 @@ impl Session<'_> {
         };
 
         let _route = {
-            let events = self.events.clone();
-            net::watch_route(conn.clone(), move |route| emit(&events, Event::Connected { route }))
+            let (events, for_address) = (self.events.clone(), self.events.clone());
+            net::watch_route(
+                conn.clone(),
+                move |route| emit(&events, Event::Connected { route }),
+                move |address| {
+                    if !anonymous {
+                        emit(&for_address, Event::SenderAddress { address });
+                    }
+                },
+            )
         };
 
-        let _report = {
+        let _report = if anonymous {
+            None
+        } else {
             let mut notes = Vec::new();
             if let Some(found) = self.on_this_network {
                 let answered = if found { "yes" } else { "no (it is on another network, or something here blocks the question)" };
@@ -574,6 +594,7 @@ impl Session<'_> {
                 self.events.clone(),
                 self.net_watch.subscribe(),
                 None,
+                false,
             );
             self.router = Some(Router::builder(self.endpoint.clone()).accept(ALPN, gate.clone()).spawn());
             self.gate = Some(gate);
