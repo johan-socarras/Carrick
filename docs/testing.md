@@ -83,6 +83,11 @@ adapter (wgpu takes a software one when there is one).
   routers remap ports per destination. With those strict routers, one port
   opened on the sender's router (`--port`, `--public-addr`) made the transfer
   go directly, also with no relay at all and only a ticket copied across.
+- **A network with two Internet lines**, in the same simulated network: the
+  receiver's router goes out by one address to the relay and by another to
+  the sender. Asking only the relay, the copy went through it; asking a
+  second server too, it went directly from the start, and so it did the next
+  time from memory alone, with only the relay to ask.
 - **The Windows installer and the firewall.** `packaging/windows/firewall.ps1`
   was run against a made-up folder: with a blocking rule like the one Windows
   writes when its question is cancelled, it took that rule away, kept the one

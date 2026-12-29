@@ -22,7 +22,12 @@ With it on, a file is written only when a copy has gone through a relay for
   tried;
 - the network cards of this computer, the kind of network Windows gives it,
   its ways out to the Internet, and what the firewall does with Carrick;
-- which relay was used, and when the path changed.
+- which relay was used, and when the path changed;
+- who was asked for the public addresses of this network, what each one saw,
+  and who did not answer.
+
+Both sides say which addresses they tried. On the computer that sends to
+several others at once, the tries of all of them can show in one report.
 
 A receive that was sent anonymously leaves no report on the receiver's
 computer.

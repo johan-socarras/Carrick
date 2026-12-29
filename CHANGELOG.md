@@ -5,6 +5,26 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [0.8.1] - 2026-12-28
+
+### Fixed
+
+- On a network that goes out to the Internet by several lines, a copy could
+  stay on the relay because Carrick saw only one of them. It now asks more
+  servers than the relays, more than once, tells the other computer each
+  address as soon as it is known, and remembers them for the next time. It is
+  the same in the window and in a terminal, with nothing to set.
+
+### Changed
+
+- To find those addresses, Carrick also asks public STUN servers of
+  Cloudflare, Google, Twilio and Nextcloud, which see this computer's public
+  address and the time, and nothing else. `CARRICK_STUN=off` turns them off,
+  and with a relay of your own they are not asked.
+- Relay reports say who was asked for this network's addresses, what each one
+  saw and who did not answer, and the computer that sends also writes down
+  the addresses it tried.
+
 ## [0.8.0] - 2026-12-27
 
 ### Added

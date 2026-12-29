@@ -73,8 +73,8 @@ Carrick explorer - Add to {0}
 Carrick explorer - Choose what to send
 = Carrick 资源管理器 - 选择要发送的内容
 
-Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, which see network addresses but cannot read your files, and it asks GitHub for new versions.
-= Carrick 没有账户，也不会向作者报告您的使用情况。它记录的传输信息都留在这台电脑上，中继报告也是如此：默认关闭，由您开启，也只有您可以分享。为了连接两台电脑，它使用查找服务器和中继服务器，它们能看到网络地址，但无法读取您的文件；它还会向 GitHub 查询新版本。
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files, and it asks GitHub for new versions.
+= Carrick 没有账户，也不会向作者报告您的使用情况。它记录的传输信息都留在这台电脑上，中继报告也是如此：默认关闭，由您开启，也只有您可以分享。为了连接两台电脑，它使用查找服务器和中继服务器，以及告知其自身地址的公共服务器；它们能看到网络地址，但无法读取您的文件；它还会向 GitHub 查询新版本。
 
 Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
 = Carrick 基于开源库构建，其中包括 n0 的 iroh 和 iroh-blobs，以及 egui。它们的许可证随 Carrick 提供，见 THIRD-PARTY-LICENSES.txt。

@@ -1,7 +1,7 @@
 //! Building the iroh endpoint a transfer runs on.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4},
     path::PathBuf,
     sync::Arc,
@@ -14,16 +14,23 @@ use iroh::{
     endpoint::{presets, Connection},
     Endpoint, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr, Watcher,
 };
-use iroh_relay::{
-    quic::{QuicClient, QUIC_ADDR_DISC_CLOSE_CODE, QUIC_ADDR_DISC_CLOSE_REASON},
-    tls::CaTlsConfig,
-};
+use iroh_relay::tls::CaTlsConfig;
 use n0_future::{task::AbortOnDropHandle, StreamExt};
 use rustls_pki_types::{pem::PemObject, CertificateDer};
 use serde::{Deserialize, Serialize};
-use tokio::sync::watch;
+use tokio::{
+    sync::{mpsc, watch},
+    task::JoinSet,
+    time::Instant,
+};
 
-use crate::{date::DateAware, events::Route, proto::ALPN};
+use crate::{
+    date::DateAware,
+    events::Route,
+    exits::{self, Known, Memory, Source, StunChoice, MOST_EXITS},
+    home::Home,
+    proto::ALPN,
+};
 
 /// Which relay servers to use.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -84,11 +91,14 @@ pub struct NetOptions {
     /// and are announced to the other side, so it can connect directly even
     /// when its own network would not let a direct path be found.
     pub public_addrs: Vec<SocketAddr>,
+    /// The servers asked, besides the relays, which public address they see.
+    pub stun: StunChoice,
 }
 
 impl NetOptions {
     /// Options from the environment: `CARRICK_RELAY`, `CARRICK_RELAY_CA`,
-    /// `CARRICK_RELAY_ONLY`, `CARRICK_PORT` and `CARRICK_PUBLIC_ADDR`.
+    /// `CARRICK_RELAY_ONLY`, `CARRICK_PORT`, `CARRICK_PUBLIC_ADDR` and
+    /// `CARRICK_STUN`.
     pub fn from_env() -> Result<Self> {
         let relay = match std::env::var("CARRICK_RELAY") {
             Ok(value) => RelayChoice::parse(&value)?,
@@ -106,7 +116,8 @@ impl NetOptions {
             Ok(v) => parse_public_addrs(&v, port)?,
             Err(_) => Vec::new(),
         };
-        Ok(Self { relay, relay_only, relay_ca, port, public_addrs })
+        let stun = StunChoice::parse(&std::env::var("CARRICK_STUN").unwrap_or_default())?;
+        Ok(Self { relay, relay_only, relay_ca, port, public_addrs, stun })
     }
 }
 
@@ -300,6 +311,13 @@ pub struct NetSummary {
     /// The public addresses this network goes out by. More than one means
     /// several Internet lines shared out by destination, as in some offices.
     pub exits: Vec<IpAddr>,
+    /// Those of `exits` only known from an earlier time. Not told to the
+    /// other side, like what follows: it is for this computer's report.
+    #[serde(skip)]
+    pub remembered: Vec<Ipv4Addr>,
+    /// Who was asked, and the addresses each saw; none if it did not answer.
+    #[serde(skip)]
+    pub asked: BTreeMap<String, Vec<Ipv4Addr>>,
 }
 
 /// Keeps an endpoint's list of addresses complete for as long as it lives.
@@ -308,9 +326,10 @@ pub struct NetSummary {
 /// and drops the others. A network that goes out to the Internet by several
 /// lines answers with a different address to each relay, and the one kept may
 /// not be the line the other computer is reached by: then the direct path is
-/// never found and everything goes through the relay. So the relays are asked
-/// once more here, and every address they see is announced, on the public
-/// port iroh found.
+/// never found and everything goes through the relay. So the relays and a few
+/// other servers are asked here (see `exits`), from the first moment and more
+/// than once, and every address they see is announced as soon as it is known,
+/// with those this network showed other times.
 #[derive(Debug)]
 pub struct NetWatch {
     summary: watch::Receiver<NetSummary>,
@@ -329,42 +348,118 @@ impl NetWatch {
     }
 }
 
+/// How often it is checked whether this is still the same network.
+const SAME_NETWORK_EVERY: Duration = Duration::from_secs(5);
+
 /// Starts watching the network of `endpoint` in the background.
-pub fn watch_exits(endpoint: &Endpoint, opts: &NetOptions) -> NetWatch {
+pub fn watch_exits(endpoint: &Endpoint, opts: &NetOptions, home: &Home) -> NetWatch {
     let (tx, rx) = watch::channel(NetSummary::default());
-    let relays = relays_to_ask(opts);
+    let sources = sources(opts);
     let fixed_port = opts.port.filter(|_| !opts.relay_only);
+    let memory = Memory::new(home);
     let endpoint = endpoint.clone();
     let task = tokio::spawn(async move {
-        if relays.is_empty() {
+        if sources.is_empty() {
             return;
         }
+        let listens_on = endpoint.bound_sockets().iter().find(|s| s.is_ipv4()).map(SocketAddr::port);
         let mut reports = endpoint.net_report().stream();
-        let mut asked_for: Option<Option<SocketAddrV4>> = None;
-        let mut probed: Vec<Ipv4Addr> = Vec::new();
+        let mut look = tokio::time::interval(SAME_NETWORK_EVERY);
         let mut announced: BTreeSet<SocketAddr> = BTreeSet::new();
-        while let Some(report) = reports.next().await {
-            let Some(report) = report else { continue };
-            let global = report.global_v4;
-            // Ask again when the address iroh sees changes, and while asking
-            // found nothing although UDP gets out.
-            if asked_for != Some(global) || (report.udp_v4 && probed.is_empty()) {
-                asked_for = Some(global);
-                probed = if report.udp_v4 { probe_exits(&endpoint, &relays).await } else { Vec::new() };
-                let wanted = extra_addrs(global, &probed, fixed_port);
-                for gone in announced.difference(&wanted) {
-                    endpoint.remove_external_addr(gone).await;
+        let mut way_out = exits::way_out();
+        let mut known = Known::default();
+        let mut remembered: Vec<Ipv4Addr> = Vec::new();
+        let (mut said, mut answers) = mpsc::unbounded_channel();
+        let (mut started, mut round) = (Instant::now(), 0);
+        let mut asking: Vec<JoinSet<()>> = Vec::new();
+        loop {
+            let due = exits::due(started, round);
+            tokio::select! {
+                report = reports.next() => {
+                    if report.is_none() {
+                        return;
+                    }
+                    // An address nobody has shown yet: maybe another line, or
+                    // the provider changed it. Everyone is asked again.
+                    let (_, global) = exits::found_by_iroh(&endpoint);
+                    if round == exits::ROUNDS.len() && global.is_some_and(|g| !known.seen.contains(g.ip())) {
+                        known.asked.clear();
+                        (started, round) = (Instant::now(), 0);
+                    }
                 }
-                for new in wanted.difference(&announced) {
-                    tracing::info!("this network also goes out by {new}; announcing it");
-                    endpoint.add_external_addr(*new).await;
+                Some(answer) = answers.recv() => {
+                    if known.take(answer) {
+                        memory.remember(&known.seen);
+                        remembered = memory.others(&known.seen);
+                    }
                 }
-                announced = wanted;
+                _ = async { tokio::time::sleep_until(due.expect("a moment")).await }, if due.is_some() => {
+                    round += 1;
+                    // Still seen: remembered for longer.
+                    if !known.seen.is_empty() {
+                        memory.remember(&known.seen);
+                    }
+                    asking.retain_mut(|tasks| {
+                        while tasks.try_join_next().is_some() {}
+                        !tasks.is_empty()
+                    });
+                    asking.push(exits::ask(&endpoint, known.to_ask(&sources), &said));
+                }
+                _ = look.tick() => {
+                    let now = exits::way_out();
+                    if now.is_none() || now == way_out {
+                        continue;
+                    }
+                    // Another network: what the last one showed is not of
+                    // this one, nor are answers still on their way.
+                    way_out = now;
+                    known = Known::default();
+                    remembered.clear();
+                    asking.clear();
+                    (said, answers) = mpsc::unbounded_channel();
+                    (started, round) = (Instant::now(), 0);
+                }
             }
-            tx.send_replace(NetSummary { udp: Some(report.udp_v4), exits: exits(global, &probed) });
+            let (udp, global) = exits::found_by_iroh(&endpoint);
+            // If only iroh found an address, it can still be a known network.
+            if known.seen.is_empty() {
+                remembered = global.map(|g| memory.others(&[*g.ip()])).unwrap_or_default();
+            }
+            let mut ips: Vec<Ipv4Addr> = known.seen.iter().rev().chain(&remembered).copied().collect();
+            ips.truncate(MOST_EXITS);
+            let wanted = extra_addrs(global, &ips, fixed_port, listens_on.filter(|_| known.keeps_port));
+            for new in wanted.difference(&announced) {
+                tracing::info!("this network also goes out by {new}; announcing it");
+                endpoint.add_external_addr(*new).await;
+            }
+            for gone in announced.difference(&wanted) {
+                endpoint.remove_external_addr(gone).await;
+            }
+            announced = wanted;
+            let summary = NetSummary {
+                // Whoever answered did it by UDP, whatever iroh found.
+                udp: if known.seen.is_empty() { udp } else { Some(true) },
+                exits: exits(global, &known.seen, &remembered),
+                remembered: remembered.clone(),
+                asked: known.asked.clone(),
+            };
+            tx.send_if_modified(|old| {
+                let changed = *old != summary;
+                *old = summary;
+                changed
+            });
         }
     });
     NetWatch { summary: rx, _task: AbortOnDropHandle::new(task) }
+}
+
+/// Everyone to ask which address they see.
+fn sources(opts: &NetOptions) -> Vec<Source> {
+    if opts.relay_only {
+        return Vec::new();
+    }
+    let stun = opts.stun.servers(opts.relay == RelayChoice::Default);
+    relays_to_ask(opts).into_iter().map(Source::Relay).chain(stun.into_iter().map(|(host, port)| Source::Stun(host, port))).collect()
 }
 
 /// The relays this endpoint uses, which are the ones to ask.
@@ -379,10 +474,11 @@ fn relays_to_ask(opts: &NetOptions) -> Vec<Arc<RelayConfig>> {
     }
 }
 
-/// The public addresses seen, the one iroh keeps first.
-fn exits(global: Option<SocketAddrV4>, probed: &[Ipv4Addr]) -> Vec<IpAddr> {
-    let mut out: Vec<IpAddr> = global.map(|g| IpAddr::V4(*g.ip())).into_iter().collect();
-    for ip in probed {
+/// The public addresses known, the one iroh keeps first and those from
+/// earlier times last.
+fn exits(global: Option<SocketAddrV4>, seen: &[Ipv4Addr], remembered: &[Ipv4Addr]) -> Vec<IpAddr> {
+    let mut out: Vec<IpAddr> = Vec::new();
+    for ip in global.iter().map(|g| g.ip()).chain(seen).chain(remembered) {
         if !out.contains(&IpAddr::V4(*ip)) {
             out.push(IpAddr::V4(*ip));
         }
@@ -392,60 +488,26 @@ fn exits(global: Option<SocketAddrV4>, probed: &[Ipv4Addr]) -> Vec<IpAddr> {
 
 /// What to announce besides what iroh announces by itself: every other public
 /// address of this network, on the public port iroh found and on the fixed
-/// port if there is one. Where the network keeps the port the same on every
-/// line, as some office networks do, these are exactly right; where it
-/// does not, they are wrong guesses that cost nothing.
-pub(crate) fn extra_addrs(global: Option<SocketAddrV4>, probed: &[Ipv4Addr], fixed_port: Option<u16>) -> BTreeSet<SocketAddr> {
-    let Some(global) = global else { return BTreeSet::new() };
-    let mut ports = vec![global.port()];
-    ports.extend(fixed_port.filter(|p| *p != global.port()));
-    probed
-        .iter()
-        .filter(|ip| *ip != global.ip())
-        .flat_map(|ip| ports.iter().map(move |port| SocketAddr::from((*ip, *port))))
-        .collect()
-}
-
-/// How long one relay is given to say which address it sees.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// Asks every relay, the way iroh does (QUIC address discovery), which
-/// public IPv4 address it sees this computer coming from.
-async fn probe_exits(endpoint: &Endpoint, relays: &[Arc<RelayConfig>]) -> Vec<Ipv4Addr> {
-    let socket = match noq::Endpoint::client(SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))) {
-        Ok(socket) => socket,
-        Err(e) => {
-            tracing::debug!("cannot open a socket to ask the relays: {e}");
-            return Vec::new();
+/// port if there is one. If the router lets ports out as they are
+/// (`kept_port`, the one Carrick listens on), every address on that one too:
+/// it is known before iroh has found any. Where the network keeps the port the
+/// same on every line, as some office networks do, these are exactly right;
+/// where it does not, they are wrong guesses that cost nothing.
+pub(crate) fn extra_addrs(
+    global: Option<SocketAddrV4>,
+    ips: &[Ipv4Addr],
+    fixed_port: Option<u16>,
+    kept_port: Option<u16>,
+) -> BTreeSet<SocketAddr> {
+    let mut out: BTreeSet<SocketAddr> = BTreeSet::new();
+    for ip in ips {
+        out.extend(kept_port.map(|port| SocketAddr::from((*ip, port))));
+        if let Some(global) = global.filter(|g| g.ip() != ip) {
+            out.insert(SocketAddr::from((*ip, global.port())));
+            out.extend(fixed_port.map(|port| SocketAddr::from((*ip, port))));
         }
-    };
-    let client = QuicClient::new(socket.clone(), endpoint.tls_config().clone());
-    let asks = relays.iter().filter_map(|relay| {
-        let port = relay.quic.as_ref()?.port;
-        let host = relay.url.host_str()?.trim_matches(['[', ']']).to_string();
-        Some(probe_one(client.clone(), host, port))
-    });
-    let seen = n0_future::join_all(asks).await;
-    socket.close(QUIC_ADDR_DISC_CLOSE_CODE, QUIC_ADDR_DISC_CLOSE_REASON);
-    let mut ips: Vec<Ipv4Addr> = seen.into_iter().flatten().collect();
-    ips.sort();
-    ips.dedup();
-    tracing::debug!("the relays see this computer as {ips:?}");
-    ips
-}
-
-async fn probe_one(client: QuicClient, host: String, port: u16) -> Option<Ipv4Addr> {
-    let ask = async {
-        let server = tokio::net::lookup_host((host.as_str(), port)).await.ok()?.find(SocketAddr::is_ipv4)?;
-        let conn = client.create_conn(server, &host).await.ok()?;
-        let seen = conn.observed_external_addr().next().await;
-        conn.close(QUIC_ADDR_DISC_CLOSE_CODE, QUIC_ADDR_DISC_CLOSE_REASON);
-        match seen?.ip().to_canonical() {
-            IpAddr::V4(ip) => Some(ip),
-            IpAddr::V6(_) => None,
-        }
-    };
-    tokio::time::timeout(PROBE_TIMEOUT, ask).await.ok().flatten()
+    }
+    out
 }
 
 /// Why data goes through the relay, in a sentence or two, from what each side
@@ -483,24 +545,47 @@ mod tests {
         let global: SocketAddrV4 = "198.51.100.20:63319".parse().unwrap();
         let other: Ipv4Addr = "203.0.113.45".parse().unwrap();
         let probed = [*global.ip(), other];
-        let extra = extra_addrs(Some(global), &probed, None);
+        let extra = extra_addrs(Some(global), &probed, None, None);
         assert_eq!(extra, BTreeSet::from(["203.0.113.45:63319".parse().unwrap()]));
         // With a fixed port, that port on every other line too.
-        let extra = extra_addrs(Some(global), &probed, Some(43217));
+        let extra = extra_addrs(Some(global), &probed, Some(43217), None);
         assert_eq!(
             extra,
             BTreeSet::from(["203.0.113.45:63319".parse().unwrap(), "203.0.113.45:43217".parse().unwrap()])
         );
-        assert_eq!(exits(Some(global), &probed), vec![IpAddr::V4(*global.ip()), IpAddr::V4(other)]);
+        assert_eq!(exits(Some(global), &probed, &[]), vec![IpAddr::V4(*global.ip()), IpAddr::V4(other)]);
     }
 
     #[test]
     fn a_network_with_one_exit_adds_nothing() {
         let global: SocketAddrV4 = "203.0.113.7:51403".parse().unwrap();
-        assert!(extra_addrs(Some(global), &[*global.ip()], None).is_empty());
-        assert!(extra_addrs(Some(global), &[], Some(43217)).is_empty());
-        // Without UDP there is no public port to use.
-        assert!(extra_addrs(None, &["203.0.113.7".parse().unwrap()], None).is_empty());
+        assert!(extra_addrs(Some(global), &[*global.ip()], None, None).is_empty());
+        assert!(extra_addrs(Some(global), &[], Some(43217), None).is_empty());
+        // Until a public port is known there is none to use.
+        assert!(extra_addrs(None, &["203.0.113.7".parse().unwrap()], None, None).is_empty());
+    }
+
+    #[test]
+    fn a_router_that_keeps_ports_lets_the_addresses_be_told_at_once() {
+        let (a, b): (Ipv4Addr, Ipv4Addr) = ("198.51.100.20".parse().unwrap(), "203.0.113.45".parse().unwrap());
+        let told = BTreeSet::from(["198.51.100.20:63319".parse().unwrap(), "203.0.113.45:63319".parse().unwrap()]);
+        assert_eq!(extra_addrs(None, &[a, b], None, Some(63319)), told);
+        // Once iroh finds the same, nothing changes.
+        assert_eq!(extra_addrs(Some(SocketAddrV4::new(a, 63319)), &[a, b], None, Some(63319)), told);
+        // Those of other times go last, and no address goes twice.
+        assert_eq!(exits(None, &[a], &[b, a]), vec![IpAddr::V4(a), IpAddr::V4(b)]);
+    }
+
+    #[test]
+    fn what_was_asked_stays_on_this_computer() {
+        let mine = NetSummary {
+            udp: Some(true),
+            exits: vec!["203.0.113.7".parse().unwrap()],
+            remembered: vec!["203.0.113.7".parse().unwrap()],
+            asked: BTreeMap::from([("stun.example".to_string(), vec![])]),
+        };
+        let told: NetSummary = postcard::from_bytes(&postcard::to_stdvec(&mine).unwrap()).unwrap();
+        assert_eq!(told, NetSummary { udp: mine.udp, exits: mine.exits, ..Default::default() });
     }
 
     #[test]
@@ -512,13 +597,17 @@ mod tests {
         assert!(!relays_to_ask(&NetOptions::default()).is_empty());
         let own = NetOptions { relay: RelayChoice::parse("https://relay.example.test").unwrap(), ..Default::default() };
         assert_eq!(relays_to_ask(&own).len(), 1);
+        // The STUN servers go with the public relays, and with nothing else.
+        assert!(sources(&disabled).is_empty() && sources(&only).is_empty());
+        assert_eq!(sources(&own).len(), 1);
+        assert_eq!(sources(&NetOptions::default()).len(), relays_to_ask(&NetOptions::default()).len() + 4);
     }
 
     #[test]
     fn the_reason_for_the_relay_names_the_side_that_blocks() {
-        let open = NetSummary { udp: Some(true), exits: vec!["203.0.113.7".parse().unwrap()] };
-        let blocked = NetSummary { udp: Some(false), exits: vec![] };
-        let two = NetSummary { udp: Some(true), exits: vec!["198.51.100.20".parse().unwrap(), "203.0.113.45".parse().unwrap()] };
+        let open = NetSummary { udp: Some(true), exits: vec!["203.0.113.7".parse().unwrap()], ..Default::default() };
+        let blocked = NetSummary { udp: Some(false), exits: vec![], ..Default::default() };
+        let two = NetSummary { udp: Some(true), exits: vec!["198.51.100.20".parse().unwrap(), "203.0.113.45".parse().unwrap()], ..Default::default() };
         assert!(relay_why(&blocked, Some(&open)).starts_with("This computer's network does not let"));
         assert!(relay_why(&open, Some(&blocked)).starts_with("The other computer's network does not let"));
         let why = relay_why(&open, Some(&two));

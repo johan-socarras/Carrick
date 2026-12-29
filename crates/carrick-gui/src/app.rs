@@ -1012,7 +1012,7 @@ impl App {
         }
         ui.add_space(10.0);
         ui.label(RichText::new(t("Privacy")).strong());
-        ui.label(t("Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, which see network addresses but cannot read your files, and it asks GitHub for new versions."));
+        ui.label(t("Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files, and it asks GitHub for new versions."));
         ui.hyperlink_to("docs/relay-reports.md", format!("{REPOSITORY}/blob/main/docs/relay-reports.md"));
         ui.add_space(10.0);
         ui.label(RichText::new(t("Third-party software")).strong());

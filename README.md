@@ -264,6 +264,7 @@ carrick reports on|off|status    keep a report of why a copy goes through a rela
 | `--relay-ca PEM` | Also trust the certificate authorities in this file (`CARRICK_RELAY_CA`), for a relay with a certificate from a private authority. |
 | `--port PORT` | Listen on a fixed UDP port instead of a random one (`CARRICK_PORT`). If it is taken, Carrick says so and uses another. |
 | `--public-addr IP[:PORT]` | The address this computer is reached at from outside, usually the router's public IP (`CARRICK_PUBLIC_ADDR`). It goes into the ticket. |
+| `CARRICK_STUN` | Only as an environment variable: the servers asked which public address this computer has, as `HOST:PORT` separated by commas, or `off`. By default, four public ones, and none with a relay of your own. |
 | `--ignore-date` | Copy although the date of this computer is wrong (`CARRICK_IGNORE_DATE`): it goes by the date of its servers. Without it, Carrick asks, or only says so if nobody is at the terminal. |
 | `--threads N` | Worker threads. Low by default, so a long transfer does not take over the computer. |
 
@@ -272,8 +273,9 @@ carrick reports on|off|status    keep a report of why a copy goes through a rela
 Most of the time the two computers connect directly, even behind ordinary
 home and office routers. Some offices go out to the Internet by two lines at
 once, and show a different public address to different places; Carrick asks
-the relays which addresses they see, every time, and tells the other side all
-of them, so a direct path is still found.
+the relays and a few public servers which addresses they see, several times,
+tells the other side each one as soon as it is known, and remembers them for
+the next time, so a direct path is still found.
 
 When it cannot be, Carrick goes through a relay, and says why: which side
 blocks direct connections (UDP), or that no direct path was found. By default
@@ -366,6 +368,12 @@ Carrick has no account and sends nothing about you to its author.
   routers it uses n0's public relays and lookup service, or yours; they see
   addresses, times and amounts, never content
   ([Security](#security)).
+- **Public STUN servers**, of Cloudflare, Google, Twilio and Nextcloud (since
+  0.8.1): during a transfer Carrick asks them which public address they see
+  it coming from. They learn that address and the time, and nothing about the
+  transfer. `CARRICK_STUN=off` turns them off, and with `--relay` they are
+  not asked. When a network turns out to have several public addresses, they
+  are kept for 30 days in `networks.json`, in the data folder.
 - **GitHub**, on Windows, when the window opens and once a day, to ask for the
   newest release, and to download an update and its signature only when you
   choose Update now, or by itself if you turn on Install new versions by

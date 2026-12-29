@@ -73,8 +73,8 @@ Carrick explorer - Add to {0}
 Carrick explorer - Choose what to send
 = Carrick エクスプローラー - 送るものを選ぶ
 
-Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, which see network addresses but cannot read your files, and it asks GitHub for new versions.
-= Carrick にはアカウントがなく、使用状況を作者に報告することもありません。転送について記録した内容は、リレーのレポートも含めてこのコンピューターに残ります。レポートはオンにするまでオフで、共有できるのはあなただけです。2 台のコンピューターを接続するために検索サーバーとリレーサーバーを使います。これらはネットワークアドレスを見ることができますが、ファイルを読むことはできません。また、新しいバージョンがあるか GitHub に問い合わせます。
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files, and it asks GitHub for new versions.
+= Carrick にはアカウントがなく、使用状況を作者に報告することもありません。転送について記録した内容は、リレーのレポートも含めてこのコンピューターに残ります。レポートはオンにするまでオフで、共有できるのはあなただけです。2 台のコンピューターを接続するために検索サーバーとリレーサーバー、および自分のアドレスを教えてくれる公開サーバーを使います。これらはネットワークアドレスを見ることができますが、ファイルを読むことはできません。また、新しいバージョンがあるか GitHub に問い合わせます。
 
 Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
 = Carrick はオープンソースのライブラリで作られています。n0 の iroh と iroh-blobs、egui などです。それらのライセンスは Carrick に同梱の THIRD-PARTY-LICENSES.txt にあります。

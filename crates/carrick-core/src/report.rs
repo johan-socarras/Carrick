@@ -12,7 +12,7 @@
 //! the code, a key, or the name or content of a file.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     io::Write,
     net::{SocketAddr, UdpSocket},
     path::{Path, PathBuf},
@@ -81,6 +81,43 @@ struct Round {
 /// iroh says which addresses it tries only in its log, so that one line of
 /// it is listened to (see `listen`).
 const ROUND: &str = "iroh::_events::qnt::init";
+/// Only the side that receives starts rounds. The side that sends answers
+/// with its own tries, which show only as this line for each packet, from the
+/// QUIC library, with the address in `dst`.
+const TRY: &str = "noq_proto::connection";
+
+fn tries() -> &'static broadcast::Sender<SocketAddr> {
+    static TRIES: OnceLock<broadcast::Sender<SocketAddr>> = OnceLock::new();
+    TRIES.get_or_init(|| broadcast::channel(256).0)
+}
+
+fn is_try(meta: &tracing::Metadata<'_>) -> bool {
+    meta.target() == TRY && meta.is_event() && meta.fields().field("dst").is_some()
+}
+
+/// Reads the address out of a line of `TRY`.
+#[derive(Default)]
+struct Try {
+    probe: bool,
+    to: Option<SocketAddr>,
+}
+
+impl Visit for Try {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        match field.name() {
+            "message" => self.probe = format!("{value:?}").contains("NAT probe"),
+            "dst" => {
+                let text = format!("{value:?}");
+                self.to = text.parse().ok().or_else(|| {
+                    // As a tuple of address and port: (203.0.113.7, 5000).
+                    let (ip, port) = text.trim_matches(['(', ')']).split_once(", ")?;
+                    Some(SocketAddr::new(ip.parse().ok()?, port.parse().ok()?))
+                });
+            }
+            _ => {}
+        }
+    }
+}
 
 fn rounds() -> &'static broadcast::Sender<Round> {
     static ROUNDS: OnceLock<broadcast::Sender<Round>> = OnceLock::new();
@@ -103,6 +140,16 @@ impl Visit for Round {
 
 impl<S: tracing::Subscriber> Layer<S> for Rounds {
     fn on_event(&self, event: &tracing::Event<'_>, _: LayerContext<'_, S>) {
+        if event.metadata().target() != ROUND {
+            if tries().receiver_count() > 0 {
+                let mut one = Try::default();
+                event.record(&mut one);
+                if let Some(to) = one.to.filter(|_| one.probe) {
+                    let _ = tries().send(SocketAddr::new(to.ip().to_canonical(), to.port()));
+                }
+            }
+            return;
+        }
         if rounds().receiver_count() > 0 {
             let mut round = Round::default();
             event.record(&mut round);
@@ -112,13 +159,13 @@ impl<S: tracing::Subscriber> Layer<S> for Rounds {
 }
 
 /// What a program adds to its log so that reports can tell which addresses
-/// were tried. It takes that one line and nothing else, and keeps it only
+/// were tried. It takes those two lines and nothing else, and keeps them only
 /// while a connection is watched.
 pub fn listen<S>() -> impl Layer<S>
 where
     S: tracing::Subscriber + for<'a> LookupSpan<'a>,
 {
-    let only = FilterFn::new(|meta| meta.target() == ROUND).with_max_level_hint(tracing::level_filters::LevelFilter::DEBUG);
+    let only = FilterFn::new(|meta| meta.target() == ROUND || is_try(meta)).with_max_level_hint(tracing::level_filters::LevelFilter::TRACE);
     Rounds.with_filter(only)
 }
 
@@ -169,7 +216,7 @@ impl Reports {
             return None;
         }
         // Subscribed now, so nothing of the first moments is missed.
-        let tried = rounds().subscribe();
+        let tried = (rounds().subscribe(), tries().subscribe());
         let work = follow(self.clone(), endpoint.clone(), conn.clone(), mine, about, receiver, events, tried);
         Some(AbortOnDropHandle::new(tokio::spawn(work)))
     }
@@ -280,9 +327,10 @@ async fn follow(
     about: About,
     receiver: Option<String>,
     events: EventTx,
-    mut tried: broadcast::Receiver<Round>,
+    (mut tried, mut answered): (broadcast::Receiver<Round>, broadcast::Receiver<SocketAddr>),
 ) {
     let remote = conn.remote_id();
+    let sends = conn.side() == Side::Server;
     let short = remote.fmt_short().to_string();
     let mut head = format!(
         "Started: {} UTC\nThis computer: {}\nThe other computer: {} ({short})\nIt says of its network: {}",
@@ -323,6 +371,12 @@ async fn follow(
                 Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
                 Err(broadcast::error::RecvError::Closed) => break,
             },
+            to = answered.recv(), if sends => {
+                // Lagging loses repetitions, not addresses.
+                if let Ok(to) = to {
+                    seen.answered(to, &mut log);
+                }
+            }
             _ = look.tick() => seen.look(&endpoint, &conn, &mine, &mut log).await,
             _ = async { tokio::time::sleep_until(due.expect("a moment").into()).await }, if due.is_some() => {
                 seen.look(&endpoint, &conn, &mine, &mut log).await;
@@ -393,6 +447,8 @@ struct Seen {
     theirs: String,
     net: String,
     exits: String,
+    asked: BTreeMap<String, String>,
+    answered: BTreeSet<SocketAddr>,
     rounds: u64,
     addresses: (String, String),
 }
@@ -411,6 +467,17 @@ impl Seen {
             self.addresses = addresses;
         } else {
             log.say(format!("try {} for a direct path, same addresses", self.rounds));
+        }
+    }
+
+    /// An address this side tried because the other asked it to. The library
+    /// does not say for whom, if several receive at once.
+    fn answered(&mut self, to: SocketAddr, log: &mut Log) {
+        if self.answered.len() < 100 && self.answered.insert(to) {
+            log.say(format!("tried from here, as a receiver asked: {to}"));
+            for line in ways_out(&to.to_string()) {
+                log.say(line);
+            }
         }
     }
 
@@ -443,7 +510,18 @@ impl Seen {
                 self.net = net;
             }
         }
-        let exits = list(&mine.borrow().exits);
+        let mine = mine.borrow().clone();
+        for (who, saw) in &mine.asked {
+            let saw = if saw.is_empty() { "NO ANSWER".to_string() } else { list(saw) };
+            if self.asked.get(who) != Some(&saw) {
+                log.say(format!("asked {who} which address it sees: {saw}"));
+                self.asked.insert(who.clone(), saw);
+            }
+        }
+        let mut exits = list(&mine.exits);
+        if !mine.remembered.is_empty() {
+            exits.push_str(&format!(" (known from another time: {})", list(&mine.remembered)));
+        }
         if self.exits != exits {
             log.say(format!("this network goes out to the Internet by: {exits}"));
             self.exits = exits;

@@ -73,8 +73,8 @@ Carrick explorer - Add to {0}
 Carrick explorer - Choose what to send
 = Carrick-Explorer - Auswählen, was gesendet wird
 
-Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, which see network addresses but cannot read your files, and it asks GitHub for new versions.
-= Carrick hat keine Konten und meldet seinem Autor nicht, wie Sie es nutzen. Was es über Ihre Übertragungen notiert, bleibt auf diesem Computer, auch die Relay-Berichte: Sie sind aus, solange Sie sie nicht einschalten, und nur Sie können sie weitergeben. Um zwei Computer zu verbinden, nutzt es Such- und Relay-Server, die Netzwerkadressen sehen, Ihre Dateien aber nicht lesen können, und es fragt GitHub nach neuen Versionen.
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files, and it asks GitHub for new versions.
+= Carrick hat keine Konten und meldet seinem Autor nicht, wie Sie es nutzen. Was es über Ihre Übertragungen notiert, bleibt auf diesem Computer, auch die Relay-Berichte: Sie sind aus, solange Sie sie nicht einschalten, und nur Sie können sie weitergeben. Um zwei Computer zu verbinden, nutzt es Such- und Relay-Server sowie öffentliche Server, die ihm seine eigene Adresse nennen; sie sehen Netzwerkadressen, können Ihre Dateien aber nicht lesen, und es fragt GitHub nach neuen Versionen.
 
 Carrick is built on open-source libraries, among them iroh and iroh-blobs by n0, and egui. Their licences come with Carrick, in THIRD-PARTY-LICENSES.txt.
 = Carrick basiert auf Open-Source-Bibliotheken, darunter iroh und iroh-blobs von n0 sowie egui. Ihre Lizenzen liegen Carrick in THIRD-PARTY-LICENSES.txt bei.

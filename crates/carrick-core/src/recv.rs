@@ -314,7 +314,7 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
     if let Some(note) = net::port_note(&endpoint, &net_opts) {
         emit(&events, Event::Note(note));
     }
-    let net_watch = net::watch_exits(&endpoint, &net_opts);
+    let net_watch = net::watch_exits(&endpoint, &net_opts, home);
     let connected = Arc::new(AtomicBool::new(false));
     let date_watch = (net_opts.relay != RelayChoice::Disabled).then(|| date::watch(endpoint.clone(), events.clone(), date::RECEIVE_PATIENCE, connected.clone()));
     // A ticket carries the sender's addresses; a code relies on lookup: n0's

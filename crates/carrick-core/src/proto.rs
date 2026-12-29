@@ -369,7 +369,7 @@ mod tests {
 
     #[test]
     fn older_and_newer_versions_read_each_other() {
-        let net = NetSummary { udp: Some(true), exits: vec!["198.51.100.20".parse().unwrap(), "203.0.113.45".parse().unwrap()] };
+        let net = NetSummary { udp: Some(true), exits: vec!["198.51.100.20".parse().unwrap(), "203.0.113.45".parse().unwrap()], ..Default::default() };
         let peer = Peer { id: [4u8; 32], relay: None, addrs: vec!["203.0.113.7:5000".parse().unwrap()] };
 
         fn hello(body: &[u8]) -> Hello {

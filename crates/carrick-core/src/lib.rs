@@ -7,6 +7,7 @@
 pub mod access;
 pub mod date;
 pub mod events;
+pub mod exits;
 pub mod gate;
 pub mod home;
 pub mod lan;
