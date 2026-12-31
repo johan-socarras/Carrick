@@ -1110,3 +1110,93 @@ Anonymous: this computer's name is not sent.
 
 Anonymous
 = Anônimo
+
+1 h
+= 1 h
+
+24 h
+= 24 h
+
+A rule of Windows Firewall. Changing it asks for administrator permission.
+= Regra do firewall do Windows. Mudá-la pede permissão de administrador.
+
+Accept connections on public networks
+= Aceitar conexões em redes públicas
+
+After the first copy
+= Depois da primeira cópia
+
+Ask the router to open the port (UPnP)
+= Pedir ao roteador que abra a porta (UPnP)
+
+Automatic
+= Automática
+
+Automatic: a random one for each transfer.
+= Automática: uma ao acaso em cada transferência.
+
+Between {0} and {1}. If it is in use, Carrick says so and uses another.
+= Entre {0} e {1}. Se estiver ocupada, o Carrick avisa e usa outra.
+
+CARRICK_PORT is set on this computer: port {0} is used instead.
+= CARRICK_PORT está definida neste computador: a porta {0} é usada no lugar.
+
+Expired: nobody else can receive it. The copy that had started goes on to the end.
+= Expirou: ninguém mais pode recebê-lo. A cópia que já tinha começado segue até o fim.
+
+Expired: nobody had received everything. Send it again for a new code.
+= Expirou: ninguém tinha recebido tudo. Envie de novo para ter um código novo.
+
+Expires after the first copy
+= Expira depois da primeira cópia
+
+Expires in {0}
+= Expira em {0}
+
+Helps to connect directly from outside.
+= Ajuda a conectar direto de fora.
+
+It stops being offered by itself. A copy that had started finishes. For the sends you start from now on.
+= Deixa de ser oferecido sozinho. Uma cópia que já começou termina. Vale para os envios que você iniciar a partir de agora.
+
+It was not changed: {0}
+= Não foi alterado: {0}
+
+Manual
+= Manual
+
+Network
+= Rede
+
+Never
+= Nunca
+
+On a network marked as public, copies may go through the relay.
+= Em uma rede marcada como pública, as cópias podem ir pelo relay.
+
+On some networks the copy will go through the relay and be much slower.
+= Em algumas redes a cópia passará pelo relay e será muito mais lenta.
+
+Port (UDP)
+= Porta (UDP)
+
+Port {0} is in use by another program or transfer, so this one uses port {1}. It works all the same, but a port opened by hand on the router does not help.
+= A porta {0} está sendo usada por outro programa ou outra transferência, então esta usa a {1}. Funciona do mesmo jeito, mas uma porta aberta à mão no roteador não ajuda.
+
+Security
+= Segurança
+
+The port and UPnP hold for the transfers you start from now on.
+= A porta e o UPnP valem para as transferências que você iniciar a partir de agora.
+
+The send expires
+= O envio expira
+
+no administrator allowed it
+= nenhum administrador permitiu
+
+port {0}
+= porta {0}
+
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files. The Microsoft Store looks after new versions.
+= O Carrick não tem contas nem informa ao autor como você o usa. O que ele anota sobre as suas transferências fica neste computador, inclusive os relatórios de relay: ficam desligados, a menos que você os ligue, e só você pode compartilhá-los. Para conectar dois computadores, ele usa servidores de busca e relays, e servidores públicos que lhe dizem o seu próprio endereço; eles veem endereços de rede mas não podem ler os seus arquivos. A Microsoft Store cuida das novas versões.

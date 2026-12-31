@@ -1110,3 +1110,93 @@ Anonymous: this computer's name is not sent.
 
 Anonymous
 = 匿名
+
+1 h
+= 1 小时
+
+24 h
+= 24 小时
+
+A rule of Windows Firewall. Changing it asks for administrator permission.
+= Windows 防火墙规则。更改它需要管理员权限。
+
+Accept connections on public networks
+= 在公用网络上接受连接
+
+After the first copy
+= 首次复制完成后
+
+Ask the router to open the port (UPnP)
+= 请求路由器打开端口 (UPnP)
+
+Automatic
+= 自动
+
+Automatic: a random one for each transfer.
+= 自动：每次传输随机选一个端口。
+
+Between {0} and {1}. If it is in use, Carrick says so and uses another.
+= {0} 到 {1} 之间。如果已被占用，Carrick 会告知并改用其他端口。
+
+CARRICK_PORT is set on this computer: port {0} is used instead.
+= 此电脑设置了 CARRICK_PORT：改用端口 {0}。
+
+Expired: nobody else can receive it. The copy that had started goes on to the end.
+= 已过期：其他人无法再接收。已经开始的复制会继续到完成。
+
+Expired: nobody had received everything. Send it again for a new code.
+= 已过期：没有人收到全部内容。请重新发送以获取新代码。
+
+Expires after the first copy
+= 首次复制完成后过期
+
+Expires in {0}
+= {0}后过期
+
+Helps to connect directly from outside.
+= 有助于从外部直接连接。
+
+It stops being offered by itself. A copy that had started finishes. For the sends you start from now on.
+= 到时会自动停止提供。已经开始的复制会完成。适用于从现在起开始的发送。
+
+It was not changed: {0}
+= 未更改：{0}
+
+Manual
+= 手动
+
+Network
+= 网络
+
+Never
+= 从不
+
+On a network marked as public, copies may go through the relay.
+= 在标记为公用的网络上，复制可能会经过中继。
+
+On some networks the copy will go through the relay and be much slower.
+= 在某些网络上，复制会经过中继，速度会慢很多。
+
+Port (UDP)
+= 端口 (UDP)
+
+Port {0} is in use by another program or transfer, so this one uses port {1}. It works all the same, but a port opened by hand on the router does not help.
+= 端口 {0} 正被其他程序或其他传输占用，因此本次使用端口 {1}。功能不受影响，但在路由器上手动打开的端口不起作用。
+
+Security
+= 安全
+
+The port and UPnP hold for the transfers you start from now on.
+= 端口和 UPnP 的设置适用于从现在起开始的传输。
+
+The send expires
+= 发送过期
+
+no administrator allowed it
+= 没有管理员允许此操作
+
+port {0}
+= 端口 {0}
+
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files. The Microsoft Store looks after new versions.
+= Carrick 没有账户，也不会向作者报告您的使用情况。它记录的传输信息都留在这台电脑上，中继报告也是如此：默认关闭，由您开启，也只有您可以分享。为了连接两台电脑，它使用查找服务器和中继服务器，以及告知其自身地址的公共服务器；它们能看到网络地址，但无法读取您的文件。新版本由 Microsoft Store 负责。

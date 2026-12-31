@@ -1110,3 +1110,93 @@ Anonymous: this computer's name is not sent.
 
 Anonymous
 = 匿名
+
+1 h
+= 1 時間
+
+24 h
+= 24 時間
+
+A rule of Windows Firewall. Changing it asks for administrator permission.
+= Windows ファイアウォールの規則です。変更には管理者の許可が必要です。
+
+Accept connections on public networks
+= パブリック ネットワークで接続を受け付ける
+
+After the first copy
+= 最初のコピーのあと
+
+Ask the router to open the port (UPnP)
+= ルーターにポートを開くよう頼む (UPnP)
+
+Automatic
+= 自動
+
+Automatic: a random one for each transfer.
+= 自動：転送ごとにランダムなポートを使います。
+
+Between {0} and {1}. If it is in use, Carrick says so and uses another.
+= {0} から {1} まで。使用中の場合、Carrick は知らせて別のポートを使います。
+
+CARRICK_PORT is set on this computer: port {0} is used instead.
+= このコンピューターには CARRICK_PORT が設定されています。代わりにポート {0} を使います。
+
+Expired: nobody else can receive it. The copy that had started goes on to the end.
+= 期限切れ：ほかの人はもう受け取れません。すでに始まったコピーは最後まで続きます。
+
+Expired: nobody had received everything. Send it again for a new code.
+= 期限切れ：すべてを受け取った人はいませんでした。新しいコードを得るには、もう一度送信してください。
+
+Expires after the first copy
+= 最初のコピーのあとに期限切れ
+
+Expires in {0}
+= あと {0}で期限切れ
+
+Helps to connect directly from outside.
+= 外部から直接つながりやすくなります。
+
+It stops being offered by itself. A copy that had started finishes. For the sends you start from now on.
+= 自動的に提供をやめます。すでに始まったコピーは完了します。これから始める送信に適用されます。
+
+It was not changed: {0}
+= 変更されませんでした：{0}
+
+Manual
+= 手動
+
+Network
+= ネットワーク
+
+Never
+= なし
+
+On a network marked as public, copies may go through the relay.
+= パブリックとされたネットワークでは、コピーがリレー経由になることがあります。
+
+On some networks the copy will go through the relay and be much slower.
+= ネットワークによっては、コピーがリレー経由になり、かなり遅くなります。
+
+Port (UDP)
+= ポート (UDP)
+
+Port {0} is in use by another program or transfer, so this one uses port {1}. It works all the same, but a port opened by hand on the router does not help.
+= ポート {0} は別のプログラムか別の転送が使用中のため、この転送はポート {1} を使います。問題なく動作しますが、ルーターで手動で開いたポートは役に立ちません。
+
+Security
+= セキュリティ
+
+The port and UPnP hold for the transfers you start from now on.
+= ポートと UPnP の設定は、これから始める転送に適用されます。
+
+The send expires
+= 送信の期限
+
+no administrator allowed it
+= 管理者が許可しませんでした
+
+port {0}
+= ポート {0}
+
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files. The Microsoft Store looks after new versions.
+= Carrick にはアカウントがなく、使用状況を作者に報告することもありません。転送について記録した内容は、リレーのレポートも含めてこのコンピューターに残ります。レポートはオンにするまでオフで、共有できるのはあなただけです。2 台のコンピューターを接続するために検索サーバーとリレーサーバー、および自分のアドレスを教えてくれる公開サーバーを使います。これらはネットワークアドレスを見ることができますが、ファイルを読むことはできません。新しいバージョンは Microsoft Store が管理します。

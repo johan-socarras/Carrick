@@ -92,7 +92,7 @@ impl Prefs {
 /// that did not end: what a power cut or a closed window leaves.
 pub fn anything_interrupted(home: &Home) -> bool {
     home.list()
-        .map(|records| records.iter().any(|r| r.state == carrick_core::home::State::Active && !home.is_running(&r.id)))
+        .map(|records| records.iter().any(|r| r.state == carrick_core::home::State::Active && !r.is_spent() && !home.is_running(&r.id)))
         .unwrap_or(false)
 }
 
@@ -107,7 +107,11 @@ pub fn start_label() -> &'static str {
 
 /// Whether the system starts Carrick when the person logs in.
 pub fn starts_with_system() -> bool {
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "store"))]
+    {
+        carrick_core::package::starts_at_sign_in().unwrap_or(false)
+    }
+    #[cfg(all(windows, not(feature = "store")))]
     {
         hidden(std::process::Command::new("reg").args(["query", RUN_KEY, "/v", "Carrick"]))
             .status()
@@ -123,8 +127,13 @@ pub fn starts_with_system() -> bool {
 /// It starts with `--background`: it only stays open when there is
 /// something interrupted to resume or tell about.
 pub fn set_start_with_system(on: bool) -> std::io::Result<()> {
+    #[cfg(all(windows, feature = "store"))]
+    {
+        carrick_core::package::start_at_sign_in(on).map_err(|e| std::io::Error::other(format!("{e:#}")))
+    }
+    #[cfg(not(all(windows, feature = "store")))]
     let exe = std::env::current_exe()?;
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "store")))]
     {
         let mut command = std::process::Command::new("reg");
         if on {
@@ -156,11 +165,11 @@ pub fn set_start_with_system(on: bool) -> std::io::Result<()> {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "store")))]
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 /// Runs a console program without flashing a console window.
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "store")))]
 fn hidden(command: &mut std::process::Command) -> &mut std::process::Command {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;

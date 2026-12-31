@@ -108,7 +108,12 @@ impl Drop for Awake {
 pub fn notify(title: &str, body: &str) {
     let mut notification = notify_rust::Notification::new();
     notification.appname("Carrick").summary(title).body(body);
-    #[cfg(windows)]
+    // From the Store, the package has a name and an icon of its own.
+    #[cfg(all(windows, feature = "store"))]
+    if let Some(id) = crate::package::app_id() {
+        notification.app_id(&id);
+    }
+    #[cfg(all(windows, not(feature = "store")))]
     if toast_identity::register() {
         notification.app_id(toast_identity::APP_ID);
     }
@@ -124,7 +129,7 @@ pub fn notify(title: &str, body: &str) {
 /// notification said "Windows PowerShell", and turning off PowerShell's
 /// notifications also silenced Carrick's. Registering an app ID for the
 /// current user, with a name and an icon, gives Carrick its own entry.
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "store")))]
 mod toast_identity {
     /// Carrick's app ID for notifications.
     pub const APP_ID: &str = "JohanSocarras.Carrick";
@@ -180,11 +185,34 @@ mod toast_identity {
 /// Starting `carrick resume` when the person signs in, so that a transfer
 /// survives a reboot without anyone touching anything.
 pub mod autostart {
+    #[cfg(not(all(windows, feature = "store")))]
     use anyhow::{bail, Context};
 
     use super::Result;
 
+    /// What `enable` and `status` say from the Store, where Windows starts
+    /// the package's own task and not a command.
+    #[cfg(all(windows, feature = "store"))]
+    const BY_WINDOWS: &str = "Carrick, by Windows, as its startup app";
+
+    #[cfg(all(windows, feature = "store"))]
+    pub fn enable() -> Result<String> {
+        crate::package::start_at_sign_in(true)?;
+        Ok(BY_WINDOWS.into())
+    }
+
+    #[cfg(all(windows, feature = "store"))]
+    pub fn disable() -> Result<()> {
+        crate::package::start_at_sign_in(false)
+    }
+
+    #[cfg(all(windows, feature = "store"))]
+    pub fn status() -> Result<Option<String>> {
+        Ok(crate::package::starts_at_sign_in()?.then(|| BY_WINDOWS.into()))
+    }
+
     /// Turns it on for the current user. Returns the command registered.
+    #[cfg(not(all(windows, feature = "store")))]
     pub fn enable() -> Result<String> {
         let exe = std::env::current_exe().context("cannot tell where carrick is installed")?;
         let exe = exe.to_str().context("carrick is installed under a path that is not valid text")?;
@@ -192,18 +220,19 @@ pub mod autostart {
     }
 
     /// Turns it off.
+    #[cfg(not(all(windows, feature = "store")))]
     pub fn disable() -> Result<()> {
         set(None).map(|_| ())
     }
 
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "store")))]
     fn key() -> String {
         // Tests point this at a scratch key so they never touch real startup.
         std::env::var("CARRICK_AUTOSTART_KEY")
             .unwrap_or_else(|_| r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run".to_string())
     }
 
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "store")))]
     fn reg(args: &[&str]) -> Result<std::process::Output> {
         std::process::Command::new("reg")
             .args(args)
@@ -211,7 +240,7 @@ pub mod autostart {
             .context("could not run reg.exe")
     }
 
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "store")))]
     fn set(exe: Option<&str>) -> Result<String> {
         let key = key();
         match exe {
@@ -236,7 +265,7 @@ pub mod autostart {
     }
 
     /// The command registered to run at sign-in, if any.
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "store")))]
     pub fn status() -> Result<Option<String>> {
         let out = reg(&["query", &key(), "/v", "Carrick"])?;
         if !out.status.success() {

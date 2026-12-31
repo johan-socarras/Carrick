@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use common::*;
 use eframe::egui::{self, Role};
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::{by, NodeT, Queryable};
 use carrick_core::{
     events::{Event, Route},
     home::{now_secs, Home, Record, Role as Way, State},
@@ -24,7 +24,7 @@ use carrick_gui::{
     browser::Browser,
     explorer::Look,
     job::Phase,
-    Screen,
+    App, Screen,
 };
 
 #[test]
@@ -667,6 +667,10 @@ fn receive_record(id: &str, name: &str, dest: &std::path::Path) -> Record {
         existing: None,
         saved: vec![0],
         anonymous: false,
+        expires_at: None,
+        first_copy: false,
+        closed: false,
+        started: Vec::new(),
     }
 }
 
@@ -823,6 +827,10 @@ fn an_unfinished_transfer_with_a_long_name_fits_and_can_be_forgotten() {
         existing: None,
         saved: vec![0],
         anonymous: false,
+        expires_at: None,
+        first_copy: false,
+        closed: false,
+        started: Vec::new(),
     };
     home.save(&mut record).unwrap();
 
@@ -919,9 +927,11 @@ fn light_or_dark_is_remembered_and_about_shows_the_licence() {
     again.set_size(egui::vec2(640.0, 2600.0));
     tab(&mut again, "Settings");
     tab(&mut again, "Settings: About");
-    assert!(shows(&again, &format!("Version {}", env!("CARGO_PKG_VERSION"))));
+    assert!(shows(&again, &format!("Version {}", carrick_core::VERSION)));
     assert!(shows(&again, "licensed under the MIT licence or the Apache License 2.0"), "{:?}", painted(&again));
-    assert!(shows(&again, "github.com/johan-socarras/Carrick"));
+    // The copy of the Microsoft Store does not point at GitHub.
+    assert_eq!(shows(&again, "github.com/johan-socarras/Carrick"), cfg!(not(feature = "store")));
+    assert_eq!(painted(&again).iter().any(|t| t.contains("GitHub")), cfg!(not(feature = "store")), "{:?}", painted(&again));
     assert!(shows(&again, "THIRD-PARTY-LICENSES.txt"));
     assert!(shows(&again, "EFF Large Wordlist for Passphrases"));
     assert!(shows(&again, "CC BY 3.0 US"));
@@ -931,6 +941,7 @@ fn light_or_dark_is_remembered_and_about_shows_the_licence() {
     for (label, url) in [
         ("eff.org/dice", "https://www.eff.org/dice"),
         ("CC BY 3.0 US", "https://creativecommons.org/licenses/by/3.0/us/"),
+        #[cfg(not(feature = "store"))]
         ("github.com/johan-socarras/Carrick", "https://github.com/johan-socarras/Carrick"),
     ] {
         again.get_by_label(label).click();
@@ -948,6 +959,7 @@ fn light_or_dark_is_remembered_and_about_shows_the_licence() {
         assert_eq!(opened, [url], "clicking {label}");
     }
 }
+#[cfg(not(feature = "store"))]
 #[test]
 fn a_new_version_is_only_announced_until_the_person_chooses() {
     let tmp = tempfile::tempdir().unwrap();
@@ -1385,4 +1397,164 @@ fn a_wrong_date_asks_whether_to_copy_anyway() {
     settle(&mut w);
     assert!(!shows(&w, "Copy anyway"));
     assert!(shows(&w, "Resume"));
+}
+
+/// The port, UPnP and when a send expires are chosen in Settings, kept, and
+/// followed by the sends started after; a port that is taken is said on the
+/// card, not only in the log.
+#[test]
+fn the_port_and_the_end_of_a_send_are_chosen_and_followed() {
+    use carrick_core::choices::{Choices, Expiry};
+    let tmp = tempfile::tempdir().unwrap();
+    let home_dir = tmp.path().join("home");
+    let home = Home::at(&home_dir).unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let port = std::net::UdpSocket::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
+    let mut w = window(&home_dir, offline());
+
+    // Out of the box: as always, and nothing written.
+    tab(&mut w, "Settings");
+    tab(&mut w, "Settings: Network");
+    assert_eq!(w.state().choices, Choices::default());
+    assert!(!shows(&w, "Between 1024 and 65535") && !shows(&w, "On some networks"), "{:?}", painted(&w));
+    assert!(!shows(&w, "Accept connections on public networks"), "tests must not touch the firewall");
+    button(&mut w, "Port: manual");
+    assert_eq!(w.state().choices.port, Some(41641));
+    w.get(by().label("Port (UDP)").role(Role::TextInput)).focus();
+    w.step();
+    w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    w.step();
+    w.get(by().label("Port (UDP)").role(Role::TextInput)).type_text("80");
+    settle(&mut w);
+    assert_eq!(Choices::read(&home).port, Some(41641), "80 is not a port that can be chosen");
+    w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    w.step();
+    w.get(by().label("Port (UDP)").role(Role::TextInput)).type_text(&port.to_string());
+    settle(&mut w);
+    tick(&mut w, "Ask the router to open the port (UPnP)");
+    assert!(shows(&w, "On some networks the copy will go through the relay"));
+    tab(&mut w, "Settings: Security");
+    button(&mut w, "Expires: first-copy");
+    assert_eq!(Choices::read(&home), Choices { port: Some(port), upnp: false, expires: Expiry::FirstCopy });
+
+    // Another window of this computer follows them.
+    let mut a = window(&home_dir, offline());
+    a.state_mut().send.ticket = true;
+    drop_on(&mut a, std::slice::from_ref(&source));
+    button(&mut a, "Start sending");
+    wait(&mut a, "the ticket", |app| sending(app).ticket.is_some());
+    assert!(shows(&a, &format!("Expires after the first copy · port {port}")), "{:?}", painted(&a));
+
+    // Someone receives it all: it ends by itself.
+    let dest = tmp.path().join("dest");
+    let ticket = sending(a.state()).ticket.unwrap();
+    let mut b = window(&tmp.path().join("home-b"), offline());
+    tab(&mut b, "Receive");
+    type_into(&mut b, "Code", &ticket);
+    type_into(&mut b, "Save to", &dest.display().to_string());
+    button(&mut b, "Start receiving");
+    wait_both(&mut b, &mut a, "the send to end by itself", |_, a| sending(a).phase.is_over());
+    assert_eq!(sending(a.state()).phase, Phase::Done);
+    wait_both(&mut a, &mut b, "the files to arrive", |_, b| receiving(b).phase.is_over());
+    assert_eq!(snapshot(&tmp.path().join("source")), snapshot(&dest));
+
+    // The port is taken: another is used, and the card says so.
+    let _taken = std::net::UdpSocket::bind(("0.0.0.0", port)).unwrap();
+    drop_on(&mut a, &[source]);
+    button(&mut a, "Start sending");
+    wait(&mut a, "the code", |app| sending(app).code.is_some() || sending(app).ticket.is_some());
+    wait(&mut a, "the port", |app| sending(app).port.is_some());
+    let (wanted, used) = sending(a.state()).port.unwrap();
+    assert!(wanted == port && used != port);
+    assert!(shows(&a, &format!("Port {port} is in use by another program or transfer, so this one uses port {used}")), "{:?}", painted(&a));
+    a.state().jobs.iter().for_each(|j| j.stop());
+    wait(&mut a, "the send to stop", |app| app.jobs.iter().all(|j| !j.is_running()));
+}
+
+/// A send that expired while Carrick was closed is not offered to resume; one
+/// that expires on screen says so, hides its code and takes no more files.
+#[test]
+fn an_expired_send_says_so_and_is_not_resumed() {
+    use carrick_core::events::Event;
+    let tmp = tempfile::tempdir().unwrap();
+    let home_dir = tmp.path().join("home");
+    let home = Home::at(&home_dir).unwrap();
+    let mut record = receive_record("0123456789", "photos", tmp.path());
+    record.role = carrick_core::home::Role::Send;
+    record.expires_at = Some(carrick_core::home::now_secs() - 5);
+    home.save(&mut record).unwrap();
+    assert!(!carrick_gui::prefs::anything_interrupted(&home), "it would open the window at sign-in for nothing");
+    let mut w = window(&home_dir, offline());
+    settle(&mut w);
+    assert!(w.state().unfinished.is_empty() && w.state().interrupted.is_none());
+
+    let source = sample_tree(&tmp.path().join("source"));
+    drop_on(&mut w, &[source]);
+    button(&mut w, "Start sending");
+    wait(&mut w, "the code", |app| sending(app).code.is_some());
+    let view = w.state().jobs[0].view.clone();
+    let now = std::time::Instant::now();
+    view.lock().unwrap().apply(Event::Closes { at: Some(carrick_core::home::now_secs() + 59 * 60), first_copy: false }, now);
+    settle(&mut w);
+    assert!(shows(&w, "Expires in 59 min"), "{:?}", painted(&w));
+    assert!(shows(&w, "Copy code") && shows(&w, "+ Add files…"));
+    view.lock().unwrap().apply(Event::Expired { finishing: 1 }, now);
+    settle(&mut w);
+    assert!(shows(&w, "Expired: nobody else can receive it"), "{:?}", painted(&w));
+    assert!(!shows(&w, "Copy code") && !shows(&w, "+ Add files…") && !shows(&w, "Expires in"));
+    view.lock().unwrap().finish(Ok(carrick_gui::job::Finish::Sent(carrick_core::send::SendOutcome::Expired)));
+    settle(&mut w);
+    assert!(shows(&w, "Expired: nobody had received everything"), "{:?}", painted(&w));
+}
+
+/// The switch for public networks shows what the firewall's rules say: when
+/// the administrator's question is answered no, it stays where it was.
+#[test]
+fn public_networks_follow_the_rules_of_the_firewall() {
+    use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
+    const TITLE: &str = "Accept connections on public networks";
+    let tmp = tempfile::tempdir().unwrap();
+    let mut w = window(&tmp.path().join("home"), offline());
+    let (rules, agrees) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let (read, write, yes) = (rules.clone(), rules.clone(), agrees.clone());
+    w.state_mut().firewall = Some(carrick_gui::firewall::Firewall::new(
+        move || read.load(Ordering::SeqCst),
+        move |on| {
+            if !yes.load(Ordering::SeqCst) {
+                return Err(std::io::Error::other(carrick_gui::firewall::NOT_ALLOWED));
+            }
+            write.store(on, Ordering::SeqCst);
+            Ok(())
+        },
+    ));
+    let known = |app: &App| app.firewall.as_ref().is_some_and(|f| !f.state().busy && f.state().public.is_some());
+    tab(&mut w, "Settings");
+    tab(&mut w, "Settings: Network");
+    wait(&mut w, "the rules to be read", known);
+    assert!(shows(&w, TITLE) && !shows(&w, "On a network marked as public"));
+    tick(&mut w, TITLE);
+    wait(&mut w, "the answer no", known);
+    assert!(shows(&w, "It was not changed: no administrator allowed it"), "{:?}", painted(&w));
+    assert!(!shows(&w, "On a network marked as public"), "the switch moved without permission");
+    agrees.store(true, Ordering::SeqCst);
+    tick(&mut w, TITLE);
+    wait(&mut w, "the change", known);
+    assert!(shows(&w, "On a network marked as public, copies may go through the relay."), "{:?}", painted(&w));
+    assert!(!shows(&w, "It was not changed"));
+    assert!(!rules.load(Ordering::SeqCst));
+}
+
+/// The copy of the Microsoft Store has nothing about updates anywhere.
+#[test]
+fn only_the_github_copy_talks_about_updates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut w = window(&tmp.path().join("home"), offline());
+    #[cfg(not(feature = "store"))]
+    {
+        let home = Home::at(tmp.path().join("home")).unwrap();
+        carrick_core::update::set_enabled(&home, false).unwrap();
+        w.state_mut().updater = Some(carrick_gui::updater::Updater::new(&home));
+    }
+    tab(&mut w, "Settings");
+    assert_eq!(shows(&w, "Updates"), cfg!(not(feature = "store")), "{:?}", painted(&w));
 }

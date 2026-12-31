@@ -51,7 +51,23 @@ Windows Firewall, on any kind of network, after asking for administrator
 rights. That opens nothing new to strangers: what arrives must still be a
 connection that proves the transfer's key, and anything else is dropped. The
 rules name only Carrick's programs in the folder it was installed to, and go
-away when Carrick is uninstalled.
+away when Carrick is uninstalled. **Accept connections on public networks**,
+in Settings, Network, takes public networks out of those rules, and out of any
+rule Windows wrote to allow Carrick there.
+
+## Listening, and for how long
+
+Carrick listens only while a transfer runs: on one UDP port, over IPv4 and
+IPv6, random unless one is chosen in Settings or with `--port`; and, on a send
+with a code, on port 47819 of the local network, described above. A fixed port
+makes a firewall rule possible; it does not hide anything, and the proof of the
+key is asked for on any port. With UPnP off, nothing is asked of the router.
+
+A send can expire. The sender itself refuses whoever comes after that, even
+with the right code, and remembers who had started so that only they can
+finish. It does not take back what was received, nor stop a receiver from
+passing files on. The moment is kept in the transfer's record: whoever can
+write in the sender's data folder can change it.
 
 Guessing a code blind takes on the order of 2^52 Argon2id computations, each
 of them slow on purpose.
@@ -99,6 +115,9 @@ connection, whether its network lets UDP out and by which public addresses it
 goes out, so that both can say why a transfer goes through a relay. The
 addresses are the same the other side already sees to connect. An anonymous
 send leaves its own out.
+
+The copy for the Microsoft Store is built without any of this: it has no
+updater, and only the Store updates it.
 
 ## What it does not protect
 

@@ -2,7 +2,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4},
     path::PathBuf,
     sync::Arc,
     time::Duration,
@@ -11,7 +11,7 @@ use std::{
 use anyhow::{Context, Result};
 use iroh::{
     address_lookup::MemoryLookup,
-    endpoint::{presets, Connection},
+    endpoint::{presets, BindOpts, Connection, PortmapperConfig},
     Endpoint, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr, Watcher,
 };
 use iroh_relay::tls::CaTlsConfig;
@@ -25,6 +25,7 @@ use tokio::{
 };
 
 use crate::{
+    choices::Choices,
     date::DateAware,
     events::Route,
     exits::{self, Known, Memory, Source, StunChoice, MOST_EXITS},
@@ -86,6 +87,11 @@ pub struct NetOptions {
     /// opened (forwarded) on the router once. The router may also open it by
     /// itself (UPnP, NAT-PMP, PCP), which iroh tries on its own.
     pub port: Option<u16>,
+    /// A random port was asked for on purpose (`auto`): the one saved in the
+    /// choices of this computer is not used.
+    pub any_port: bool,
+    /// The router is not asked to open the port: no UPnP, NAT-PMP or PCP.
+    pub no_upnp: bool,
     /// Addresses on which this computer can be reached from outside, such as
     /// the router's public IP with the forwarded port. They go into tickets
     /// and are announced to the other side, so it can connect directly even
@@ -97,9 +103,17 @@ pub struct NetOptions {
 
 impl NetOptions {
     /// Options from the environment: `CARRICK_RELAY`, `CARRICK_RELAY_CA`,
-    /// `CARRICK_RELAY_ONLY`, `CARRICK_PORT`, `CARRICK_PUBLIC_ADDR` and
-    /// `CARRICK_STUN`.
-    pub fn from_env() -> Result<Self> {
+    /// `CARRICK_RELAY_ONLY`, `CARRICK_PORT` (`auto`: a random one),
+    /// `CARRICK_NO_UPNP`, `CARRICK_PUBLIC_ADDR` and `CARRICK_STUN`; where they
+    /// say nothing, what was chosen for this computer (see `choices`).
+    pub fn from_env(home: &Home) -> Result<Self> {
+        let choices = Choices::read(home);
+        Ok(Self::from_variables(&choices)?.with_choices(&choices))
+    }
+
+    /// What the variables say, and nothing else. `choices` only gives the
+    /// port of a public address that comes without one.
+    pub fn from_variables(choices: &Choices) -> Result<Self> {
         let relay = match std::env::var("CARRICK_RELAY") {
             Ok(value) => RelayChoice::parse(&value)?,
             Err(_) => RelayChoice::Default,
@@ -108,17 +122,41 @@ impl NetOptions {
         let relay_ca = std::env::var_os("CARRICK_RELAY_CA")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from);
-        let port = match std::env::var("CARRICK_PORT") {
-            Ok(v) if !v.trim().is_empty() => Some(parse_port(&v)?),
-            _ => None,
+        let (port, any_port) = match std::env::var("CARRICK_PORT") {
+            Ok(v) if v.trim() == ANY_PORT => (None, true),
+            Ok(v) if !v.trim().is_empty() => (Some(parse_port(&v)?), false),
+            _ => (None, false),
         };
+        let no_upnp = std::env::var("CARRICK_NO_UPNP").is_ok_and(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"));
         let public_addrs = match std::env::var("CARRICK_PUBLIC_ADDR") {
-            Ok(v) => parse_public_addrs(&v, port)?,
+            Ok(v) => parse_public_addrs(&v, port.or(choices.port.filter(|_| !any_port)))?,
             Err(_) => Vec::new(),
         };
         let stun = StunChoice::parse(&std::env::var("CARRICK_STUN").unwrap_or_default())?;
-        Ok(Self { relay, relay_only, relay_ca, port, public_addrs, stun })
+        Ok(Self { relay, relay_only, relay_ca, port, any_port, no_upnp, public_addrs, stun })
     }
+
+    /// These options with what was chosen for this computer where they say
+    /// nothing: an option or a variable goes before a choice.
+    pub fn with_choices(mut self, choices: &Choices) -> Self {
+        if self.port.is_none() && !self.any_port {
+            self.port = choices.port;
+        }
+        self.no_upnp |= !choices.upnp;
+        self
+    }
+}
+
+/// How `--port` and `CARRICK_PORT` ask for a random port, whatever is chosen
+/// for this computer.
+pub const ANY_PORT: &str = "auto";
+
+/// Reads `--port`: a number, or [`ANY_PORT`].
+pub fn check_port(s: &str) -> Result<String> {
+    if s.trim() != ANY_PORT {
+        parse_port(s)?;
+    }
+    Ok(s.trim().to_string())
 }
 
 fn parse_port(s: &str) -> Result<u16> {
@@ -216,7 +254,16 @@ fn builder(secret: SecretKey, opts: &NetOptions, book: &MemoryLookup, port: Opti
     if let Some(port) = port {
         builder = builder
             .bind_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port))
-            .map_err(|e| anyhow::anyhow!("cannot use port {port}: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("cannot use port {port}: {e}"))?
+            // The same port over IPv6, so no other is left listening: as
+            // iroh does with its own, a computer without IPv6 goes on.
+            .bind_addr_with_opts(SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), port), BindOpts::default().set_is_required(false))
+            .map_err(|e| anyhow::anyhow!("cannot use port {port} over IPv6: {e}"))?;
+    }
+    if opts.no_upnp {
+        // Nothing at all is asked of the router: not even which of the
+        // three it speaks.
+        builder = builder.portmapper_config(PortmapperConfig::Disabled);
     }
     if !opts.relay_only {
         for addr in &opts.public_addrs {
@@ -226,20 +273,14 @@ fn builder(secret: SecretKey, opts: &NetOptions, book: &MemoryLookup, port: Opti
     Ok(builder)
 }
 
-/// When a fixed port was asked for but another program holds it, what to tell
-/// the person: the transfer works, but the port opened on the router does not
-/// help this time.
-pub fn port_note(endpoint: &Endpoint, opts: &NetOptions) -> Option<String> {
+/// When a fixed port was asked for: the one wanted, and the one this
+/// transfer listens on. They differ when another program, or another
+/// transfer, holds the first: the transfer works, but a port opened by hand on
+/// the router does not help this time.
+pub fn listens_on(endpoint: &Endpoint, opts: &NetOptions) -> Option<(u16, u16)> {
     let wanted = opts.port.filter(|_| !opts.relay_only)?;
-    let sockets = endpoint.bound_sockets();
-    if sockets.iter().any(|s| s.is_ipv4() && s.port() == wanted) {
-        return None;
-    }
-    let used = sockets.iter().find(|s| s.is_ipv4()).map(|s| s.port().to_string()).unwrap_or_else(|| "another".into());
-    Some(format!(
-        "Port {wanted} is in use by another program, so this transfer listens on port {used}. \
-         It still works, but the port opened on the router does not help; choose another with --port."
-    ))
+    let used = endpoint.bound_sockets().iter().find(|s| s.is_ipv4()).map(SocketAddr::port)?;
+    Some((wanted, used))
 }
 
 /// Waits until the endpoint has a relay to be reached through, up to `limit`.
@@ -629,6 +670,26 @@ mod tests {
         assert_eq!(parse_port(" 43217 ").unwrap(), 43217);
     }
 
+    fn offline() -> NetOptions {
+        NetOptions { relay: RelayChoice::Disabled, ..Default::default() }
+    }
+
+    #[test]
+    fn an_option_goes_before_what_was_chosen_for_this_computer() {
+        let chosen = Choices { port: Some(41641), upnp: false, ..Default::default() };
+        let opts = NetOptions::default().with_choices(&chosen);
+        assert_eq!((opts.port, opts.no_upnp), (Some(41641), true));
+        let opts = NetOptions { port: Some(5000), ..Default::default() }.with_choices(&chosen);
+        assert_eq!(opts.port, Some(5000));
+        let opts = NetOptions { any_port: true, ..Default::default() }.with_choices(&chosen);
+        assert_eq!(opts.port, None, "a random port was asked for");
+        // Nothing chosen: as always.
+        let opts = NetOptions::default().with_choices(&Choices::default());
+        assert_eq!((opts.port, opts.no_upnp), (None, false));
+        assert!(check_port("auto").is_ok() && check_port("41641").is_ok());
+        assert!(check_port("0").is_err() && check_port("any").is_err() && check_port("70000").is_err());
+    }
+
     #[tokio::test]
     async fn a_fixed_port_is_used_and_a_busy_one_falls_back() {
         // A port that is free right now, then taken by the first endpoint.
@@ -638,9 +699,13 @@ mod tests {
         assert!(first.bound_sockets().iter().any(|s| s.is_ipv4() && s.port() == port));
         let (second, _) = bind(crate::access::SenderKeys::random().secret_key(), &opts).await.unwrap();
         assert!(second.bound_sockets().iter().all(|s| s.port() != port));
-        assert!(port_note(&first, &opts).is_none());
-        let note = port_note(&second, &opts).expect("the busy port is told");
-        assert!(note.contains(&format!("Port {port} is in use")), "{note}");
+        // Over IPv6 too, where there is IPv6: no other port is left open.
+        assert!(first.bound_sockets().iter().all(|s| s.port() == port), "{:?}", first.bound_sockets());
+        assert_eq!(listens_on(&first, &opts), Some((port, port)));
+        let (wanted, used) = listens_on(&second, &opts).expect("the busy port is told");
+        assert_eq!(wanted, port);
+        assert!(used != port && second.bound_sockets().iter().any(|s| s.port() == used));
+        assert_eq!(listens_on(&second, &offline()), None, "nothing to say with a random port");
         first.close().await;
         second.close().await;
     }

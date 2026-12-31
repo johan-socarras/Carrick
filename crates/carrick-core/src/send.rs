@@ -23,10 +23,11 @@ use walkdir::WalkDir;
 
 use crate::{
     access::{Code, SenderKeys, Ticket},
+    choices::Expiry,
     date,
     lan,
     events::{emit, Event, EventTx, Turn},
-    gate::Gate,
+    gate::{Door, Gate},
     home::{decode_key, now_secs, Home, Record, Role, State},
     manifest::{manifest_path, FileEntry, Manifest, MANIFEST_FORMAT},
     net::{self, NetOptions, RelayChoice},
@@ -59,7 +60,20 @@ pub struct SendOptions {
     /// write down neither it nor this computer's address. The copy still goes
     /// directly when it can.
     pub anonymous: bool,
+    /// When it stops being offered by itself.
+    pub expires: Expiry,
 }
+
+/// How long an expired send waits for a copy that had started and is not
+/// connected (paused there, or cut off) to come back and finish.
+pub const LATE_WAIT: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How often an expiring send looks at the clock, besides at its moment: the
+/// computer may have slept, or its date may have been put right.
+const LOOK_AT_CLOCK: Duration = Duration::from_secs(30);
+
+/// What is said of files to add to a send that is offered no more.
+const EXPIRED_NO_ADD: &str = "this send has expired; send the files on their own";
 
 /// Files to add to a send while it runs: whoever shows the send keeps one
 /// end and gives the other to [`send`] or [`resume_send`]. What comes of each
@@ -117,6 +131,8 @@ pub enum SendOutcome {
     Completed { receivers: u32 },
     /// Stopped from outside; the transfer stays resumable.
     Stopped { receivers: u32 },
+    /// Its time passed and nobody has everything: it is over.
+    Expired,
 }
 
 struct Planned {
@@ -358,6 +374,7 @@ pub async fn add_to_stopped(home: &Home, id: &str, paths: Vec<PathBuf>, events: 
     let mut record = home.load(id)?.with_context(|| format!("there is no transfer {id}"))?;
     ensure!(record.role == Role::Send, "transfer {id} is a receive; only a send can take more files");
     ensure!(record.state == State::Active, "transfer {id} is over; send the files on their own");
+    ensure!(!record.has_expired(), EXPIRED_NO_ADD);
     let _claim = home.claim(id)?;
     let root: Hash = record
         .root
@@ -486,6 +503,10 @@ pub async fn send(home: &Home, opts: SendOptions, events: EventTx, stop: Cancell
         existing: None,
         saved: Vec::new(),
         anonymous: opts.anonymous,
+        expires_at: None,
+        first_copy: opts.expires == Expiry::FirstCopy,
+        closed: false,
+        started: Vec::new(),
     };
     home.save(&mut record)?;
 
@@ -510,6 +531,9 @@ pub async fn send(home: &Home, opts: SendOptions, events: EventTx, stop: Cancell
         }
     };
     record.root = Some(root.to_hex().to_string());
+    // Its time counts from now, when it can be received, not from before
+    // the files were fingerprinted.
+    record.expires_at = opts.expires.seconds().map(|s| now_secs() + s);
     home.save(&mut record)?;
 
     let adds = opts.adds.as_ref().and_then(Adds::take);
@@ -522,9 +546,13 @@ pub async fn send(home: &Home, opts: SendOptions, events: EventTx, stop: Cancell
 }
 
 /// Serves again a transfer prepared earlier, e.g. after a restart.
-pub async fn resume_send(home: &Home, record: Record, turn: Option<Turn>, adds: Option<Adds>, events: EventTx, stop: CancellationToken) -> Result<SendOutcome> {
+pub async fn resume_send(home: &Home, mut record: Record, turn: Option<Turn>, adds: Option<Adds>, events: EventTx, stop: CancellationToken) -> Result<SendOutcome> {
     ensure!(record.role == Role::Send, "transfer {} is not a send", record.id);
     let _claim = home.claim(&record.id)?;
+    if record.is_spent() {
+        // Its time passed while nothing ran it: not even the network is touched.
+        return end_spent(home, &mut record);
+    }
     let (events, watching) = running::watch(home, &record.id, events);
     let id = record.id.clone();
     let root_hex = record
@@ -543,7 +571,7 @@ pub async fn resume_send(home: &Home, record: Record, turn: Option<Turn>, adds: 
     };
     let net = NetOptions {
         relay: RelayChoice::from_setting(record.relay.as_deref())?,
-        ..NetOptions::from_env()?
+        ..NetOptions::from_env(home)?
     };
     let adds = adds.as_ref().and_then(Adds::take);
     let outcome = serve(home, record, store, root, manifest, net, turn, adds, events, stop).await;
@@ -551,6 +579,106 @@ pub async fn resume_send(home: &Home, record: Record, turn: Option<Turn>, adds: 
         watching.remember(home, &id);
     }
     outcome
+}
+
+/// Ends a send that expired with no copy half way.
+fn end_spent(home: &Home, record: &mut Record) -> Result<SendOutcome> {
+    let receivers = record.finished_receivers.len() as u32;
+    record.closed = true;
+    record.state = if receivers > 0 { State::Done } else { State::Cancelled };
+    home.save(record)?;
+    let _ = std::fs::remove_dir_all(&record.store);
+    Ok(if receivers > 0 { SendOutcome::Completed { receivers } } else { SendOutcome::Expired })
+}
+
+/// Ends the sends of this computer that expired while nothing ran them, so
+/// that nobody is asked whether to resume them.
+pub fn end_expired(home: &Home) {
+    for record in home.list().unwrap_or_default().into_iter().filter(Record::is_spent) {
+        let Ok(_claim) = home.claim(&record.id) else { continue };
+        // Read again now that no other Carrick can be changing it.
+        if let Ok(Some(mut record)) = home.load(&record.id) {
+            if record.is_spent() {
+                if let Err(e) = end_spent(home, &mut record) {
+                    tracing::warn!("ending the expired send {}: {e:#}", record.id);
+                }
+            }
+        }
+    }
+}
+
+/// The end of a send that expires, while it runs.
+struct Closing {
+    door: Door,
+    changed: tokio::sync::watch::Receiver<u64>,
+    /// Its moment, by a clock that does not go back when the date is changed.
+    due: Option<tokio::time::Instant>,
+    /// Since when no copy half way is connected, once it is closed.
+    alone: Option<tokio::time::Instant>,
+    told: bool,
+}
+
+impl Closing {
+    /// None for a send that never expires.
+    fn of(record: &Record) -> Option<Self> {
+        if !record.expires() {
+            return None;
+        }
+        let left = record.expires_at.map(|at| Duration::from_secs(at.saturating_sub(now_secs())));
+        let due = left.map(|left| tokio::time::Instant::now() + left);
+        let door = Door::new(!record.has_expired(), due, record.first_copy, record.started.iter().filter_map(|id| id.parse().ok()));
+        Some(Self {
+            changed: door.watch(),
+            door,
+            due,
+            alone: None,
+            told: false,
+        })
+    }
+
+    /// Closes the send if its moment came, writes down who got in, and says
+    /// whether it is over: closed, and with no copy left to finish.
+    fn look(&mut self, home: &Home, record: &mut Record, gate: Option<&Gate>, events: &EventTx) -> Result<bool> {
+        let now = tokio::time::Instant::now();
+        if record.has_expired() {
+            self.door.close();
+        }
+        let closed = !self.door.is_open();
+        // In this order: whoever got in before it closed is in the list.
+        let started: Vec<String> = self.door.let_in().iter().map(|id| id.to_string()).collect();
+        if closed != record.closed || started != record.started {
+            record.closed = closed;
+            record.started = started;
+            home.save(record)?;
+        }
+        if !closed {
+            return Ok(false);
+        }
+        let finishing = record.unfinished_copies().count() as u32;
+        if finishing == 0 {
+            return Ok(true);
+        }
+        if !self.told {
+            self.told = true;
+            emit(events, Event::Expired { finishing });
+        }
+        if gate.is_some_and(|gate| gate.is_any_connected(record.unfinished_copies())) {
+            self.alone = None;
+            return Ok(false);
+        }
+        Ok(now - *self.alone.get_or_insert(now) >= LATE_WAIT)
+    }
+
+    /// Resolves when it is worth looking again.
+    async fn wake(closing: &mut Option<Self>) {
+        let Some(closing) = closing else { return std::future::pending().await };
+        let next = tokio::time::Instant::now() + LOOK_AT_CLOCK;
+        let next = closing.due.filter(|_| closing.door.is_open()).map_or(next, |due| due.min(next));
+        tokio::select! {
+            _ = tokio::time::sleep_until(next) => {}
+            _ = closing.changed.changed() => {}
+        }
+    }
 }
 
 fn has_turn(turn: &Option<Turn>) -> bool {
@@ -614,16 +742,22 @@ async fn serve(
     };
     let mut been_on = false;
     let reports = Reports::new(home);
+    let mut closing = Closing::of(&record);
+    if closing.is_some() {
+        emit(&events, Event::Closes { at: record.expires_at, first_copy: record.first_copy });
+    }
     // Each round puts the transfer on the network until it ends, or until
     // another send is let go first; then it waits and comes back.
     // Files added while it is offered, or while it waits for its turn: the
     // send grows in place, and connected receivers are told (see `Gate`).
     macro_rules! add_now {
         ($paths:expr, $gate:expr) => {{
-            let grown = tokio::select! {
+            let grown = if closing.as_ref().is_some_and(|c| !c.door.is_open()) {
+                Some(Err(anyhow::anyhow!(EXPIRED_NO_ADD)))
+            } else { tokio::select! {
                 res = grow(home, &store, &mut record, root, &manifest, &$paths, &events) => Some(res),
                 _ = stop.cancelled() => None,
-            };
+            } };
             match grown {
                 Some(Ok((new_root, new_manifest))) => {
                     tell_grown(&events, &manifest, &new_manifest);
@@ -655,7 +789,13 @@ async fn serve(
                 },
             );
             loop {
+                if let Some(closing) = &mut closing {
+                    if closing.look(home, &mut record, None, &events)? {
+                        break 'rounds SendOutcome::Expired;
+                    }
+                }
                 tokio::select! {
+                    _ = Closing::wake(&mut closing) => {}
                     go = wait_for_turn(&mut turn, &stop) => {
                         if !go {
                             break 'rounds SendOutcome::Stopped { receivers: record.finished_receivers.len() as u32 };
@@ -674,8 +814,8 @@ async fn serve(
                 return Err(e);
             }
         };
-        if let Some(note) = net::port_note(&endpoint, &net_opts) {
-            emit(&events, Event::Note(note));
+        if let Some((wanted, used)) = net::listens_on(&endpoint, &net_opts) {
+            emit(&events, Event::Port { wanted, used });
         }
         // Every public address of this network gets announced, in the
         // background, for as long as this round is on the network.
@@ -698,6 +838,7 @@ async fn serve(
             net_watch.subscribe(),
             Some((reports.clone(), endpoint.clone())),
             record.anonymous,
+            closing.as_ref().map(|c| c.door.clone()),
         );
         let router = Router::builder(endpoint.clone()).accept(ALPN, gate.clone()).spawn();
         let _lan = record.code.is_some().then(|| lan::answer(endpoint.clone()));
@@ -754,9 +895,15 @@ async fn serve(
                     break Some(SendOutcome::Completed { receivers: count });
                 }
             }
+            if let Some(closing) = &mut closing {
+                if closing.look(home, &mut record, Some(&gate), &events)? {
+                    break Some(SendOutcome::Expired);
+                }
+            }
             tokio::select! {
                 _ = stop.cancelled() => break Some(SendOutcome::Stopped { receivers: count }),
                 _ = turn_taken(&mut turn) => break None,
+                _ = Closing::wake(&mut closing) => {}
                 res = done_watch.changed() => {
                     if res.is_err() {
                         break Some(SendOutcome::Stopped { receivers: count });
@@ -767,7 +914,7 @@ async fn serve(
         };
         // Look once more at who finished: one may have just now.
         note_finished(home, &mut record, &gate)?;
-        if matches!(round, Some(SendOutcome::Completed { .. })) {
+        if matches!(round, Some(SendOutcome::Completed { .. } | SendOutcome::Expired)) {
             // Let the last receiver's final messages drain before closing.
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
@@ -791,15 +938,22 @@ async fn serve(
                 SendOutcome::Stopped { receivers }
             }
         }
+        // It expired after someone got everything: it did what it was for.
+        SendOutcome::Expired if !record.finished_receivers.is_empty() => {
+            SendOutcome::Completed { receivers: record.finished_receivers.len() as u32 }
+        }
         other => other,
     };
 
     if matches!(outcome, SendOutcome::Completed { .. }) {
         record.state = State::Done;
         home.save(&mut record)?;
+    } else if outcome == SendOutcome::Expired {
+        record.state = State::Cancelled;
+        home.save(&mut record)?;
     }
     store.shutdown().await.ok();
-    if record.state == State::Done {
+    if record.state != State::Active {
         // The fingerprints are of no use once the transfer is over.
         let _ = tokio::fs::remove_dir_all(&record.store).await;
     }

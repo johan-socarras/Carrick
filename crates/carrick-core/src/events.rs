@@ -38,6 +38,12 @@ pub enum Event {
         files: u64,
         total: u64,
     },
+    /// When this send stops being offered by itself, if it does: at a moment
+    /// (seconds since the Unix epoch), or once someone has everything.
+    Closes { at: Option<u64>, first_copy: bool },
+    /// It is offered no more. Nobody new gets in; the `finishing` copies that
+    /// had started go on to their end, and then the send is over.
+    Expired { finishing: u32 },
     ReceiverJoined { receiver: String },
     /// The name of the receiver's computer, when its Carrick says it (0.4.1
     /// and later).
@@ -99,6 +105,10 @@ pub enum Event {
     /// Moving finished files into place.
     Saving { done: u64, total: u64 },
     Done { files: u64, bytes: u64, dest: PathBuf },
+
+    /// A fixed port was asked for: `wanted`, and the one in use, which is
+    /// another when that one was taken.
+    Port { wanted: u16, used: u16 },
 
     /// The date of this computer, `today`, is so wrong that the other
     /// computer may never find it. Nothing stops: whoever

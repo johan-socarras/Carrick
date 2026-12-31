@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 description = "Send files and folders from one computer to another, directly and encrypted, and carry on after a dropped connection."
 
+[features]
+# The copy of the Microsoft Store (see carrick-core).
+store = ["carrick-core/store"]
+
 [dependencies]
 anyhow = "1.0.104"
 clap = { version = "4.6.9", features = ["derive", "env"] }

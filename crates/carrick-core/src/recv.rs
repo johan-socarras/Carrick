@@ -186,6 +186,10 @@ pub async fn receive(home: &Home, opts: ReceiveOptions, events: EventTx, stop: C
                 existing: Some(opts.existing),
                 saved: Vec::new(),
                 anonymous: false,
+                expires_at: None,
+                first_copy: false,
+                closed: false,
+                started: Vec::new(),
             };
             home.save(&mut record)?;
             record
@@ -210,7 +214,7 @@ pub async fn resume_receive(home: &Home, record: Record, answers: Option<Answers
     let access = tokio::task::spawn_blocking(move || Access::parse(&key)).await??;
     let net = NetOptions {
         relay: RelayChoice::from_setting(record.relay.as_deref())?,
-        ..NetOptions::from_env()?
+        ..NetOptions::from_env(home)?
     };
     let outcome = run(home, record, access, net, false, answers, events, stop).await;
     if matches!(outcome, Ok(ReceiveOutcome::Completed { .. })) {
@@ -311,8 +315,8 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
             return Err(e);
         }
     };
-    if let Some(note) = net::port_note(&endpoint, &net_opts) {
-        emit(&events, Event::Note(note));
+    if let Some((wanted, used)) = net::listens_on(&endpoint, &net_opts) {
+        emit(&events, Event::Port { wanted, used });
     }
     let net_watch = net::watch_exits(&endpoint, &net_opts, home);
     let connected = Arc::new(AtomicBool::new(false));
@@ -595,6 +599,7 @@ impl Session<'_> {
                 self.net_watch.subscribe(),
                 None,
                 false,
+                None,
             );
             self.router = Some(Router::builder(self.endpoint.clone()).accept(ALPN, gate.clone()).spawn());
             self.gate = Some(gate);

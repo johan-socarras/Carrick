@@ -7,6 +7,7 @@
 pub mod app;
 pub mod browser;
 pub mod explorer;
+pub mod firewall;
 pub mod fmt;
 pub mod i18n;
 pub mod job;
@@ -14,6 +15,7 @@ mod look;
 pub mod prefs;
 mod titlebar;
 pub mod trash;
+#[cfg(not(feature = "store"))]
 pub mod updater;
 
 pub use app::{App, Screen, Settings};

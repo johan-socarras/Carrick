@@ -200,6 +200,25 @@ monospaced letters, thin square borders, bars of blocks and buttons like
 
 ![The Terminal style: a send through Carrick in light, and a code on offer in dark](docs/screenshots/terminal.png)
 
+Under Settings, **Security** and **Network** hold a few protections. Out of the
+box they are all as if they were not there:
+
+- **The send expires**: never, after 1 hour, after 24 hours or after the first
+  copy. Then nobody new can receive it; whoever had started finishes, also
+  after a cut or a restart, for up to a day.
+- **Port (UDP)**: a random one for each transfer, or always the one you choose
+  (1024 to 65535). If it is in use, the transfer's card says so and which one
+  is used instead.
+- **Ask the router to open the port (UPnP)**: turned off, nothing is asked of
+  the router, by UPnP, NAT-PMP or PCP. On some networks copies then go through
+  the relay.
+- **Accept connections on public networks** (Windows, installed copies):
+  turned off, Windows Firewall lets Carrick take connections in only on
+  private and domain networks. Changing it asks for an administrator, and an
+  update leaves it as it was.
+
+The terminal goes by the first three too, unless an option says otherwise.
+
 It speaks nine languages, each shown in its own words under **Language** in
 Settings, so anyone can find theirs whatever the window is in. Until one is
 chosen it follows the system. Chinese and Japanese use the font the system
@@ -258,11 +277,13 @@ carrick reports on|off|status    keep a report of why a copy goes through a rela
 | `send --ticket` | Give a long ticket instead of a code. A ticket carries addresses and needs no lookup at all, for a sender reached from outside through a forwarded port. On one network, with or without the Internet, a code is enough. |
 | `send --receivers N` | Stop once N receivers have everything. By default the transfer stays on offer until you stop it. |
 | `send --anonymous` | Do not say who sends: the other computer's History shows *Anonymous*, with no name or IP address. The copy still goes directly when it can, so the address is not hidden from the network. Not with `--ticket`, which carries addresses. |
+| `send --expires WHEN` | When it stops being offered by itself: `never`, `1h`, `24h` or `first-copy`. A copy that had started finishes. By default, what the window's Settings say, or never. |
 | `receive --overwrite`, `--skip-existing`, `--keep-both` | What to do with destination files that differ from the incoming ones: replace them, leave them (and not fetch them), or save the incoming one beside as `name (2).ext`. Without any, Carrick asks, or keeps both if nobody is at the terminal. |
 | `receive --seed` | After finishing, keep passing files to other receivers. |
 | `--relay URL` | Use your own relay (`CARRICK_RELAY`). `disabled` turns relays off. |
 | `--relay-ca PEM` | Also trust the certificate authorities in this file (`CARRICK_RELAY_CA`), for a relay with a certificate from a private authority. |
-| `--port PORT` | Listen on a fixed UDP port instead of a random one (`CARRICK_PORT`). If it is taken, Carrick says so and uses another. |
+| `--port PORT` | Listen on a fixed UDP port instead of a random one (`CARRICK_PORT`). If it is taken, Carrick says so and uses another. `auto` is a random one, whatever the window's Settings say. |
+| `--no-upnp` | Do not ask the router to open the port, by UPnP, NAT-PMP or PCP (`CARRICK_NO_UPNP`). |
 | `--public-addr IP[:PORT]` | The address this computer is reached at from outside, usually the router's public IP (`CARRICK_PUBLIC_ADDR`). It goes into the ticket. |
 | `CARRICK_STUN` | Only as an environment variable: the servers asked which public address this computer has, as `HOST:PORT` separated by commas, or `off`. By default, four public ones, and none with a relay of your own. |
 | `--ignore-date` | Copy although the date of this computer is wrong (`CARRICK_IGNORE_DATE`): it goes by the date of its servers. Without it, Carrick asks, or only says so if nobody is at the terminal. |
@@ -417,6 +438,11 @@ The installers, with the licences of every crate inside
   updates with `carrick-sign` when the release key is on the computer. A
   build of your own, without that key, works the same but does not update
   itself to it.
+- **Microsoft Store**: `pwsh -File packaging\build-msix.ps1` builds
+  `dist\carrick-<version>-store.msix`, from the same code with the Cargo
+  feature `store`: no looking for updates, its own version
+  (`packaging/msix/version.txt`) and its own data folder. Who publishes it is
+  in `packaging/msix/identity.psd1`. It is not in the Store yet.
 - **Linux**: `sh packaging/build-deb.sh` builds a `.deb` in `debian/`,
   with [cargo-deb].
 

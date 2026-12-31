@@ -26,7 +26,7 @@ pub enum State {
     Active,
     /// Finished.
     Done,
-    /// Stopped by the person.
+    /// Stopped by the person, or a send that expired with nobody having it all.
     Cancelled,
 }
 
@@ -93,6 +93,21 @@ pub struct Record {
     /// stays anonymous.
     #[serde(default)]
     pub anonymous: bool,
+    /// For a send: when it stops being offered (seconds since the Unix
+    /// epoch). None: it does not, or not at a moment.
+    #[serde(default)]
+    pub expires_at: Option<u64>,
+    /// For a send: it stops being offered once someone has everything.
+    #[serde(default)]
+    pub first_copy: bool,
+    /// For a send: it is offered no more. Kept apart from the moment, so that
+    /// moving the clock back does not open it again.
+    #[serde(default)]
+    pub closed: bool,
+    /// For a send that expires: who started a copy while it was offered, as
+    /// hex endpoint ids. They can still finish it after.
+    #[serde(default)]
+    pub started: Vec<String>,
 }
 
 /// What to do with an incoming file whose place in the destination is taken
@@ -113,6 +128,28 @@ impl Record {
     /// What this receive does with files that already exist.
     pub fn existing(&self) -> Existing {
         self.existing.unwrap_or(if self.overwrite { Existing::Replace } else { Existing::KeepBoth })
+    }
+
+    /// Whether this send stops being offered by itself.
+    pub fn expires(&self) -> bool {
+        self.expires_at.is_some() || self.first_copy
+    }
+
+    /// Whether this send is offered no more: only copies already started can
+    /// go on.
+    pub fn has_expired(&self) -> bool {
+        self.closed || self.expires_at.is_some_and(|at| now_secs() >= at)
+    }
+
+    /// The copies started and not finished, of a send that expires.
+    pub fn unfinished_copies(&self) -> impl Iterator<Item = &String> {
+        self.started.iter().filter(|id| !self.finished_receivers.contains(id))
+    }
+
+    /// A send that expired while nothing ran it, with no copy half way: there
+    /// is nothing left to resume.
+    pub fn is_spent(&self) -> bool {
+        self.role == Role::Send && self.state == State::Active && self.has_expired() && self.unfinished_copies().next().is_none()
     }
 }
 
@@ -151,12 +188,20 @@ impl Home {
     pub fn open() -> Result<Self> {
         let root = match std::env::var_os("CARRICK_HOME") {
             Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-            _ => directories::ProjectDirs::from("", "", "Carrick")
-                .context("this system has no per-user data folder")?
-                .data_local_dir()
-                .to_path_buf(),
+            _ => Self::usual()?,
         };
         Self::at(root)
+    }
+
+    /// Where Carrick keeps its data when nothing says otherwise. The copy of
+    /// the Microsoft Store does not share the folder of the other one.
+    fn usual() -> Result<PathBuf> {
+        #[cfg(all(windows, feature = "store"))]
+        if let Some(folder) = crate::package::data_folder() {
+            return Ok(folder);
+        }
+        let name = if cfg!(feature = "store") { "Carrick Store" } else { "Carrick" };
+        Ok(directories::ProjectDirs::from("", "", name).context("this system has no per-user data folder")?.data_local_dir().to_path_buf())
     }
 
     pub fn at(root: impl Into<PathBuf>) -> Result<Self> {
@@ -287,7 +332,36 @@ mod tests {
             existing: None,
             saved: vec![],
             anonymous: false,
+            expires_at: None,
+            first_copy: false,
+            closed: false,
+            started: vec![],
         }
+    }
+
+    #[test]
+    fn a_send_is_spent_once_it_expired_with_no_copy_half_way() {
+        let mut r = sample("aaaa");
+        assert!(!r.expires() && !r.has_expired() && !r.is_spent());
+        r.expires_at = Some(now_secs() + 60);
+        assert!(r.expires() && !r.is_spent());
+        r.expires_at = Some(now_secs() - 1);
+        assert!(r.is_spent());
+        r.started = vec!["one".into()];
+        assert!(r.has_expired() && !r.is_spent(), "a copy is half way");
+        r.finished_receivers = vec!["one".into()];
+        assert!(r.is_spent());
+        // The clock moved back after it closed: still closed.
+        r.expires_at = Some(now_secs() + 3600);
+        assert!(!r.has_expired());
+        r.closed = true;
+        assert!(r.has_expired());
+        // A record from before all this reads as one that never expires.
+        let mut old = serde_json::to_value(sample("bbbb")).unwrap();
+        for new in ["expires_at", "first_copy", "closed", "started"] {
+            old.as_object_mut().unwrap().remove(new).unwrap();
+        }
+        assert!(!serde_json::from_value::<Record>(old).unwrap().expires());
     }
 
     #[test]

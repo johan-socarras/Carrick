@@ -767,25 +767,28 @@ fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
 /// One choice of Settings, the width of the window: what it is and what it
 /// does on the left, its control on the right.
 pub fn setting_row<R>(ui: &mut Ui, title: &str, note: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
-    let out = card(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let out = control(ui);
-                ui.add_space(16.0);
-                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                    ui.label(RichText::new(title).color(ui.visuals().strong_text_color()));
-                    if !note.is_empty() {
-                        ui.add(egui::Label::new(RichText::new(note).small().color(weak(ui))).wrap());
-                    }
-                });
-                out
-            })
-            .inner
-        })
-        .inner
-    });
+    let out = card(ui, |ui| setting_line(ui, title, note, control));
     ui.add_space(8.0);
     out
+}
+
+/// What `setting_row` puts in its card, for a card that says more under it.
+pub fn setting_line<R>(ui: &mut Ui, title: &str, note: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let out = control(ui);
+            ui.add_space(16.0);
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.label(RichText::new(title).color(ui.visuals().strong_text_color()));
+                if !note.is_empty() {
+                    ui.add(egui::Label::new(RichText::new(note).small().color(weak(ui))).wrap());
+                }
+            });
+            out
+        })
+        .inner
+    })
+    .inner
 }
 
 /// The button that does the main thing of a screen.

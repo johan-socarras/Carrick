@@ -5,6 +5,30 @@ What changes in each version of Carrick. The format follows
 follow [Semantic Versioning](https://semver.org/). This repository's history starts at
 0.1.5; the versions before it are listed for what they changed.
 
+## [Unreleased]
+
+Everything new is off, or as before, until chosen.
+
+### Added
+
+- **Settings** has two more tabs, **Security** and **Network**.
+- A send can expire: after 1 hour, 24 hours or the first copy
+  (`carrick send --expires`). Nobody new can receive it then; a copy that had
+  started finishes, also after a restart, if it comes back within a day.
+- The port can be chosen in the window, not only with `--port`; `--port auto`
+  asks for a random one. When the port is in use, the transfer's card says so.
+- Asking the router to open the port (UPnP, NAT-PMP, PCP) can be turned off,
+  also with `--no-upnp`.
+- On Windows, taking connections in on public networks can be turned off, with
+  an administrator's permission. An update does not turn it back on.
+- A build for the Microsoft Store, with no updater, as an MSIX package. It is
+  not published yet.
+
+### Changed
+
+- With a fixed port, Carrick listens on it over IPv6 too; before, IPv6 kept a
+  random one.
+
 ## [0.8.1] - 2026-12-28
 
 ### Fixed

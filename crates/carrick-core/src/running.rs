@@ -513,6 +513,8 @@ impl Tally {
             // Fingerprinting what is added does not change the stage: the
             // send stays offered meanwhile.
             Event::Adding { .. } | Event::AddFailed { .. } => {}
+            // An expired send stays as it is until its last copy ends.
+            Event::Closes { .. } | Event::Expired { .. } | Event::Port { .. } => {}
             // The transfer goes on trying meanwhile.
             Event::WrongDate { .. } | Event::DateSettled => {}
             Event::Grew { files, total, .. } => {

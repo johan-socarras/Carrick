@@ -12,17 +12,30 @@ use console::style;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, Layer};
 use indicatif::{HumanBytes, ProgressBar, ProgressDrawTarget, ProgressStyle};
 use carrick_core::{
+    choices::{Choices, Expiry},
     date,
-    update,
     events::{self, Event, EventRx, Route},
     home::{Existing, Home, Record, Role, State},
-    net::{NetOptions, RelayChoice},
+    net::{self, NetOptions, RelayChoice},
     recv::{self, ReceiveOptions, ReceiveOutcome},
     report,
     send::{self, SendOptions, SendOutcome},
     system::{self, Awake},
-    CancellationToken,
+    CancellationToken, VERSION,
 };
+#[cfg(not(feature = "store"))]
+use carrick_core::update;
+
+/// What `--version` says. The copy of the Microsoft Store does not point at GitHub.
+#[cfg(not(feature = "store"))]
+const WHERE: &str = "\nhttps://github.com/johan-socarras/Carrick";
+#[cfg(feature = "store")]
+const WHERE: &str = "\nFrom the Microsoft Store.";
+
+fn long_version() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| format!("{VERSION}\nCopyright (c) 2026 Johan Socarras. Licensed under the MIT licence or the Apache License 2.0, at your option.{WHERE}"))
+}
 
 /// Send files from one computer to another, wherever they are.
 ///
@@ -31,12 +44,8 @@ use carrick_core::{
 #[derive(Parser, Debug)]
 #[command(
     name = "carrick",
-    version,
-    long_version = concat!(
-        env!("CARGO_PKG_VERSION"),
-        "\nCopyright (c) 2026 Johan Socarras. Licensed under the MIT licence or the Apache License 2.0, at your option.",
-        "\nhttps://github.com/johan-socarras/Carrick"
-    ),
+    version = VERSION,
+    long_version = long_version(),
     about,
     max_term_width = 100
 )]
@@ -55,9 +64,15 @@ struct Cli {
 
     /// Listen on this UDP port instead of a random one. Open (forward) it on
     /// your router once, and the other side can connect directly even when
-    /// its own network is strict.
-    #[arg(long, global = true, env = "CARRICK_PORT", value_name = "PORT")]
-    port: Option<u16>,
+    /// its own network is strict. `auto` is a random one, even if a port was
+    /// chosen in the window's Settings.
+    #[arg(long, global = true, env = "CARRICK_PORT", value_name = "PORT", value_parser = |s: &str| net::check_port(s).map_err(|e| format!("{e:#}")))]
+    port: Option<String>,
+
+    /// Do not ask the router to open the port (UPnP, NAT-PMP, PCP). On some
+    /// networks the copy then goes through the relay, and much more slowly.
+    #[arg(long, global = true, env = "CARRICK_NO_UPNP", value_parser = clap::builder::BoolishValueParser::new())]
+    no_upnp: bool,
 
     /// The address this computer is reached at from outside, usually the
     /// router's public IP (`203.0.113.7`, or `203.0.113.7:43217` when the
@@ -111,6 +126,12 @@ enum Command {
         /// Not with --ticket, which carries this computer's addresses.
         #[arg(long, conflicts_with = "ticket")]
         anonymous: bool,
+        /// When it stops being offered by itself: `never`, `1h`, `24h` or
+        /// `first-copy` (once someone has everything). A copy that had
+        /// started finishes. By default, what the window's Settings say, or
+        /// never.
+        #[arg(long, value_name = "WHEN", value_parser = |s: &str| Expiry::parse(s).ok_or("never, 1h, 24h or first-copy"))]
+        expires: Option<Expiry>,
     },
     /// Receive what someone is sending.
     #[command(visible_alias = "recv")]
@@ -169,6 +190,7 @@ enum Command {
     /// (`check`), go back to the version before the last update (`back`), or
     /// turn the window's looking for new versions `on` or `off`. The window
     /// only says when there is one; it installs nothing until you choose.
+    #[cfg(not(feature = "store"))]
     Update {
         #[arg(value_enum, default_value = "now")]
         action: UpdateAction,
@@ -183,6 +205,7 @@ enum Command {
     },
 }
 
+#[cfg(not(feature = "store"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 enum UpdateAction {
     Now,
@@ -245,8 +268,11 @@ fn main() {
     if let Some(ca) = &cli.relay_ca {
         std::env::set_var("CARRICK_RELAY_CA", ca);
     }
-    if let Some(port) = cli.port {
-        std::env::set_var("CARRICK_PORT", port.to_string());
+    if let Some(port) = &cli.port {
+        std::env::set_var("CARRICK_PORT", port);
+    }
+    if cli.no_upnp {
+        std::env::set_var("CARRICK_NO_UPNP", "1");
     }
     if let Some(addrs) = &cli.public_addr {
         std::env::set_var("CARRICK_PUBLIC_ADDR", addrs);
@@ -277,7 +303,7 @@ fn main() {
 
 async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
     let home = Home::open()?;
-    let mut net = NetOptions::from_env()?;
+    let mut net = NetOptions::from_env(&home)?;
     if let Some(relay) = &cli.relay {
         net.relay = RelayChoice::parse(relay)?;
     }
@@ -287,12 +313,13 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
         date::ignore();
     }
     match cli.command {
-        Command::Send { paths, ticket, receivers, anonymous } => {
+        Command::Send { paths, ticket, receivers, anonymous, expires } => {
+            let expires = expires.unwrap_or_else(|| Choices::read(&home).expires);
             let _awake = Awake::hold();
             let stop = stop_on_ctrl_c();
             let (tx, rx) = events::channel();
             let ui = tokio::spawn(show_labelled(rx, plain, notify, String::new(), None, stop_if_asked(&stop)));
-            let outcome = send::send(&home, SendOptions { paths, ticket, receivers, net, turn: None, adds: None, anonymous }, tx, stop).await;
+            let outcome = send::send(&home, SendOptions { paths, ticket, receivers, net, turn: None, adds: None, anonymous, expires }, tx, stop).await;
             ui.await.ok();
             finish_send(outcome, notify)
         }
@@ -370,6 +397,7 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
             }
             Ok(0)
         }
+        #[cfg(not(feature = "store"))]
         Command::Update { action } => update_command(&home, action).await,
         Command::Reports { action } => reports_command(&home, action),
     }
@@ -391,6 +419,7 @@ fn reports_command(home: &Home, action: AutostartAction) -> Result<i32> {
     Ok(0)
 }
 
+#[cfg(not(feature = "store"))]
 async fn update_command(home: &Home, action: UpdateAction) -> Result<i32> {
     match action {
         UpdateAction::On => {
@@ -485,6 +514,10 @@ fn finish_send(outcome: Result<SendOutcome>, notify: bool) -> Result<i32> {
             eprintln!("{so_far} The transfer is kept: `carrick resume` offers it again.");
             Ok(130)
         }
+        SendOutcome::Expired => {
+            eprintln!("Expired: nobody had received everything, and it can no longer be received. Send the files again for a new code.");
+            Ok(1)
+        }
     }
 }
 
@@ -525,6 +558,7 @@ fn finish_receive(outcome: Result<ReceiveOutcome>, notify: bool) -> Result<i32> 
 }
 
 async fn resume(home: &Home, plain: bool, notify: bool) -> Result<i32> {
+    send::end_expired(home);
     let (elsewhere, active): (Vec<Record>, Vec<Record>) = home
         .list()?
         .into_iter()
@@ -848,6 +882,22 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
                 say(&bar, String::new());
                 say(&bar, format!("Waiting for receivers (transfer {id}). Ctrl+C stops; `carrick resume` offers it again."));
             }
+            Event::Closes { at, first_copy } => {
+                if let Some(at) = at {
+                    let left = at.saturating_sub(carrick_core::home::now_secs()).div_ceil(60);
+                    say(&bar, format!("It expires in {} h {:02} min: nobody can start receiving it after that.", left / 60, left % 60));
+                } else if first_copy {
+                    say(&bar, "It expires once someone has everything.".to_string());
+                }
+            }
+            Event::Expired { finishing } => {
+                say(&bar, format!("Expired: nobody else can receive it. {finishing} copy(ies) that had started go on to the end."))
+            }
+            Event::Port { wanted, used } if wanted == used => {}
+            Event::Port { wanted, used } => say(&bar, format!(
+                "Port {wanted} is in use by another program or transfer, so this one listens on port {used}. It still works, but a port \
+                 opened by hand on the router does not help; choose another with --port."
+            )),
             // The terminal sends at once; these come only from a line of sends.
             Event::Queued { name, .. } => say(&bar, format!("{name} is in line behind another send.")),
             Event::Paused => say(&bar, "Paused: another send goes first. It carries on by itself after.".to_string()),

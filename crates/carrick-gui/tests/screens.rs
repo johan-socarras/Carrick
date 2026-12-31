@@ -26,6 +26,12 @@ fn folder() -> PathBuf {
     dir
 }
 
+/// CARRICK_SCREENS_SCALE=2 draws them at twice the size, as the Microsoft
+/// Store wants its own.
+fn scale() -> f32 {
+    std::env::var("CARRICK_SCREENS_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0)
+}
+
 /// A window that can be drawn, in the given theme.
 fn drawable(home: &Path, theme: egui::Theme) -> Window {
     let home = Home::at(home).unwrap();
@@ -47,6 +53,7 @@ fn drawable(home: &Path, theme: egui::Theme) -> Window {
         background: false,
     };
     Harness::builder()
+        .with_pixels_per_point(scale())
         // The harness keeps 8 points around the window; they are cut below.
         .with_size(egui::vec2(1000.0 + 16.0, 700.0 + 16.0))
         .with_theme(theme)
@@ -58,7 +65,8 @@ fn drawable(home: &Path, theme: egui::Theme) -> Window {
 fn shoot(w: &mut Window, name: &str) {
     settle(w);
     let image = w.render().expect("draw the window");
-    let image = image::imageops::crop_imm(&image, 8, 8, image.width() - 16, image.height() - 16).to_image();
+    let edge = (8.0 * scale()) as u32;
+    let image = image::imageops::crop_imm(&image, edge, edge, image.width() - 2 * edge, image.height() - 2 * edge).to_image();
     let path = folder().join(format!("{name}.png"));
     image.save(&path).unwrap();
     println!("wrote {}", path.display());
@@ -267,6 +275,10 @@ fn terminal_receive(home: &Home, dest: &Path) -> carrick_core::running::Claim {
         existing: None,
         saved: Vec::new(),
         anonymous: false,
+        expires_at: None,
+        first_copy: false,
+        closed: false,
+        started: Vec::new(),
     };
     home.save(&mut record).unwrap();
     let held = home.claim(&record.id).unwrap();
@@ -449,5 +461,73 @@ fn wrong_date_to_images() {
         let a_year_ago = SystemTime::now() - Duration::from_secs(365 * 86_400);
         w.state().jobs[0].view.lock().unwrap().apply(Event::WrongDate { today: a_year_ago }, Instant::now());
         shoot(&mut w, &format!("42-wrong-date-{lang}"));
+    }
+}
+
+/// Settings, Security and Network, and what a send's card says of them. The
+/// firewall is a made-up one: no rule of this computer is read or changed.
+#[test]
+#[ignore]
+fn protections_to_images() {
+    use carrick_core::{choices::{Choices, Expiry}, events::Event};
+    use std::time::{Duration, Instant};
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    for (lang, style, theme, width) in [
+        ("en", "classic", egui::Theme::Light, 1000.0),
+        ("es", "classic", egui::Theme::Dark, 1000.0),
+        ("es", "terminal", egui::Theme::Dark, 1000.0),
+        ("de", "classic", egui::Theme::Light, 640.0),
+        ("ja", "classic", egui::Theme::Light, 1000.0),
+    ] {
+        let name = format!("{lang}-{style}");
+        let path = tmp.path().join(&name);
+        let home = Home::at(&path).unwrap();
+        std::fs::write(path.join("carrick-gui.settings"), format!("style={style}\nlanguage={lang}\n")).unwrap();
+        let mut w = drawable(&path, theme);
+        w.set_size(egui::vec2(width + 16.0, 716.0));
+        w.state_mut().firewall = cfg!(not(feature = "store")).then(|| carrick_gui::firewall::Firewall::new(|| true, |_| Ok(())));
+        tab(&mut w, "Settings");
+        tab(&mut w, "Settings: Security");
+        shoot(&mut w, &format!("50-security-{name}"));
+        tab(&mut w, "Settings: Network");
+        wait(&mut w, "the made-up rules", |app| app.firewall.as_ref().is_none_or(|f| f.state().public.is_some()));
+        shoot(&mut w, &format!("51-network-{name}"));
+        // Everything away from how it comes.
+        Choices { port: Some(41641), upnp: false, expires: Expiry::Hour }.write(&home).unwrap();
+        let mut w = drawable(&path, theme);
+        w.set_size(egui::vec2(width + 16.0, 716.0));
+        w.state_mut().firewall = cfg!(not(feature = "store")).then(|| carrick_gui::firewall::Firewall::new(|| false, |_| Ok(())));
+        tab(&mut w, "Settings");
+        tab(&mut w, "Settings: Network");
+        wait(&mut w, "the made-up rules", |app| app.firewall.as_ref().is_none_or(|f| f.state().public.is_some()));
+        shoot(&mut w, &format!("52-network-changed-{name}"));
+        tab(&mut w, "Transfers");
+        w.state_mut().choose(vec![source.clone()]);
+        settle(&mut w);
+        w.state_mut().choices.port = None;
+        let start = match lang {
+            "es" => "Empezar a enviar",
+            "de" => "Senden starten",
+            "ja" => "送信を開始",
+            _ => "Start sending",
+        };
+        button(&mut w, start);
+        wait(&mut w, "the code", |app| sending(app).code.is_some());
+        let view = w.state().jobs[0].view.clone();
+        view.lock().unwrap().apply(Event::Port { wanted: 41641, used: 41641 }, Instant::now());
+        shoot(&mut w, &format!("53-send-expires-{name}"));
+        view.lock().unwrap().apply(Event::Port { wanted: 41641, used: 53012 }, Instant::now());
+        shoot(&mut w, &format!("54-port-taken-{name}"));
+        {
+            let mut view = view.lock().unwrap();
+            let now = Instant::now();
+            view.apply(Event::ReceiverJoined { receiver: "28279b070d".into() }, now);
+            view.apply(Event::ReceiverProgress { receiver: "28279b070d".into(), have: 4_000_000, total: 9_741_600 }, now);
+            view.apply(Event::Expired { finishing: 1 }, now + Duration::from_secs(1));
+        }
+        shoot(&mut w, &format!("55-expired-{name}"));
+        w.state().jobs.iter().for_each(|j| j.stop());
+        wait(&mut w, "the send to stop", |app| app.jobs.iter().all(|j| !j.is_running()));
     }
 }

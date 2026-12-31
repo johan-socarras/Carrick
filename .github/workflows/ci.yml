@@ -46,3 +46,5 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo build --locked --all-targets
       - run: cargo test --locked
+      # The copy for the Microsoft Store: the same code without the updater.
+      - run: cargo clippy --locked -p carrick-core -p carrick -p carrick-gui --features carrick/store,carrick-gui/store --all-targets -- -D warnings

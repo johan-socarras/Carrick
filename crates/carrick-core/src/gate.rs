@@ -6,7 +6,7 @@
 //! own store, which is what lets receivers pass pieces to one another.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -20,7 +20,7 @@ use iroh_blobs::{
     api::Store,
     provider::events::{EventMask, EventSender, ObserveMode},
 };
-use tokio::sync::watch;
+use tokio::{sync::watch, time::Instant};
 
 use crate::{
     events::{emit, Event, EventTx},
@@ -31,6 +31,91 @@ use crate::{
 };
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// What whoever comes to an expired send is told.
+const EXPIRED: &str = "this send has expired; ask for a new code";
+
+/// Who may still come for a send that expires. While it is open anyone with
+/// the key gets in, and is remembered; once closed, only those do, so that a
+/// copy that had started can finish after a cut or a restart. The sender keeps
+/// one for as long as the send runs, across the gates of each round.
+#[derive(Debug, Clone)]
+pub struct Door {
+    inner: Arc<DoorInner>,
+}
+
+#[derive(Debug)]
+struct DoorInner {
+    state: Mutex<DoorState>,
+    /// Bumped whenever it closes or someone new gets in.
+    version: watch::Sender<u64>,
+}
+
+#[derive(Debug)]
+struct DoorState {
+    open: bool,
+    /// It closes by itself at this moment, whatever the sender is doing then.
+    due: Option<Instant>,
+    /// It closes as soon as someone has everything.
+    first_copy: bool,
+    let_in: BTreeSet<EndpointId>,
+}
+
+impl DoorState {
+    fn is_open(&self) -> bool {
+        self.open && self.due.is_none_or(|due| Instant::now() < due)
+    }
+}
+
+impl Door {
+    pub fn new(open: bool, due: Option<Instant>, first_copy: bool, let_in: impl IntoIterator<Item = EndpointId>) -> Self {
+        let state = DoorState { open, due, first_copy, let_in: let_in.into_iter().collect() };
+        Self { inner: Arc::new(DoorInner { state: Mutex::new(state), version: watch::channel(0).0 }) }
+    }
+
+    /// Whether this receiver, which already proved it holds the key, gets in.
+    fn admits(&self, id: &EndpointId) -> bool {
+        let mut state = self.inner.state.lock().expect("lock");
+        if state.let_in.contains(id) {
+            return true;
+        }
+        if !state.is_open() {
+            return false;
+        }
+        state.let_in.insert(*id);
+        drop(state);
+        self.inner.version.send_modify(|v| *v += 1);
+        true
+    }
+
+    /// Someone has everything.
+    fn copied(&self) {
+        if self.inner.state.lock().expect("lock").first_copy {
+            self.close();
+        }
+    }
+
+    pub fn close(&self) {
+        let was = std::mem::replace(&mut self.inner.state.lock().expect("lock").open, false);
+        if was {
+            self.inner.version.send_modify(|v| *v += 1);
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.inner.state.lock().expect("lock").is_open()
+    }
+
+    /// Everyone who got in.
+    pub fn let_in(&self) -> Vec<EndpointId> {
+        self.inner.state.lock().expect("lock").let_in.iter().copied().collect()
+    }
+
+    /// Resolves each time it closes or someone new gets in.
+    pub fn watch(&self) -> watch::Receiver<u64> {
+        self.inner.version.subscribe()
+    }
+}
 
 /// What a gate knows about one connected receiver.
 #[derive(Debug, Clone, Default)]
@@ -65,6 +150,8 @@ struct Inner {
     reports: Option<(Reports, Endpoint)>,
     /// Neither this computer's name nor its public addresses are told.
     anonymous: bool,
+    /// Who may still come, for a send that expires. None: anyone with the key.
+    door: Option<Door>,
 }
 
 /// Protocol handler for [`proto::ALPN`].
@@ -85,6 +172,7 @@ impl Gate {
         net: watch::Receiver<NetSummary>,
         reports: Option<(Reports, Endpoint)>,
         anonymous: bool,
+        door: Option<Door>,
     ) -> Self {
         // Reads are allowed without asking; observe lets a peer learn which
         // ranges we hold. Push stays disabled: nobody writes into our store.
@@ -108,6 +196,7 @@ impl Gate {
                 net,
                 reports,
                 anonymous,
+                door,
             }),
         }
     }
@@ -138,6 +227,15 @@ impl Gate {
         self.inner.done_version.subscribe()
     }
 
+    /// Whether any of these receivers, by endpoint id, is connected now.
+    pub fn is_any_connected<'a>(&self, mut ids: impl Iterator<Item = &'a String>) -> bool {
+        let connected: BTreeSet<String> = {
+            let receivers = self.inner.receivers.lock().expect("lock");
+            receivers.iter().filter(|(_, s)| s.connections > 0).map(|(id, _)| id.to_string()).collect()
+        };
+        ids.any(|id| connected.contains(id))
+    }
+
     /// Number of receivers connected right now.
     pub fn connected(&self) -> usize {
         let receivers = self.inner.receivers.lock().expect("lock");
@@ -165,6 +263,9 @@ impl Gate {
             Some("the other side runs an incompatible Carrick version")
         } else if !proto::token_matches(&inner.auth_key, &remote, &inner.me, &hello.token) {
             Some("wrong code or ticket")
+        } else if inner.door.as_ref().is_some_and(|door| !door.admits(&remote)) {
+            // Only said to whoever proved they hold the key.
+            Some(EXPIRED)
         } else {
             None
         };
@@ -352,6 +453,9 @@ impl Gate {
         emit(&inner.events, Event::ReceiverProgress { receiver: receiver.clone(), have, total });
         if newly_done {
             emit(&inner.events, Event::ReceiverDone { receiver });
+            if let Some(door) = &inner.door {
+                door.copied();
+            }
             inner.done_version.send_modify(|v| *v += 1);
         }
     }

@@ -15,6 +15,7 @@ use std::{
 
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, TextEdit, Ui, ViewportCommand};
 use carrick_core::{
+    choices::{self, Choices, Expiry},
     events::{self, Event, Route},
     home::{now_secs, Existing, Home, Record, Role, State},
     net::NetOptions,
@@ -33,8 +34,10 @@ use crate::{
     fmt,
     job::{Finish, Job, JobView, Kind, Phase},
     look,
-    updater::{UpdateState, Updater},
+    firewall::Firewall,
 };
+#[cfg(not(feature = "store"))]
+use crate::updater::{UpdateState, Updater};
 
 /// What the window works with. The tests give their own.
 pub struct Settings {
@@ -71,9 +74,12 @@ impl Settings {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(4));
+        let home = Home::open()?;
+        // What is chosen under Settings joins them when a transfer starts.
+        let net = NetOptions::from_variables(&Choices::read(&home))?;
         Ok(Self {
-            home: Home::open()?,
-            net: NetOptions::from_env()?,
+            home,
+            net,
             notify: std::env::var_os("CARRICK_NO_NOTIFY").is_none(),
             default_dest,
             threads: threads.max(2),
@@ -208,9 +214,19 @@ pub struct App {
     /// The title bars are to be drawn again this frame: winit was told the
     /// theme after the last one.
     title_bar_redraw: bool,
-    /// Keeps Carrick up to date, when the settings allow it.
+    /// The choices every transfer of this computer goes by, the terminal's
+    /// too: the port, UPnP and when a send expires.
+    pub choices: Choices,
+    /// The port as it is being typed, until it is one.
+    port_text: String,
+    /// The rules of Windows Firewall, where Carrick can change them.
+    pub firewall: Option<Firewall>,
+    /// Keeps Carrick up to date, when the settings allow it. Not in the copy
+    /// of the Microsoft Store, which the Store updates.
+    #[cfg(not(feature = "store"))]
     pub updater: Option<Updater>,
     /// "Go back" was pressed and waits to be confirmed.
+    #[cfg(not(feature = "store"))]
     confirm_back: bool,
     /// The folder "Open in Explorer" showed last.
     pub opened: Option<PathBuf>,
@@ -235,7 +251,10 @@ pub struct App {
 pub enum SettingsTab {
     General,
     Transfers,
+    Security,
+    Network,
     History,
+    #[cfg(not(feature = "store"))]
     Updates,
     About,
 }
@@ -258,11 +277,19 @@ impl App {
             .or(settings.default_dest.as_ref())
             .map(|d| d.display().to_string())
             .unwrap_or_default();
+        let choices = Choices::read(&settings.home);
+        let firewall = settings.system.then(Firewall::here).flatten();
+        #[cfg(not(feature = "store"))]
         let updater = settings.updates.then(|| Updater::new(&settings.home));
         let prefs = Prefs::read(&settings.home);
         let keep_reports = report::enabled(&settings.home);
         Self {
+            choices,
+            port_text: choices.port.unwrap_or(choices::FIRST_PORT).to_string(),
+            firewall,
+            #[cfg(not(feature = "store"))]
             updater,
+            #[cfg(not(feature = "store"))]
             confirm_back: false,
             opened: None,
             history_missing: None,
@@ -341,14 +368,8 @@ impl App {
             ctx.request_repaint();
         }
         self.handle_close(&ctx);
-        let runtime = self.runtime().clone();
-        let window_transfers = self.running();
-        if let Some(updater) = &mut self.updater {
-            if updater.tick(&runtime, &self.settings.home, &ctx, window_transfers) {
-                // The installer replaces this program; it opens it again after.
-                ctx.send_viewport_cmd(ViewportCommand::Close);
-            }
-        }
+        #[cfg(not(feature = "store"))]
+        self.update_tick(&ctx);
         self.line_up();
         self.tidy();
         self.open_what_arrived();
@@ -414,6 +435,23 @@ impl App {
         if self.running() > 0 || self.closing.is_some() {
             // Speeds, times left and countdowns move even without events.
             ctx.request_repaint_after(Duration::from_millis(500));
+        }
+    }
+
+    /// The network options of a transfer started now.
+    fn net(&self) -> NetOptions {
+        self.settings.net.clone().with_choices(&self.choices)
+    }
+
+    #[cfg(not(feature = "store"))]
+    fn update_tick(&mut self, ctx: &egui::Context) {
+        let runtime = self.runtime().clone();
+        let window_transfers = self.running();
+        if let Some(updater) = &mut self.updater {
+            if updater.tick(&runtime, &self.settings.home, ctx, window_transfers) {
+                // The installer replaces this program; it opens it again after.
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
         }
     }
 
@@ -610,24 +648,30 @@ impl App {
                     self.screen = Screen::Settings;
                     self.starts_with_system = None;
                 }
-                let news = match self.updater.as_ref().map(Updater::state) {
-                    Some(UpdateState::Downloading { version } | UpdateState::Ready { version, .. }) => {
-                        Some(tf("Updating to {0}", &[&version]))
-                    }
-                    Some(UpdateState::Available { version, .. }) if !self.updater.as_ref().is_some_and(|u| u.later) => {
-                        Some(tf("Carrick {0} is out", &[&version]))
-                    }
-                    _ => None,
-                };
-                if let Some(news) = news {
-                    if ui.link(RichText::new(news).small().color(look::good(ui))).on_hover_text(t("See Settings, Updates")).clicked() {
-                        self.screen = Screen::Settings;
-                    }
-                }
+                #[cfg(not(feature = "store"))]
+                self.update_news(ui);
             });
         });
         ui.separator();
+        #[cfg(not(feature = "store"))]
         self.update_notice(ui);
+    }
+
+    /// A new version, in a few words beside the gear.
+    #[cfg(not(feature = "store"))]
+    fn update_news(&mut self, ui: &mut Ui) {
+        let news = match self.updater.as_ref().map(Updater::state) {
+            Some(UpdateState::Downloading { version } | UpdateState::Ready { version, .. }) => Some(tf("Updating to {0}", &[&version])),
+            Some(UpdateState::Available { version, .. }) if !self.updater.as_ref().is_some_and(|u| u.later) => {
+                Some(tf("Carrick {0} is out", &[&version]))
+            }
+            _ => None,
+        };
+        if let Some(news) = news {
+            if ui.link(RichText::new(news).small().color(look::good(ui))).on_hover_text(t("See Settings, Updates")).clicked() {
+                self.screen = Screen::Settings;
+            }
+        }
     }
 
     // ---------------------------------------------------------------- send
@@ -775,8 +819,9 @@ impl App {
         let paths = self.send.paths.clone();
         let ticket = self.send.ticket;
         let anonymous = std::mem::take(&mut self.send.anonymous);
+        let expires = self.choices.expires;
         let home = self.settings.home.clone();
-        let net = self.settings.net.clone();
+        let net = self.net();
         let absolute: Vec<PathBuf> = paths.iter().map(|p| std::path::absolute(p).unwrap_or_else(|_| p.clone())).collect();
         let (go, turn) = tokio::sync::watch::channel(self.line_is_free());
         let adds = send::Adds::new();
@@ -791,7 +836,7 @@ impl App {
                     || (record.role == Role::Send && record.root.is_none() && record.sources == absolute)
             },
             move |events, stop| async move {
-                let opts = SendOptions { paths, ticket, receivers: None, net, turn: Some(turn), adds: Some(more), anonymous };
+                let opts = SendOptions { paths, ticket, receivers: None, net, turn: Some(turn), adds: Some(more), anonymous, expires };
                 send::send(&home, opts, events, stop).await.map(Finish::Sent)
             },
         );
@@ -969,7 +1014,7 @@ impl App {
         let existing = self.receive.existing;
         let (ask, answers) = recv::answers();
         let home = self.settings.home.clone();
-        let net = self.settings.net.clone();
+        let net = self.net();
         let view = JobView { dest: Some(dest.clone()), ..JobView::new(Kind::Receive) };
         let mine = key.clone();
         let job = Job::start(
@@ -996,11 +1041,12 @@ impl App {
 
     /// What Carrick is, its version, its licence and whose work it uses.
     fn about_section(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new(tf("Version {0}", &[&env!("CARGO_PKG_VERSION")])).strong());
+        ui.label(RichText::new(tf("Version {0}", &[&carrick_core::VERSION])).strong());
         ui.label(t("Send files and folders from one computer to another: directly when the networks allow it, encrypted end to end, verified piece by piece, and carrying on by itself after a dropped connection."));
         ui.add_space(10.0);
         ui.label(RichText::new(t("Licence")).strong());
         ui.label(tf("Copyright © 2026 {0}. Carrick is free software, licensed under the MIT licence or the Apache License 2.0, at your option.", &[&AUTHOR]));
+        #[cfg(not(feature = "store"))]
         ui.hyperlink_to(REPOSITORY.trim_start_matches("https://"), REPOSITORY);
         ui.add_space(4.0);
         for (title, text) in [("MIT licence", LICENSE_MIT), ("Apache License 2.0", LICENSE_APACHE)] {
@@ -1012,7 +1058,11 @@ impl App {
         }
         ui.add_space(10.0);
         ui.label(RichText::new(t("Privacy")).strong());
+        #[cfg(feature = "store")]
+        ui.label(t("Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files. The Microsoft Store looks after new versions."));
+        #[cfg(not(feature = "store"))]
         ui.label(t("Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files, and it asks GitHub for new versions."));
+        #[cfg(not(feature = "store"))]
         ui.hyperlink_to("docs/relay-reports.md", format!("{REPOSITORY}/blob/main/docs/relay-reports.md"));
         ui.add_space(10.0);
         ui.label(RichText::new(t("Third-party software")).strong());
@@ -1042,6 +1092,7 @@ impl App {
 
     /// The notice under the tabs when a newer version is out: "Update now"
     /// or "Later". Nothing is downloaded until the person chooses.
+    #[cfg(not(feature = "store"))]
     fn update_notice(&mut self, ui: &mut Ui) {
         let runtime = self.runtime().clone();
         let home = &self.settings.home;
@@ -1068,6 +1119,7 @@ impl App {
 
     /// Updates: looking for new versions, where updating stands, "Update
     /// now", "Look now" and "Go back".
+    #[cfg(not(feature = "store"))]
     fn updates_section(&mut self, ui: &mut Ui) {
         let runtime = self.runtime().clone();
         let home = &self.settings.home;
@@ -1101,6 +1153,7 @@ impl App {
     }
 
     /// The version running, where updating stands, and its buttons.
+    #[cfg(not(feature = "store"))]
     fn update_state(&mut self, ui: &mut Ui, runtime: tokio::runtime::Handle, window_transfers: usize) {
         let home = &self.settings.home;
         let Some(updater) = &mut self.updater else { return };
@@ -1187,6 +1240,7 @@ impl App {
     /// Reads from disk the transfers of this computer that did not finish:
     /// those another Carrick is running, and those nothing is running.
     pub fn scan(&mut self) {
+        send::end_expired(&self.settings.home);
         match self.settings.home.list() {
             Ok(records) => {
                 let home = &self.settings.home;
@@ -1433,8 +1487,11 @@ impl App {
         let mut tabs = vec![
             (SettingsTab::General, k("General")),
             (SettingsTab::Transfers, k("Transfers")),
+            (SettingsTab::Security, k("Security")),
+            (SettingsTab::Network, k("Network")),
             (SettingsTab::History, k("History")),
         ];
+        #[cfg(not(feature = "store"))]
         if self.updater.is_some() {
             tabs.push((SettingsTab::Updates, k("Updates")));
         }
@@ -1443,7 +1500,8 @@ impl App {
             self.settings_tab = SettingsTab::General;
         }
         look::card(ui, |ui| {
-            ui.horizontal(|ui| {
+            // Seven tabs, that go on in a second row where they do not fit.
+            ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 for (tab, text) in &tabs {
                     if look::pill_tab(ui, self.settings_tab == *tab, &format!("Settings: {text}"), t(text)).clicked() {
@@ -1588,6 +1646,9 @@ impl App {
                     },
                 );
             }
+            SettingsTab::Security => self.security_section(ui),
+            SettingsTab::Network => self.network_section(ui),
+            #[cfg(not(feature = "store"))]
             SettingsTab::Updates => self.updates_section(ui),
             SettingsTab::About => {
                 look::card(ui, |ui| self.about_section(ui));
@@ -1602,6 +1663,111 @@ impl App {
         if let Some(problem) = &self.problem {
             ui.add_space(8.0);
             ui.colored_label(look::bad(ui), problem);
+        }
+    }
+
+    /// Settings, Security: when a send stops being offered.
+    fn security_section(&mut self, ui: &mut Ui) {
+        let before = self.choices;
+        let expires = &mut self.choices.expires;
+        look::setting_row(ui, t("The send expires"), t("It stops being offered by itself. A copy that had started finishes. For the sends you start from now on."), |ui| {
+            // Right to left: the last is drawn first.
+            for (choice, text) in [
+                (Expiry::FirstCopy, k("After the first copy")),
+                (Expiry::Day, k("24 h")),
+                (Expiry::Hour, k("1 h")),
+                (Expiry::Never, k("Never")),
+            ] {
+                if look::choice(ui, *expires == choice, &format!("Expires: {}", choice.name()), t(text)).clicked() {
+                    *expires = choice;
+                }
+            }
+        });
+        self.keep_choices(before);
+    }
+
+    /// Settings, Network: the port, the router and public networks.
+    fn network_section(&mut self, ui: &mut Ui) {
+        let before = self.choices;
+        let (port, text) = (&mut self.choices.port, &mut self.port_text);
+        let by_hand = self.settings.net.port;
+        look::card(ui, |ui| {
+            look::setting_line(ui, t("Port (UDP)"), t("Automatic: a random one for each transfer."), |ui| {
+                if look::choice(ui, port.is_some(), "Port: manual", t("Manual")).clicked() && port.is_none() {
+                    *port = text.trim().parse().ok().filter(|p| choices::PORTS.contains(p)).or(Some(choices::FIRST_PORT));
+                    *text = port.unwrap_or(choices::FIRST_PORT).to_string();
+                }
+                if look::choice(ui, port.is_none(), "Port: automatic", t("Automatic")).clicked() {
+                    *port = None;
+                }
+            });
+            if port.is_some() {
+                ui.add_space(6.0);
+                let field = ui
+                    .scope(|ui| {
+                        // On a white card, the box is told apart by its edge.
+                        ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, look::weak(ui));
+                        ui.add(TextEdit::singleline(text).desired_width(80.0).char_limit(5))
+                    })
+                    .inner;
+                ui.ctx().accesskit_node_builder(field.id, |node| node.set_label(t("Port (UDP)")));
+                let typed = text.trim().parse().ok().filter(|p| choices::PORTS.contains(p));
+                // Until what is typed is a port, the last one that was holds.
+                if typed.is_some() {
+                    *port = typed;
+                }
+                let color = if typed.is_some() { look::weak(ui) } else { look::bad(ui) };
+                ui.label(
+                    RichText::new(tf("Between {0} and {1}. If it is in use, Carrick says so and uses another.", &[choices::PORTS.start(), choices::PORTS.end()]))
+                        .small()
+                        .color(color),
+                );
+            }
+            if let Some(by_hand) = by_hand {
+                ui.label(RichText::new(tf("CARRICK_PORT is set on this computer: port {0} is used instead.", &[&by_hand])).small().color(look::caution(ui)));
+            }
+        });
+        ui.add_space(8.0);
+        let upnp = &mut self.choices.upnp;
+        look::card(ui, |ui| {
+            let title = t("Ask the router to open the port (UPnP)");
+            look::setting_line(ui, title, t("Helps to connect directly from outside."), |ui| look::switch(ui, upnp, title));
+            if !*upnp {
+                ui.label(RichText::new(t("On some networks the copy will go through the relay and be much slower.")).small().color(look::caution(ui)));
+            }
+        });
+        ui.add_space(8.0);
+        self.keep_choices(before);
+        if let Some(firewall) = &self.firewall {
+            firewall.look(ui.ctx());
+            let state = firewall.state();
+            look::card(ui, |ui| {
+                let title = t("Accept connections on public networks");
+                let mut on = state.public.unwrap_or(true);
+                let changed = look::setting_line(ui, title, t("A rule of Windows Firewall. Changing it asks for administrator permission."), |ui| {
+                    ui.add_enabled_ui(!state.busy, |ui| look::switch(ui, &mut on, title).changed()).inner
+                });
+                if changed {
+                    firewall.set(on, ui.ctx());
+                }
+                if state.public == Some(false) {
+                    ui.label(RichText::new(t("On a network marked as public, copies may go through the relay.")).small().color(look::caution(ui)));
+                }
+                if let Some(problem) = &state.problem {
+                    ui.label(RichText::new(tf("It was not changed: {0}", &[&i18n::t_any(problem)])).small().color(look::bad(ui)));
+                }
+            });
+            ui.add_space(8.0);
+        }
+        ui.label(RichText::new(t("The port and UPnP hold for the transfers you start from now on.")).small().color(look::weak(ui)));
+    }
+
+    /// Saves the choices of every transfer if they changed.
+    fn keep_choices(&mut self, before: Choices) {
+        if self.choices != before {
+            if let Err(e) = self.choices.write(&self.settings.home) {
+                self.problem = Some(tf("Could not save the settings: {0}", &[&format!("{e:#}")]));
+            }
         }
     }
 
@@ -1953,6 +2119,7 @@ impl Drop for App {
 
 /// Who holds the copyright, and where the source is.
 const AUTHOR: &str = "Johan Socarras";
+#[cfg(not(feature = "store"))]
 const REPOSITORY: &str = "https://github.com/johan-socarras/Carrick";
 const LICENSE_MIT: &str = include_str!("../../../LICENSE-MIT");
 const LICENSE_APACHE: &str = include_str!("../../../LICENSE-APACHE");
@@ -2332,7 +2499,7 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
         });
         // A send on offer shows its code here, beside where it was started,
         // for as long as someone else may still come for it.
-        if view.kind == Kind::Send && !view.phase.is_over() {
+        if view.kind == Kind::Send && !view.phase.is_over() && !view.expired {
             ui.add_space(4.0);
             if let Some(what) = code_in_card(ui, view, copied) {
                 return Some(CardAction::Copied(what));
@@ -2369,6 +2536,13 @@ fn job_card(ui: &mut Ui, view: &JobView, removable: bool, copied: Option<Copied>
             }
         }
         status(ui, view);
+        if let Some(terms) = terms(view, now_secs()) {
+            ui.label(RichText::new(terms).small().color(look::weak(ui)));
+        }
+        if let Some((wanted, used)) = view.port.filter(|(wanted, used)| wanted != used && !view.phase.is_over()) {
+            let text = tf("Port {0} is in use by another program or transfer, so this one uses port {1}. It works all the same, but a port opened by hand on the router does not help.", &[&wanted, &used]);
+            ui.add(egui::Label::new(RichText::new(text).color(look::caution(ui))).wrap());
+        }
         if let Some((done, total)) = view.adding {
             ui.label(RichText::new(tf("Adding files: preparing {0} of {1}…", &[&fmt::bytes(done), &fmt::bytes(total)])).color(look::weak(ui)));
             look::progress(ui, fmt::fraction(done, total), 6.0, false);
@@ -2597,6 +2771,24 @@ fn wrong_date(ui: &mut Ui, today: std::time::SystemTime) -> Option<CardAction> {
 pub const COPY_ANYWAY: &str = k("Copy anyway");
 pub const DO_NOT_COPY: &str = k("Don't copy");
 
+/// When a send stops being offered and the fixed port in use, for the line
+/// under where it stands; None when there is nothing out of the ordinary.
+fn terms(view: &JobView, now: u64) -> Option<String> {
+    if view.phase.is_over() {
+        return None;
+    }
+    let mut parts = Vec::new();
+    if !view.expired {
+        if let Some(at) = view.closes_at {
+            parts.push(tf("Expires in {0}", &[&fmt::eta(Duration::from_secs(at.saturating_sub(now)))]));
+        } else if view.closes_after_first {
+            parts.push(t("Expires after the first copy").to_string());
+        }
+    }
+    parts.extend(view.port.filter(|(wanted, used)| wanted == used).map(|(_, used)| tf("port {0}", &[&used])));
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
 fn status(ui: &mut Ui, view: &JobView) {
     if view.stopping && !view.phase.is_over() {
         ui.label(t("Stopping…"));
@@ -2618,6 +2810,9 @@ fn status(ui: &mut Ui, view: &JobView) {
         }
         Phase::Paused => {
             ui.label(RichText::new(t("Paused: another send goes first. It carries on by itself after; its receivers wait.")).color(look::caution(ui)));
+        }
+        Phase::Offering if view.expired => {
+            ui.label(RichText::new(t("Expired: nobody else can receive it. The copy that had started goes on to the end.")).color(look::caution(ui)));
         }
         Phase::Offering => {
             let waiting = view.receivers.iter().all(|r| !r.connected || r.done || r.paused);
@@ -2685,6 +2880,9 @@ fn status(ui: &mut Ui, view: &JobView) {
                 pace_line(ui, &view.pace, Instant::now());
             }
         },
+        Phase::Expired => {
+            ui.label(RichText::new(t("Expired: nobody had received everything. Send it again for a new code.")).color(look::caution(ui)));
+        }
         Phase::Stopped => {
             let text = match view.kind {
                 Kind::Send => format!("⏸ {}", t("Paused. Resume offers it again with the same code; the receivers wait.")),

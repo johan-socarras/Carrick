@@ -57,6 +57,8 @@ pub enum Phase {
     /// Moving finished files into place.
     Saving { done: u64, total: u64 },
     Done,
+    /// A send whose time passed with nobody having everything: it is over.
+    Expired,
     /// Stopped from the window; the transfer stays resumable.
     Stopped,
     Failed(String),
@@ -64,7 +66,7 @@ pub enum Phase {
 
 impl Phase {
     pub fn is_over(&self) -> bool {
-        matches!(self, Phase::Done | Phase::Stopped | Phase::Failed(_))
+        matches!(self, Phase::Done | Phase::Expired | Phase::Stopped | Phase::Failed(_))
     }
 }
 
@@ -258,6 +260,14 @@ pub struct JobView {
     pub report_saved: Option<Result<String, String>>,
     /// For a send: it does not say who sends.
     pub anonymous: bool,
+    /// For a send: when it stops being offered (seconds since the Unix
+    /// epoch), or that it does once someone has everything.
+    pub closes_at: Option<u64>,
+    pub closes_after_first: bool,
+    /// For a send: it is offered no more, and only finishes what had started.
+    pub expired: bool,
+    /// The fixed port wanted, and the one in use.
+    pub port: Option<(u16, u16)>,
 }
 
 impl JobView {
@@ -291,6 +301,10 @@ impl JobView {
             reports: Vec::new(),
             report_saved: None,
             anonymous: false,
+            closes_at: None,
+            closes_after_first: false,
+            expired: false,
+            port: None,
         }
     }
 
@@ -303,6 +317,7 @@ impl JobView {
             && self.adding.is_none()
             && !self.stopping
             && !self.cancelled
+            && !self.expired
             && matches!(self.phase, Phase::Offering | Phase::Queued | Phase::Paused | Phase::Stopped)
     }
 
@@ -320,6 +335,9 @@ impl JobView {
             code: record.code.clone(),
             dest: record.dest.clone(),
             anonymous: record.anonymous,
+            closes_at: record.expires_at,
+            closes_after_first: record.first_copy,
+            expired: record.closed,
             ..Self::new(kind)
         }
     }
@@ -356,6 +374,12 @@ impl JobView {
                 self.total = total;
                 self.phase = Phase::Queued;
             }
+            Event::Closes { at, first_copy } => {
+                self.closes_at = at;
+                self.closes_after_first = first_copy;
+            }
+            Event::Expired { .. } => self.expired = true,
+            Event::Port { wanted, used } => self.port = Some((wanted, used)),
             Event::WrongDate { today } => self.wrong_date = Some(today),
             Event::DateSettled => self.wrong_date = None,
             Event::Paused => {
@@ -500,6 +524,7 @@ impl JobView {
         self.receiver_pace.values_mut().for_each(|p| p.end(now));
         match outcome {
             Ok(Finish::Sent(SendOutcome::Completed { .. })) => self.phase = Phase::Done,
+            Ok(Finish::Sent(SendOutcome::Expired)) => self.phase = Phase::Expired,
             Ok(Finish::Sent(SendOutcome::Stopped { .. })) | Ok(Finish::Received(ReceiveOutcome::Stopped)) => {
                 self.phase = Phase::Stopped;
             }

@@ -1110,3 +1110,93 @@ Anonymous: this computer's name is not sent.
 
 Anonymous
 = Анонимно
+
+1 h
+= 1 ч
+
+24 h
+= 24 ч
+
+A rule of Windows Firewall. Changing it asks for administrator permission.
+= Правило брандмауэра Windows. Чтобы его изменить, нужны права администратора.
+
+Accept connections on public networks
+= Принимать подключения в общедоступных сетях
+
+After the first copy
+= После первой копии
+
+Ask the router to open the port (UPnP)
+= Просить роутер открыть порт (UPnP)
+
+Automatic
+= Автоматически
+
+Automatic: a random one for each transfer.
+= Автоматически: случайный порт для каждой передачи.
+
+Between {0} and {1}. If it is in use, Carrick says so and uses another.
+= От {0} до {1}. Если порт занят, Carrick сообщит и возьмёт другой.
+
+CARRICK_PORT is set on this computer: port {0} is used instead.
+= На этом компьютере задана CARRICK_PORT: вместо этого используется порт {0}.
+
+Expired: nobody else can receive it. The copy that had started goes on to the end.
+= Срок истёк: больше никто не может это получить. Уже начатая копия дойдёт до конца.
+
+Expired: nobody had received everything. Send it again for a new code.
+= Срок истёк: никто не получил всё. Отправьте снова, чтобы получить новый код.
+
+Expires after the first copy
+= Истекает после первой копии
+
+Expires in {0}
+= Истекает через {0}
+
+Helps to connect directly from outside.
+= Помогает подключаться напрямую извне.
+
+It stops being offered by itself. A copy that had started finishes. For the sends you start from now on.
+= Перестаёт предлагаться само. Уже начатая копия завершится. Действует для отправок, начатых с этого момента.
+
+It was not changed: {0}
+= Не изменено: {0}
+
+Manual
+= Вручную
+
+Network
+= Сеть
+
+Never
+= Никогда
+
+On a network marked as public, copies may go through the relay.
+= В сети, отмеченной как общедоступная, копии могут идти через ретранслятор.
+
+On some networks the copy will go through the relay and be much slower.
+= В некоторых сетях копия пойдёт через ретранслятор и будет намного медленнее.
+
+Port (UDP)
+= Порт (UDP)
+
+Port {0} is in use by another program or transfer, so this one uses port {1}. It works all the same, but a port opened by hand on the router does not help.
+= Порт {0} занят другой программой или другой передачей, поэтому эта использует порт {1}. Всё работает, но порт, открытый на роутере вручную, не поможет.
+
+Security
+= Безопасность
+
+The port and UPnP hold for the transfers you start from now on.
+= Порт и UPnP действуют для передач, начатых с этого момента.
+
+The send expires
+= Срок отправки
+
+no administrator allowed it
+= ни один администратор не разрешил это
+
+port {0}
+= порт {0}
+
+Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files. The Microsoft Store looks after new versions.
+= В Carrick нет учётных записей, и он не сообщает автору, как вы им пользуетесь. Всё, что он записывает о ваших передачах, остаётся на этом компьютере, включая отчёты о ретрансляторе: они выключены, пока вы их не включите, и поделиться ими можете только вы. Чтобы соединить два компьютера, он использует серверы поиска и ретрансляторы, а также общедоступные серверы, сообщающие ему его собственный адрес; они видят сетевые адреса, но не могут прочитать ваши файлы. О новых версиях заботится Microsoft Store.

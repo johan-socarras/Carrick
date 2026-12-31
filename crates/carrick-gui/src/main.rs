@@ -80,10 +80,17 @@ impl eframe::App for Window {
 
 fn main() {
     prefer_xwayland();
-    let settings = match Settings::from_env() {
+    #[cfg_attr(not(all(windows, feature = "store")), allow(unused_mut))]
+    let mut settings = match Settings::from_env() {
         Ok(settings) => settings,
         Err(e) => fail(&format!("Carrick cannot start: {e:#}"), None),
     };
+    // From the Store, Windows does not say it with an argument.
+    #[cfg(all(windows, feature = "store"))]
+    if std::env::var_os("CARRICK_RENDERER_AUTO").is_none() {
+        settings.background |= carrick_core::package::started_at_sign_in();
+    }
+    let background = settings.background;
     // Started by the system at login: it only opens when a restart or a
     // power cut left something to resume. Otherwise it is not in the way.
     if settings.background && !carrick_gui::prefs::anything_interrupted(&settings.home) {
@@ -101,7 +108,7 @@ fn main() {
 
     let Ok(mode) = std::env::var("CARRICK_RENDERER") else {
         drop(settings);
-        look_after(&log, &remembered);
+        look_after(&log, &remembered, background);
     };
     // A try started by the first process, or a way chosen by hand.
     let a_try = std::env::var_os("CARRICK_RENDERER_AUTO").is_some();
@@ -135,7 +142,7 @@ fn prefer_xwayland() {
 
 /// The first process: starts the window with each way in turn until one
 /// draws it, and waits for it to close.
-fn look_after(log: &Path, remembered: &Path) -> ! {
+fn look_after(log: &Path, remembered: &Path, background: bool) -> ! {
     let mut ways: Vec<String> = WAYS.iter().map(|w| w.to_string()).collect();
     if let Ok(last) = std::fs::read_to_string(remembered) {
         if let Some(i) = ways.iter().position(|w| *w == last.trim()) {
@@ -148,7 +155,8 @@ fn look_after(log: &Path, remembered: &Path) -> ! {
     for way in &ways {
         let started = SystemTime::now();
         let status = std::process::Command::new(&exe)
-            .args(std::env::args_os().skip(1))
+            .args(std::env::args_os().skip(1).filter(|a| a != carrick_gui::prefs::BACKGROUND))
+            .args(background.then_some(carrick_gui::prefs::BACKGROUND))
             .env("CARRICK_RENDERER", way)
             .env("CARRICK_RENDERER_AUTO", "1")
             .status();
