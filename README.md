@@ -31,6 +31,10 @@ not need anyone watching it. Both sides keep their state on disk: after a cut,
 a closed window or a reboot, it picks up from the last verified piece. On the
 other computer you only type four words.
 
+Since 1.0.0 you also decide who gets in: approve each receiver, let a send
+expire, lock Send and Receive with Windows Hello or a password, and choose the
+port ([below](#protections)).
+
 ## Contents
 
 [Download](#download) · [Features](#features) · [The window](#the-window) ·
@@ -94,6 +98,9 @@ The builds are in [Releases](https://github.com/johan-socarras/Carrick/releases)
 
 ## Features
 
+- **You decide who receives** (since 1.0.0): ask before anyone gets anything,
+  let a send expire, and lock the app with Windows Hello or a password
+  ([below](#protections)).
 - **Follows through.** The receiver reconnects without limit, notices a
   stalled connection, and asks only for what is missing. Kill either side half
   way and start it again: it continues from the last verified piece. While a
@@ -200,6 +207,8 @@ monospaced letters, thin square borders, bars of blocks and buttons like
 
 ![The Terminal style: a send through Carrick in light, and a code on offer in dark](docs/screenshots/terminal.png)
 
+### Protections
+
 Under Settings, **Security** and **Network** hold a few protections. Out of the
 box they are all as if they were not there:
 
@@ -231,6 +240,15 @@ box they are all as if they were not there:
   update leaves it as it was.
 
 The terminal goes by them too, unless an option says otherwise.
+
+<p align="center">
+  <img src="docs/screenshots/settings-security.png" width="49%" alt="Settings, Security: the lock turned on with a password, asking before anyone receives, and when a send expires">
+  <img src="docs/screenshots/settings-network.png" width="49%" alt="Settings, Network: the UDP port, asking the router to open it, and public networks">
+</p>
+<p align="center">
+  <img src="docs/screenshots/approve.png" width="49%" alt="The question before anyone receives: a computer entered the code, with Refuse and Allow">
+  <img src="docs/screenshots/unlock.png" width="49%" alt="Carrick asking for its password before going on">
+</p>
 
 It speaks nine languages, each shown in its own words under **Language** in
 Settings, so anyone can find theirs whatever the window is in. Until one is
