@@ -7,8 +7,9 @@ follow [Semantic Versioning](https://semver.org/). This repository's history sta
 
 ## [Unreleased]
 
-This will be 1.0.0, on GitHub and in the Microsoft Store. Everything new is
-off, or as before, until chosen.
+## [1.0.0] - 2026-12-30
+
+Everything new is off, or as before, until chosen.
 
 ### Added
 
