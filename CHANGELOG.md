@@ -7,11 +7,20 @@ follow [Semantic Versioning](https://semver.org/). This repository's history sta
 
 ## [Unreleased]
 
-Everything new is off, or as before, until chosen.
+This will be 1.0.0, on GitHub and in the Microsoft Store. Everything new is
+off, or as before, until chosen.
 
 ### Added
 
 - **Settings** has two more tabs, **Security** and **Network**.
+- **Lock Send and Receive** (`carrick lock`): Windows Hello or a password
+  before sending, receiving or adding files. It stops whoever sits down at the
+  computer, not someone who knows it well: see
+  [docs/security.md](docs/security.md#the-lock).
+- **Ask me before anyone receives** (`carrick send --approve`): whoever has the
+  code gets nothing, not even the list of files, until you say yes. 0.8.1 and
+  earlier say meanwhile that the sender did not answer, and get in once
+  allowed.
 - A send can expire: after 1 hour, 24 hours or the first copy
   (`carrick send --expires`). Nobody new can receive it then; a copy that had
   started finishes, also after a restart, if it comes back within a day.

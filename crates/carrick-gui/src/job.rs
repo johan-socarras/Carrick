@@ -12,6 +12,7 @@ use std::{
 use anyhow::Result;
 use eframe::egui;
 use carrick_core::{
+    approval::{Approvals, Request},
     events::{self, Event, EventTx, Route},
     home::{Existing, Record, Role},
     recv::{self, ReceiveOutcome},
@@ -46,6 +47,8 @@ pub enum Phase {
     Offering,
     /// Looking for the sender.
     Looking { attempt: u32 },
+    /// The person who sends is being asked whether to let this one receive.
+    Awaiting,
     /// Connected; waiting up to `seconds` for a direct path before the copy
     /// starts.
     FindingPath { seconds: u64 },
@@ -266,6 +269,10 @@ pub struct JobView {
     pub closes_after_first: bool,
     /// For a send: it is offered no more, and only finishes what had started.
     pub expired: bool,
+    /// For a send: the person is asked before anyone receives, and who waits
+    /// for the answer, first come first.
+    pub approve: bool,
+    pub requests: Vec<Request>,
     /// The fixed port wanted, and the one in use.
     pub port: Option<(u16, u16)>,
 }
@@ -304,6 +311,8 @@ impl JobView {
             closes_at: None,
             closes_after_first: false,
             expired: false,
+            approve: false,
+            requests: Vec::new(),
             port: None,
         }
     }
@@ -338,6 +347,7 @@ impl JobView {
             closes_at: record.expires_at,
             closes_after_first: record.first_copy,
             expired: record.closed,
+            approve: record.approve,
             ..Self::new(kind)
         }
     }
@@ -374,6 +384,12 @@ impl JobView {
                 self.total = total;
                 self.phase = Phase::Queued;
             }
+            Event::Asks(request) => match self.requests.iter_mut().find(|r| r.receiver == request.receiver) {
+                Some(known) => *known = request,
+                None => self.requests.push(request),
+            },
+            Event::AskedNoMore { receiver } => self.requests.retain(|r| r.receiver != receiver),
+            Event::WaitingApproval => self.phase = Phase::Awaiting,
             Event::Closes { at, first_copy } => {
                 self.closes_at = at;
                 self.closes_after_first = first_copy;
@@ -518,6 +534,7 @@ impl JobView {
     /// Records how the transfer ended.
     pub fn finish(&mut self, outcome: Result<Finish>) {
         self.stopping = false;
+        self.requests.clear();
         self.wrong_date = None;
         let now = Instant::now();
         self.pace.end(now);
@@ -613,6 +630,8 @@ pub struct Job {
     pub place: i64,
     /// For a send: where files to add to it go while it runs.
     pub adds: Option<Adds>,
+    /// For a send that asks: where the answers about who may receive go.
+    pub approvals: Option<Approvals>,
 }
 
 impl Job {
@@ -643,6 +662,14 @@ impl Job {
                             &tn(*files, "1 file already exists with different content: replace, skip or keep both?", "{0} files already exist with different content: replace, skip or keep both?", &[]),
                         );
                     }
+                    if let Event::Asks(request) = &event {
+                        let view = shown.lock().expect("view");
+                        // Once for each: what changes later is how it is reached.
+                        if !view.requests.iter().any(|r| r.receiver == request.receiver) {
+                            let who = request.name.clone().unwrap_or_else(|| t("A computer that gives no name").into());
+                            system::notify(t("Carrick is waiting for you"), &tf("{0} wants to receive {1}. Let it?", &[&who, &view.name]));
+                        }
+                    }
                     if let Event::WrongDate { .. } = &event {
                         system::notify(t("Carrick is waiting for you"), t("The date of this computer looks wrong: copy anyway, or not?"));
                     }
@@ -670,7 +697,15 @@ impl Job {
             shown.lock().expect("view").finish(outcome);
             repaint.request_repaint();
         });
-        Self { view, stop, owns: Box::new(owns), answer: None, turn: None, place: 0, adds: None }
+        Self { view, stop, owns: Box::new(owns), answer: None, turn: None, place: 0, adds: None, approvals: None }
+    }
+
+    /// Answers whether a receiver may receive.
+    pub fn allow(&self, receiver: &str, yes: bool) {
+        if let Some(approvals) = &self.approvals {
+            approvals.answer(receiver, yes);
+        }
+        self.view.lock().expect("view").requests.retain(|r| r.receiver != receiver);
     }
 
     /// Answers the receive's question about files that already exist.

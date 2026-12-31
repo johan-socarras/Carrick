@@ -26,6 +26,10 @@ and, on Windows, a hidden
   everything gets only the new ones with the code again; a paused send takes
   more and is offered with them when resumed; and something already in the
   send is refused.
+  A send that asks first gives nothing before the yes, neither to a receiver
+  nor to an altered one that asks for data anyway; the answers hold after a
+  restart, when nobody new gets in. The lock counts wrong passwords across data
+  folders and at once, and a missing or damaged file does not open it.
   A send that expires lets nobody new in, and whoever had started finishes,
   after the first copy and at its moment, also after a restart; one nobody
   came for ends by itself; and the chosen port is used again after a restart.
@@ -58,7 +62,7 @@ The copy for the Microsoft Store has the same tests, without those of updates:
 cargo test -p carrick-core -p carrick -p carrick-gui --features carrick/store,carrick-gui/store
 ```
 
-Two tests are ignored by default:
+A few tests are ignored by default:
 
 ```
 cargo test -p carrick-gui --test window -- --ignored
@@ -66,6 +70,15 @@ cargo test -p carrick-gui --test window -- --ignored
 
 sends with a real four-word code over the Internet, through the public lookup
 service.
+
+```
+CARRICK_OLD=<carrick 0.8.1> cargo test -p carrick --test old -- --ignored
+```
+
+sends to an older Carrick, which is let in, or refused, only when answered.
+
+The tests of the window and of the core use locks of their own; the ones that
+start the `carrick` program fail for whoever has their own lock on.
 
 ```
 CARRICK_SCREENS=<folder> cargo test -p carrick-gui --test screens -- --ignored --test-threads=1
@@ -117,6 +130,13 @@ adapter (wgpu takes a software one when there is one).
   received from a send that ends with the first copy; coming late to an expired
   one, it was told so; and with a fixed port and no UPnP, a file sent by 0.8.1
   arrived identical.
+- **The lock and the question, in a terminal.** On Linux, with a real
+  terminal's stand-in: the lock was not avoided with `CARRICK_HOME`, with `HOME`,
+  from another terminal, with nobody there or with its file gone; after five
+  wrong passwords every terminal had to wait; `carrick resume` went on without
+  asking; the reset was refused without root, also to a user posing as root,
+  and left nothing owned by root. A receive waited for the *y*, and an *n* ended
+  it.
 - **Relay reports.** With direct paths turned off on Windows, and with UDP
   blocked on Linux, a copy through the public relay left a report on both
   sides, with neither the code nor the file's name in it. When UDP was let
@@ -168,6 +188,8 @@ adapter (wgpu takes a software one when there is one).
 - The relay container's Let's Encrypt mode.
 - An office network with two real Internet lines, with this version: only the
   simulated one was tried, with earlier versions.
+- Windows Hello and the credentials window of Windows, for real: the tests
+  answer in their place.
 - The switch for public networks against the real Windows Firewall, with its
   administrator's question, and copies on a network marked as public.
 - The package for the Microsoft Store, installed: it is built, and its programs

@@ -1200,3 +1200,165 @@ port {0}
 
 Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files. The Microsoft Store looks after new versions.
 = В Carrick нет учётных записей, и он не сообщает автору, как вы им пользуетесь. Всё, что он записывает о ваших передачах, остаётся на этом компьютере, включая отчёты о ретрансляторе: они выключены, пока вы их не включите, и поделиться ими можете только вы. Чтобы соединить два компьютера, он использует серверы поиска и ретрансляторы, а также общедоступные серверы, сообщающие ему его собственный адрес; они видят сетевые адреса, но не могут прочитать ваши файлы. О новых версиях заботится Microsoft Store.
+
+15 min
+= 15 мин
+
+5 min
+= 5 мин
+
+A computer that gives no name
+= Компьютер, который не называет имени
+
+After {0} wrong ones there is a minute to wait.
+= После {0} неверных попыток нужно подождать минуту.
+
+Allow
+= Разрешить
+
+Ask me before anyone receives
+= Спрашивать меня, прежде чем кто-то получит
+
+Asks before sending, receiving, adding files or changing this tab.
+= Спрашивает перед отправкой, получением, добавлением файлов или изменением этой вкладки.
+
+Carrick is locked
+= Carrick заблокирован
+
+Carrick wants to make sure it is you
+= Carrick хочет убедиться, что это вы
+
+Carrick will ask for this before sending or receiving
+= Carrick будет спрашивать это перед отправкой или получением
+
+Change it…
+= Изменить…
+
+Choose a password
+= Придумайте пароль
+
+Click to lock it now
+= Нажмите, чтобы заблокировать сейчас
+
+Close
+= Закрыть
+
+Even with the code, nobody receives anything until you say yes. For the sends you start from now on.
+= Даже с кодом никто ничего не получит, пока вы не согласитесь. Действует для отправок, начатых с этого момента.
+
+How to unlock
+= Как разблокировать
+
+I forgot it
+= Я забыл пароль
+
+In a terminal of this computer, run this. It asks for your password of the system; transfers and history stay as they are.
+= Выполните это в терминале этого компьютера. Потребуется ваш пароль системы; передачи и история останутся как есть.
+
+It needs {0} characters or more.
+= Нужно не менее {0} символов.
+
+It stops whoever sits down at this computer, not someone who knows it well: with your session open, they could use another copy of Carrick. What already runs goes on.
+= Это остановит того, кто сядет за этот компьютер, но не знающего человека: в вашем открытом сеансе можно запустить другую копию Carrick. То, что уже идёт, продолжится.
+
+Let it receive?
+= Разрешить получение?
+
+Lock Send and Receive
+= Блокировать отправку и получение
+
+No
+= Нет
+
+Password
+= Пароль
+
+Refuse
+= Отклонить
+
+Repeat it
+= Повторите
+
+Save
+= Сохранить
+
+Set another password
+= Задать другой пароль
+
+Stay unlocked
+= Оставлять разблокированным
+
+The file of its lock is gone or damaged. To unlock it, prove who you are and choose another password.
+= Файл блокировки пропал или повреждён. Чтобы разблокировать, подтвердите свою личность и задайте другой пароль.
+
+The other computer gives that name: check it is who you expect.
+= Имя называет другой компьютер: проверьте, что это тот, кого вы ждёте.
+
+The terminal always asks.
+= Терминал спрашивает всегда.
+
+They are not the same.
+= Они не совпадают.
+
+Too many wrong passwords: wait {0} s.
+= Слишком много неверных попыток: подождите {0} с.
+
+Try again
+= Повторить
+
+Unlock
+= Разблокировать
+
+Unlock Carrick
+= Разблокируйте Carrick
+
+Unlock it to see and change what is here.
+= Разблокируйте, чтобы увидеть и изменить то, что здесь.
+
+Unlocked until it closes
+= Разблокировано до закрытия
+
+Unlocked, {0}
+= Разблокировано, {0}
+
+Until it closes
+= До закрытия
+
+Use a password instead
+= Использовать пароль
+
+Waiting for the other computer to allow it…
+= Ждём разрешения другого компьютера…
+
+Windows Hello had too many wrong tries
+= Слишком много неверных попыток Windows Hello
+
+Windows did not accept those credentials
+= Windows не приняла эти учётные данные
+
+Windows is asking whether it is you, in a window of its own.
+= Windows спрашивает в своём окне, вы ли это.
+
+Windows makes sure it is you, and you choose a password
+= Windows убедится, что это вы, и вы зададите пароль
+
+Wrong password. {0} more before having to wait a minute.
+= Неверный пароль. Ещё {0}, и придётся подождать минуту.
+
+asks you before anyone receives
+= спрашивает вас
+
+direct connection
+= прямое соединение
+
+those are the credentials of another user
+= это учётные данные другого пользователя
+
+{0} characters or more. Only a hash of it is kept, on this computer; Carrick sends it to nobody.
+= Не менее {0} символов. На этом компьютере хранится только хеш; Carrick никому его не отправляет.
+
+{0} entered the code of {1}
+= {0}: введён код для {1}
+
+{0} wants to receive {1}. Let it?
+= {0} хочет получить {1}. Разрешить?

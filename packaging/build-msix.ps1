@@ -4,9 +4,9 @@
 # that comes with Windows, so the Windows SDK is not needed. The Store signs
 # it: it is uploaded without a signature. -TestSign signs it with a made-up
 # certificate, to install it on a computer that trusts the .cer left beside it;
-# only for that is signtool needed, from the Windows SDK.
+# only for that is signtool needed: from the Windows SDK, or -SignTool <path>.
 # The programs are built apart (target\store), with the feature `store`.
-param([switch]$SkipBuild, [switch]$TestSign)
+param([switch]$SkipBuild, [switch]$TestSign, [string]$SignTool)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $here = Join-Path $PSScriptRoot 'msix'
@@ -80,13 +80,13 @@ Remove-Item $msix, "$msix.cer" -ErrorAction SilentlyContinue
 [Packager]::Pack($layout, $msix)
 
 if ($TestSign) {
-    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
-    if (-not $signtool) { throw "$msix is built, but not signed: signtool.exe is not here (Windows SDK, 'Windows SDK Signing Tools')" }
+    $tool = if ($SignTool) { Get-Item $SignTool } else { Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 }
+    if (-not $tool) { throw "$msix is built, but not signed: signtool.exe is not here (Windows SDK, 'Windows SDK Signing Tools')" }
     # Its private key goes as soon as it has signed: nobody can sign with it again.
     $cert = New-SelfSignedCertificate -Type Custom -Subject $id.Publisher -KeyUsage DigitalSignature -KeyExportPolicy NonExportable -FriendlyName 'Carrick package, test only' `
         -NotAfter (Get-Date).AddMonths(3) -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
     try {
-        & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $msix
+        & $tool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $msix
         if ($LASTEXITCODE) { throw 'signing failed' }
         Export-Certificate -Cert $cert -FilePath "$msix.cer" | Out-Null
     } finally { Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey }

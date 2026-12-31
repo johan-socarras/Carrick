@@ -1200,3 +1200,165 @@ port {0}
 
 Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files. The Microsoft Store looks after new versions.
 = Carrick n’a pas de comptes et n’informe pas son auteur de l’usage que vous en faites. Ce qu’il note sur vos transferts reste sur cet ordinateur, y compris les rapports de relais : ils sont désactivés tant que vous ne les activez pas, et vous seul pouvez les partager. Pour relier deux ordinateurs, il utilise des serveurs de recherche et des relais, ainsi que des serveurs publics qui lui indiquent sa propre adresse ; ils voient des adresses réseau mais ne peuvent pas lire vos fichiers. Le Microsoft Store s’occupe des nouvelles versions.
+
+15 min
+= 15 min
+
+5 min
+= 5 min
+
+A computer that gives no name
+= Un ordinateur qui ne donne pas son nom
+
+After {0} wrong ones there is a minute to wait.
+= Après {0} erreurs, il faut attendre une minute.
+
+Allow
+= Autoriser
+
+Ask me before anyone receives
+= Me demander avant que quelqu’un reçoive
+
+Asks before sending, receiving, adding files or changing this tab.
+= Demande de déverrouiller avant d’envoyer, de recevoir, d’ajouter des fichiers ou de modifier cet onglet.
+
+Carrick is locked
+= Carrick est verrouillé
+
+Carrick wants to make sure it is you
+= Carrick veut s’assurer que c’est bien vous
+
+Carrick will ask for this before sending or receiving
+= Carrick le demandera avant d’envoyer ou de recevoir
+
+Change it…
+= La changer…
+
+Choose a password
+= Choisissez un mot de passe
+
+Click to lock it now
+= Cliquez pour verrouiller maintenant
+
+Close
+= Fermer
+
+Even with the code, nobody receives anything until you say yes. For the sends you start from now on.
+= Même avec le code, personne ne reçoit rien tant que vous n’avez pas dit oui. Vaut pour les envois lancés à partir de maintenant.
+
+How to unlock
+= Comment déverrouiller
+
+I forgot it
+= Je l’ai oublié
+
+In a terminal of this computer, run this. It asks for your password of the system; transfers and history stay as they are.
+= Dans un terminal de cet ordinateur, exécutez ceci. Votre mot de passe du système vous est demandé ; les transferts et l’historique restent tels quels.
+
+It needs {0} characters or more.
+= Il faut {0} caractères ou plus.
+
+It stops whoever sits down at this computer, not someone who knows it well: with your session open, they could use another copy of Carrick. What already runs goes on.
+= Il arrête la personne qui s’installe devant cet ordinateur, pas quelqu’un qui s’y connaît : avec votre session ouverte, elle pourrait utiliser une autre copie de Carrick. Ce qui est déjà en cours continue.
+
+Let it receive?
+= L’autoriser à recevoir ?
+
+Lock Send and Receive
+= Verrouiller Envoyer et Recevoir
+
+No
+= Non
+
+Password
+= Mot de passe
+
+Refuse
+= Refuser
+
+Repeat it
+= Répétez-le
+
+Save
+= Enregistrer
+
+Set another password
+= Définir un autre mot de passe
+
+Stay unlocked
+= Rester déverrouillé
+
+The file of its lock is gone or damaged. To unlock it, prove who you are and choose another password.
+= Le fichier du verrou a disparu ou est endommagé. Pour déverrouiller, prouvez qui vous êtes et choisissez un autre mot de passe.
+
+The other computer gives that name: check it is who you expect.
+= C’est l’autre ordinateur qui donne ce nom : vérifiez que c’est bien la personne attendue.
+
+The terminal always asks.
+= Le terminal demande toujours.
+
+They are not the same.
+= Ils ne sont pas identiques.
+
+Too many wrong passwords: wait {0} s.
+= Trop d’erreurs : attendez {0} s.
+
+Try again
+= Réessayer
+
+Unlock
+= Déverrouiller
+
+Unlock Carrick
+= Déverrouillez Carrick
+
+Unlock it to see and change what is here.
+= Déverrouillez-le pour voir et modifier ce qui est ici.
+
+Unlocked until it closes
+= Déverrouillé jusqu’à la fermeture
+
+Unlocked, {0}
+= Déverrouillé, {0}
+
+Until it closes
+= Jusqu’à la fermeture
+
+Use a password instead
+= Utiliser un mot de passe
+
+Waiting for the other computer to allow it…
+= En attente de l’autorisation de l’autre ordinateur…
+
+Windows Hello had too many wrong tries
+= Windows Hello a eu trop d’erreurs
+
+Windows did not accept those credentials
+= Windows n’a pas accepté ces identifiants
+
+Windows is asking whether it is you, in a window of its own.
+= Windows demande si c’est bien vous, dans sa propre fenêtre.
+
+Windows makes sure it is you, and you choose a password
+= Windows vérifie que c’est vous, puis vous choisissez un mot de passe
+
+Wrong password. {0} more before having to wait a minute.
+= Mot de passe incorrect. Encore {0} avant de devoir attendre une minute.
+
+asks you before anyone receives
+= demande votre accord
+
+direct connection
+= connexion directe
+
+those are the credentials of another user
+= ces identifiants sont ceux d’un autre utilisateur
+
+{0} characters or more. Only a hash of it is kept, on this computer; Carrick sends it to nobody.
+= {0} caractères ou plus. Seule son empreinte est conservée, sur cet ordinateur ; Carrick ne l’envoie à personne.
+
+{0} entered the code of {1}
+= {0} a saisi le code de {1}
+
+{0} wants to receive {1}. Let it?
+= {0} veut recevoir {1}. L’autoriser ?

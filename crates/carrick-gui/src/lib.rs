@@ -15,6 +15,7 @@ mod look;
 pub mod prefs;
 mod titlebar;
 pub mod trash;
+pub mod unlock;
 #[cfg(not(feature = "store"))]
 pub mod updater;
 

@@ -1200,3 +1200,165 @@ port {0}
 
 Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files. The Microsoft Store looks after new versions.
 = Carrick hat keine Konten und meldet seinem Autor nicht, wie Sie es nutzen. Was es über Ihre Übertragungen notiert, bleibt auf diesem Computer, auch die Relay-Berichte: Sie sind aus, solange Sie sie nicht einschalten, und nur Sie können sie weitergeben. Um zwei Computer zu verbinden, nutzt es Such- und Relay-Server sowie öffentliche Server, die ihm seine eigene Adresse nennen; sie sehen Netzwerkadressen, können Ihre Dateien aber nicht lesen. Um neue Versionen kümmert sich der Microsoft Store.
+
+15 min
+= 15 Min.
+
+5 min
+= 5 Min.
+
+A computer that gives no name
+= Ein Computer, der keinen Namen nennt
+
+After {0} wrong ones there is a minute to wait.
+= Nach {0} Fehlversuchen muss man eine Minute warten.
+
+Allow
+= Erlauben
+
+Ask me before anyone receives
+= Mich fragen, bevor jemand empfängt
+
+Asks before sending, receiving, adding files or changing this tab.
+= Fragt vor dem Senden, Empfangen, Hinzufügen von Dateien oder Ändern dieses Tabs.
+
+Carrick is locked
+= Carrick ist gesperrt
+
+Carrick wants to make sure it is you
+= Carrick möchte sicher sein, dass Sie es sind
+
+Carrick will ask for this before sending or receiving
+= Carrick fragt danach vor dem Senden oder Empfangen
+
+Change it…
+= Ändern…
+
+Choose a password
+= Wählen Sie ein Passwort
+
+Click to lock it now
+= Klicken, um jetzt zu sperren
+
+Close
+= Schließen
+
+Even with the code, nobody receives anything until you say yes. For the sends you start from now on.
+= Auch mit dem Code empfängt niemand etwas, bis Sie zustimmen. Gilt für Sendungen, die Sie ab jetzt starten.
+
+How to unlock
+= Entsperren mit
+
+I forgot it
+= Passwort vergessen
+
+In a terminal of this computer, run this. It asks for your password of the system; transfers and history stay as they are.
+= Führen Sie dies in einem Terminal dieses Computers aus. Es fragt nach Ihrem Systempasswort; Übertragungen und Verlauf bleiben, wie sie sind.
+
+It needs {0} characters or more.
+= Es braucht {0} Zeichen oder mehr.
+
+It stops whoever sits down at this computer, not someone who knows it well: with your session open, they could use another copy of Carrick. What already runs goes on.
+= Es hält auf, wer sich an diesen Computer setzt, nicht aber jemanden, der sich auskennt: In Ihrer offenen Sitzung ließe sich eine andere Kopie von Carrick verwenden. Was bereits läuft, läuft weiter.
+
+Let it receive?
+= Empfang erlauben?
+
+Lock Send and Receive
+= Senden und Empfangen sperren
+
+No
+= Nein
+
+Password
+= Passwort
+
+Refuse
+= Ablehnen
+
+Repeat it
+= Wiederholen
+
+Save
+= Speichern
+
+Set another password
+= Neues Passwort festlegen
+
+Stay unlocked
+= Entsperrt bleiben
+
+The file of its lock is gone or damaged. To unlock it, prove who you are and choose another password.
+= Die Datei der Sperre fehlt oder ist beschädigt. Weisen Sie sich aus und wählen Sie ein neues Passwort, um zu entsperren.
+
+The other computer gives that name: check it is who you expect.
+= Den Namen nennt der andere Computer selbst: Prüfen Sie, ob es der erwartete ist.
+
+The terminal always asks.
+= Das Terminal fragt immer.
+
+They are not the same.
+= Sie stimmen nicht überein.
+
+Too many wrong passwords: wait {0} s.
+= Zu viele Fehlversuche: Warten Sie {0} s.
+
+Try again
+= Erneut versuchen
+
+Unlock
+= Entsperren
+
+Unlock Carrick
+= Carrick entsperren
+
+Unlock it to see and change what is here.
+= Entsperren Sie es, um zu sehen und zu ändern, was hier ist.
+
+Unlocked until it closes
+= Entsperrt bis zum Schließen
+
+Unlocked, {0}
+= Entsperrt, {0}
+
+Until it closes
+= Bis zum Schließen
+
+Use a password instead
+= Stattdessen ein Passwort
+
+Waiting for the other computer to allow it…
+= Warte, bis der andere Computer es erlaubt…
+
+Windows Hello had too many wrong tries
+= Zu viele Fehlversuche bei Windows Hello
+
+Windows did not accept those credentials
+= Windows hat diese Anmeldedaten nicht akzeptiert
+
+Windows is asking whether it is you, in a window of its own.
+= Windows fragt in einem eigenen Fenster, ob Sie es sind.
+
+Windows makes sure it is you, and you choose a password
+= Windows prüft, dass Sie es sind, und Sie wählen ein Passwort
+
+Wrong password. {0} more before having to wait a minute.
+= Falsches Passwort. Noch {0}, bevor Sie eine Minute warten müssen.
+
+asks you before anyone receives
+= fragt Sie vorher
+
+direct connection
+= direkte Verbindung
+
+those are the credentials of another user
+= das sind die Anmeldedaten eines anderen Benutzers
+
+{0} characters or more. Only a hash of it is kept, on this computer; Carrick sends it to nobody.
+= {0} Zeichen oder mehr. Nur ein Hash davon wird auf diesem Computer gespeichert; Carrick sendet es an niemanden.
+
+{0} entered the code of {1}
+= {0} hat den Code von {1} eingegeben
+
+{0} wants to receive {1}. Let it?
+= {0} möchte {1} empfangen. Erlauben?

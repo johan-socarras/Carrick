@@ -21,7 +21,7 @@ use crate::home::Home;
 pub const PORTS: std::ops::RangeInclusive<u16> = 1024..=65535;
 
 /// The port offered first when the person chooses to set one.
-pub const FIRST_PORT: u16 = 41641;
+pub const FIRST_PORT: u16 = 47820;
 
 /// When a send stops being offered by itself.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,11 +70,13 @@ pub struct Choices {
     /// Whether the router is asked to open the port (UPnP, PCP, NAT-PMP).
     pub upnp: bool,
     pub expires: Expiry,
+    /// Whether the person who sends is asked before anyone receives.
+    pub approve: bool,
 }
 
 impl Default for Choices {
     fn default() -> Self {
-        Self { port: None, upnp: true, expires: Expiry::Never }
+        Self { port: None, upnp: true, expires: Expiry::Never, approve: false }
     }
 }
 
@@ -92,6 +94,7 @@ impl Choices {
             match name.trim() {
                 "port" => choices.port = value.parse().ok().filter(|p| PORTS.contains(p)),
                 "upnp" => choices.upnp = value != "off",
+                "approve" => choices.approve = value == "on",
                 "expires" => choices.expires = Expiry::parse(value).unwrap_or_default(),
                 _ => {}
             }
@@ -102,10 +105,11 @@ impl Choices {
     /// Saves them so that a crash leaves either the old ones or the new.
     pub fn write(&self, home: &Home) -> Result<()> {
         let text = format!(
-            "port={}\nupnp={}\nexpires={}\n",
+            "port={}\nupnp={}\nexpires={}\napprove={}\n",
             self.port.map_or_else(|| "auto".to_string(), |p| p.to_string()),
             if self.upnp { "on" } else { "off" },
-            self.expires.name()
+            self.expires.name(),
+            if self.approve { "on" } else { "off" }
         );
         let path = Self::file(home);
         let tmp = path.with_extension("choices.tmp");
@@ -122,9 +126,9 @@ mod tests {
     fn choices_are_kept_and_nonsense_leaves_things_as_they_were() {
         let dir = tempfile::tempdir().unwrap();
         let home = Home::at(dir.path()).unwrap();
-        assert_eq!(Choices::read(&home), Choices { port: None, upnp: true, expires: Expiry::Never });
+        assert_eq!(Choices::read(&home), Choices { port: None, upnp: true, expires: Expiry::Never, approve: false });
         for expires in Expiry::ALL {
-            let chosen = Choices { port: Some(41641), upnp: false, expires };
+            let chosen = Choices { port: Some(41641), upnp: false, expires, approve: true };
             chosen.write(&home).unwrap();
             assert_eq!(Choices::read(&home), chosen);
         }

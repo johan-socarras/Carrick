@@ -33,8 +33,10 @@ pub fn offline() -> NetOptions {
 
 /// A window with its own data folder, as if it ran on its own computer.
 pub fn window(home: &Path, net: NetOptions) -> Window {
+    let home = Home::at(home).unwrap();
     let settings = Settings {
-        home: Home::at(home).unwrap(),
+        lock: lock_of(&home),
+        home,
         net,
         notify: false,
         default_dest: None,
@@ -52,6 +54,12 @@ pub fn window(home: &Path, net: NetOptions) -> Window {
             app.open_folders = false;
             app
         })
+}
+
+/// The lock these tests use: beside the window's own data, never the one of
+/// whoever runs them.
+pub fn lock_of(home: &Home) -> carrick_core::lock::Lock {
+    carrick_core::lock::Lock::at(home.root().join("user/lock.json"), Some(home))
 }
 
 pub fn settle(w: &mut Window) {

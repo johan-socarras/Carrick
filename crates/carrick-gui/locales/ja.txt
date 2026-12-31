@@ -1200,3 +1200,165 @@ port {0}
 
 Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files. The Microsoft Store looks after new versions.
 = Carrick にはアカウントがなく、使用状況を作者に報告することもありません。転送について記録した内容は、リレーのレポートも含めてこのコンピューターに残ります。レポートはオンにするまでオフで、共有できるのはあなただけです。2 台のコンピューターを接続するために検索サーバーとリレーサーバー、および自分のアドレスを教えてくれる公開サーバーを使います。これらはネットワークアドレスを見ることができますが、ファイルを読むことはできません。新しいバージョンは Microsoft Store が管理します。
+
+15 min
+= 15 分
+
+5 min
+= 5 分
+
+A computer that gives no name
+= 名前を伝えないコンピューター
+
+After {0} wrong ones there is a minute to wait.
+= {0} 回間違えると 1 分待つ必要があります。
+
+Allow
+= 許可
+
+Ask me before anyone receives
+= 誰かが受信する前に確認する
+
+Asks before sending, receiving, adding files or changing this tab.
+= 送信、受信、ファイルの追加、このタブの変更の前にロック解除を求めます。
+
+Carrick is locked
+= Carrick はロックされています
+
+Carrick wants to make sure it is you
+= Carrick はご本人であることを確認します
+
+Carrick will ask for this before sending or receiving
+= Carrick は送信や受信の前にこれを求めます
+
+Change it…
+= 変更…
+
+Choose a password
+= パスワードを決めてください
+
+Click to lock it now
+= クリックすると今すぐロックします
+
+Close
+= 閉じる
+
+Even with the code, nobody receives anything until you say yes. For the sends you start from now on.
+= コードがあっても、許可するまで誰も何も受信できません。これから始める送信に適用されます。
+
+How to unlock
+= ロックの解除方法
+
+I forgot it
+= 忘れました
+
+In a terminal of this computer, run this. It asks for your password of the system; transfers and history stay as they are.
+= このコンピューターのターミナルで次を実行してください。システムのパスワードを求められます。転送と履歴はそのまま残ります。
+
+It needs {0} characters or more.
+= {0} 文字以上にしてください。
+
+It stops whoever sits down at this computer, not someone who knows it well: with your session open, they could use another copy of Carrick. What already runs goes on.
+= このコンピューターの前に座った人は止められますが、詳しい人は止められません。セッションが開いていれば、別の Carrick を使えるからです。進行中のものは続きます。
+
+Let it receive?
+= 受信を許可しますか？
+
+Lock Send and Receive
+= 送信と受信をロック
+
+No
+= しない
+
+Password
+= パスワード
+
+Refuse
+= 拒否
+
+Repeat it
+= もう一度入力
+
+Save
+= 保存
+
+Set another password
+= 別のパスワードを設定
+
+Stay unlocked
+= ロック解除を保つ時間
+
+The file of its lock is gone or damaged. To unlock it, prove who you are and choose another password.
+= ロックのファイルがないか壊れています。解除するには、本人確認をして別のパスワードを設定してください。
+
+The other computer gives that name: check it is who you expect.
+= 名前は相手のコンピューターが伝えたものです。予定した相手か確かめてください。
+
+The terminal always asks.
+= ターミナルは毎回確認します。
+
+They are not the same.
+= 一致しません。
+
+Too many wrong passwords: wait {0} s.
+= 間違いが多すぎます。{0} 秒待ってください。
+
+Try again
+= もう一度試す
+
+Unlock
+= ロックを解除
+
+Unlock Carrick
+= Carrick のロックを解除
+
+Unlock it to see and change what is here.
+= ここの内容を表示、変更するにはロックを解除してください。
+
+Unlocked until it closes
+= 閉じるまで解除中
+
+Unlocked, {0}
+= 解除中、{0}
+
+Until it closes
+= 閉じるまで
+
+Use a password instead
+= 代わりにパスワードを使う
+
+Waiting for the other computer to allow it…
+= 相手のコンピューターの許可を待っています…
+
+Windows Hello had too many wrong tries
+= Windows Hello の間違いが多すぎます
+
+Windows did not accept those credentials
+= Windows がその資格情報を受け付けませんでした
+
+Windows is asking whether it is you, in a window of its own.
+= Windows が専用のウィンドウで本人確認をしています。
+
+Windows makes sure it is you, and you choose a password
+= Windows が本人確認をしたあと、パスワードを決めます
+
+Wrong password. {0} more before having to wait a minute.
+= パスワードが違います。あと {0} 回で 1 分待つことになります。
+
+asks you before anyone receives
+= 受信前に確認します
+
+direct connection
+= 直接接続
+
+those are the credentials of another user
+= それは別のユーザーの資格情報です
+
+{0} characters or more. Only a hash of it is kept, on this computer; Carrick sends it to nobody.
+= {0} 文字以上。このコンピューターにはハッシュだけが保存され、Carrick は誰にも送信しません。
+
+{0} entered the code of {1}
+= {0} が {1} のコードを入力しました
+
+{0} wants to receive {1}. Let it?
+= {0} が {1} を受信しようとしています。許可しますか？

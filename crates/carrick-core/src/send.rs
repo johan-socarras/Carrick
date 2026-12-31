@@ -23,9 +23,11 @@ use walkdir::WalkDir;
 
 use crate::{
     access::{Code, SenderKeys, Ticket},
+    approval::Approvals,
     choices::Expiry,
     date,
     lan,
+    lock::Unlocked,
     events::{emit, Event, EventTx, Turn},
     gate::{Door, Gate},
     home::{decode_key, now_secs, Home, Record, Role, State},
@@ -41,7 +43,7 @@ const ROOT_TAG: &str = "carrick-root";
 /// take over the machine.
 const HASH_PARALLELISM: usize = 2;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct SendOptions {
     /// Files and folders to send.
     pub paths: Vec<PathBuf>,
@@ -62,6 +64,11 @@ pub struct SendOptions {
     pub anonymous: bool,
     /// When it stops being offered by itself.
     pub expires: Expiry,
+    /// Ask the person before anyone receives, through these. None: whoever
+    /// has the code receives.
+    pub approvals: Option<Approvals>,
+    /// That whoever starts it may (see `lock`).
+    pub unlocked: Unlocked,
 }
 
 /// How long an expired send waits for a copy that had started and is not
@@ -92,7 +99,7 @@ impl Adds {
     }
 
     /// Adds these files and folders to the send, after what it holds.
-    pub fn add(&self, paths: Vec<PathBuf>) {
+    pub fn add(&self, paths: Vec<PathBuf>, _by: Unlocked) {
         let _ = self.tx.send(paths);
     }
 
@@ -110,6 +117,17 @@ impl Default for Adds {
 impl std::fmt::Debug for Adds {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Adds")
+    }
+}
+
+/// Resolves with the next answer about who may receive, or after a moment, to
+/// take away the questions of whoever left; never on a send that does not ask.
+async fn next_answer(answered: &mut Option<tokio::sync::watch::Receiver<u64>>) {
+    match answered {
+        Some(rx) => {
+            let _ = tokio::time::timeout(Duration::from_secs(5), rx.changed()).await;
+        }
+        None => std::future::pending().await,
     }
 }
 
@@ -370,7 +388,7 @@ fn tell_grown(events: &EventTx, before: &Manifest, after: &Manifest) {
 
 /// Adds files and folders to a send that is not running now (paused, or
 /// interrupted): it is offered with them when it is resumed.
-pub async fn add_to_stopped(home: &Home, id: &str, paths: Vec<PathBuf>, events: EventTx) -> Result<()> {
+pub async fn add_to_stopped(home: &Home, id: &str, paths: Vec<PathBuf>, events: EventTx, _by: Unlocked) -> Result<()> {
     let mut record = home.load(id)?.with_context(|| format!("there is no transfer {id}"))?;
     ensure!(record.role == Role::Send, "transfer {id} is a receive; only a send can take more files");
     ensure!(record.state == State::Active, "transfer {id} is over; send the files on their own");
@@ -507,6 +525,9 @@ pub async fn send(home: &Home, opts: SendOptions, events: EventTx, stop: Cancell
         first_copy: opts.expires == Expiry::FirstCopy,
         closed: false,
         started: Vec::new(),
+        approve: opts.approvals.is_some(),
+        approved: Vec::new(),
+        denied: Vec::new(),
     };
     home.save(&mut record)?;
 
@@ -537,7 +558,7 @@ pub async fn send(home: &Home, opts: SendOptions, events: EventTx, stop: Cancell
     home.save(&mut record)?;
 
     let adds = opts.adds.as_ref().and_then(Adds::take);
-    let outcome = serve(home, record, store, root, manifest, opts.net, opts.turn, adds, events, stop).await;
+    let outcome = serve(home, record, store, root, manifest, opts.net, opts.turn, adds, opts.approvals, events, stop).await;
     if matches!(outcome, Ok(SendOutcome::Completed { .. })) {
         watching.remember(home, &id);
     }
@@ -545,8 +566,11 @@ pub async fn send(home: &Home, opts: SendOptions, events: EventTx, stop: Cancell
     outcome
 }
 
-/// Serves again a transfer prepared earlier, e.g. after a restart.
-pub async fn resume_send(home: &Home, mut record: Record, turn: Option<Turn>, adds: Option<Adds>, events: EventTx, stop: CancellationToken) -> Result<SendOutcome> {
+/// Serves again a transfer prepared earlier, e.g. after a restart. If it asks
+/// before anyone receives and there are no `approvals`, nobody is there to
+/// answer: only those approved before get in.
+#[allow(clippy::too_many_arguments)]
+pub async fn resume_send(home: &Home, mut record: Record, turn: Option<Turn>, adds: Option<Adds>, approvals: Option<Approvals>, events: EventTx, stop: CancellationToken) -> Result<SendOutcome> {
     ensure!(record.role == Role::Send, "transfer {} is not a send", record.id);
     let _claim = home.claim(&record.id)?;
     if record.is_spent() {
@@ -574,7 +598,7 @@ pub async fn resume_send(home: &Home, mut record: Record, turn: Option<Turn>, ad
         ..NetOptions::from_env(home)?
     };
     let adds = adds.as_ref().and_then(Adds::take);
-    let outcome = serve(home, record, store, root, manifest, net, turn, adds, events, stop).await;
+    let outcome = serve(home, record, store, root, manifest, net, turn, adds, approvals, events, stop).await;
     if matches!(outcome, Ok(SendOutcome::Completed { .. })) {
         watching.remember(home, &id);
     }
@@ -733,6 +757,7 @@ async fn serve(
     net_opts: NetOptions,
     mut turn: Option<Turn>,
     mut adds: Option<mpsc::UnboundedReceiver<Vec<PathBuf>>>,
+    approvals: Option<Approvals>,
     events: EventTx,
     stop: CancellationToken,
 ) -> Result<SendOutcome> {
@@ -742,6 +767,12 @@ async fn serve(
     };
     let mut been_on = false;
     let reports = Reports::new(home);
+    // What the record says goes before who is there to answer.
+    let approvals = record.approve.then(|| approvals.unwrap_or_else(Approvals::unattended));
+    if let Some(approvals) = &approvals {
+        approvals.recall(record.approved.iter(), record.denied.iter());
+    }
+    let mut answered = approvals.as_ref().map(Approvals::watch);
     let mut closing = Closing::of(&record);
     if closing.is_some() {
         emit(&events, Event::Closes { at: record.expires_at, first_copy: record.first_copy });
@@ -839,6 +870,7 @@ async fn serve(
             Some((reports.clone(), endpoint.clone())),
             record.anonymous,
             closing.as_ref().map(|c| c.door.clone()),
+            approvals.clone(),
         );
         let router = Router::builder(endpoint.clone()).accept(ALPN, gate.clone()).spawn();
         let _lan = record.code.is_some().then(|| lan::answer(endpoint.clone()));
@@ -889,6 +921,14 @@ async fn serve(
         let round = loop {
             // Remember who finished, so a restart does not count them twice.
             note_finished(home, &mut record, &gate)?;
+            if let Some(approvals) = &approvals {
+                approvals.sweep(&events);
+                let (approved, denied) = approvals.given();
+                if (&approved, &denied) != (&record.approved, &record.denied) {
+                    (record.approved, record.denied) = (approved, denied);
+                    home.save(&mut record)?;
+                }
+            }
             let count = record.finished_receivers.len() as u32;
             if let Some(wanted) = record.receivers_wanted {
                 if count >= wanted {
@@ -903,6 +943,7 @@ async fn serve(
             tokio::select! {
                 _ = stop.cancelled() => break Some(SendOutcome::Stopped { receivers: count }),
                 _ = turn_taken(&mut turn) => break None,
+                _ = next_answer(&mut answered) => {}
                 _ = Closing::wake(&mut closing) => {}
                 res = done_watch.changed() => {
                     if res.is_err() {

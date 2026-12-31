@@ -5,13 +5,16 @@
 //! itself after a dropped connection or a restart.
 
 pub mod access;
+pub mod approval;
 pub mod choices;
 pub mod date;
 pub mod events;
 pub mod exits;
 pub mod gate;
 pub mod home;
+pub mod identity;
 pub mod lan;
+pub mod lock;
 pub mod manifest;
 pub mod net;
 #[cfg(all(windows, feature = "store"))]

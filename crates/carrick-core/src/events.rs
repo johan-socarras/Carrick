@@ -44,6 +44,11 @@ pub enum Event {
     /// It is offered no more. Nobody new gets in; the `finishing` copies that
     /// had started go on to their end, and then the send is over.
     Expired { finishing: u32 },
+    /// Someone with the code asks to receive, on a send that asks first (see
+    /// `approval`). Said again if how it is reached changes.
+    Asks(crate::approval::Request),
+    /// That question needs no answer any more: whoever asked is gone.
+    AskedNoMore { receiver: String },
     ReceiverJoined { receiver: String },
     /// The name of the receiver's computer, when its Carrick says it (0.4.1
     /// and later).
@@ -75,6 +80,8 @@ pub enum Event {
 
     // ---- receiving ----
     Connecting { attempt: u32 },
+    /// The person who sends is being asked whether to let this one receive.
+    WaitingApproval,
     Connected { route: Route },
     /// The name of the sender's computer, when its Carrick says it (0.4.1
     /// and later).

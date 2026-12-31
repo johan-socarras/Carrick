@@ -14,7 +14,7 @@ use std::{
 use iroh::{
     endpoint::Connection,
     protocol::{AcceptError, ProtocolHandler},
-    Endpoint, EndpointId,
+    Endpoint, EndpointId, TransportAddr,
 };
 use iroh_blobs::{
     api::Store,
@@ -23,10 +23,11 @@ use iroh_blobs::{
 use tokio::{sync::watch, time::Instant};
 
 use crate::{
-    events::{emit, Event, EventTx},
+    approval::{Answer, Approvals, Request},
+    events::{emit, Event, EventTx, Route},
     home::ANONYMOUS,
     net::{self, NetSummary},
-    proto::{self, ClientMsg, Hello, HelloV1, HelloV2, Peer, Reply, ServerMsg, Welcome},
+    proto::{self, ClientMsg, Hello, Peer, Reply, ServerMsg, Welcome},
     report::{About, Reports},
 };
 
@@ -34,6 +35,8 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// What whoever comes to an expired send is told.
 const EXPIRED: &str = "this send has expired; ask for a new code";
+/// What whoever is not let in is told.
+const NOT_ALLOWED: &str = "the sender did not allow it";
 
 /// Who may still come for a send that expires. While it is open anyone with
 /// the key gets in, and is remembered; once closed, only those do, so that a
@@ -71,6 +74,12 @@ impl Door {
     pub fn new(open: bool, due: Option<Instant>, first_copy: bool, let_in: impl IntoIterator<Item = EndpointId>) -> Self {
         let state = DoorState { open, due, first_copy, let_in: let_in.into_iter().collect() };
         Self { inner: Arc::new(DoorInner { state: Mutex::new(state), version: watch::channel(0).0 }) }
+    }
+
+    /// Whether this receiver would get in now.
+    fn would_admit(&self, id: &EndpointId) -> bool {
+        let state = self.inner.state.lock().expect("lock");
+        state.is_open() || state.let_in.contains(id)
     }
 
     /// Whether this receiver, which already proved it holds the key, gets in.
@@ -117,6 +126,13 @@ impl Door {
     }
 }
 
+/// A name another computer gives itself, fit to be shown in a question: one
+/// line, not long, and nothing that turns the text around it.
+fn shown_name(name: &str) -> String {
+    let hidden = |c: char| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+    name.trim().chars().filter(|c| !hidden(*c)).take(64).collect()
+}
+
 /// What a gate knows about one connected receiver.
 #[derive(Debug, Clone, Default)]
 pub struct ReceiverState {
@@ -152,6 +168,8 @@ struct Inner {
     anonymous: bool,
     /// Who may still come, for a send that expires. None: anyone with the key.
     door: Option<Door>,
+    /// Whom the person who sends lets receive. None: anyone with the key.
+    approvals: Option<Approvals>,
 }
 
 /// Protocol handler for [`proto::ALPN`].
@@ -173,6 +191,7 @@ impl Gate {
         reports: Option<(Reports, Endpoint)>,
         anonymous: bool,
         door: Option<Door>,
+        approvals: Option<Approvals>,
     ) -> Self {
         // Reads are allowed without asking; observe lets a peer learn which
         // ranges we hold. Push stays disabled: nobody writes into our store.
@@ -197,6 +216,7 @@ impl Gate {
                 reports,
                 anonymous,
                 door,
+                approvals,
             }),
         }
     }
@@ -243,6 +263,10 @@ impl Gate {
     }
 
     fn peers_for(&self, asking: &EndpointId) -> Vec<Peer> {
+        if self.inner.approvals.is_some() {
+            // Older receivers would still pass pieces on: nobody hears of them.
+            return Vec::new();
+        }
         let receivers = self.inner.receivers.lock().expect("lock");
         receivers
             .iter()
@@ -251,23 +275,77 @@ impl Gate {
             .collect()
     }
 
+    /// Whether whoever holds the key may receive, asking the person who sends
+    /// if it is their choice. None: yes; or why not. Nothing about the
+    /// transfer has been said by then.
+    async fn may_receive(&self, conn: &Connection, hello: &Hello, send: &mut iroh::endpoint::SendStream) -> anyhow::Result<Option<&'static str>> {
+        let inner = &self.inner;
+        let remote = conn.remote_id();
+        let expired = || inner.door.as_ref().is_some_and(|door| !door.would_admit(&remote));
+        if let Some(approvals) = &inner.approvals {
+            // Before looking, so no answer is missed.
+            let mut answered = approvals.watch();
+            let reached = || {
+                let paths = conn.paths();
+                let selected = (&paths).into_iter().find(|p| p.is_selected());
+                match selected.as_ref().map(|p| p.remote_addr()) {
+                    Some(TransportAddr::Ip(addr)) => (Some(addr.ip().to_canonical()), Some(Route::Direct)),
+                    Some(_) => (None, Some(Route::Relay)),
+                    None => (None, None),
+                }
+            };
+            let mut asking = None;
+            loop {
+                if expired() {
+                    return Ok(Some(EXPIRED));
+                }
+                match approvals.of(&remote) {
+                    Answer::Yes => break,
+                    Answer::No => return Ok(Some(NOT_ALLOWED)),
+                    Answer::NotYet => {}
+                }
+                let (address, route) = reached();
+                match &asking {
+                    None => {
+                        let name = hello.computer.as_deref().map(shown_name).filter(|n| !n.is_empty());
+                        let request = Request { receiver: remote.fmt_short().to_string(), name, address, route };
+                        let Some(handle) = approvals.ask(remote, request, hello.waits, &inner.events) else {
+                            conn.close(2u32.into(), b"later");
+                            anyhow::bail!("too many wait for an answer; {} comes back later", remote.fmt_short());
+                        };
+                        asking = Some(handle);
+                        if hello.waits {
+                            proto::write_frame(send, &Reply::Pending).await?;
+                        }
+                    }
+                    Some(asking) => asking.update(address, route),
+                }
+                tokio::select! {
+                    _ = answered.changed() => {}
+                    // How it is reached may change, and the send may expire.
+                    _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                    _ = conn.closed() => anyhow::bail!("{} left before it was answered", remote.fmt_short()),
+                }
+            }
+        }
+        Ok(inner.door.as_ref().is_some_and(|door| !door.admits(&remote)).then_some(EXPIRED))
+    }
+
     async fn serve(&self, conn: Connection) -> anyhow::Result<()> {
         let inner = &self.inner;
         let remote = conn.remote_id();
         let (mut send, mut recv) =
             tokio::time::timeout(HANDSHAKE_TIMEOUT, conn.accept_bi()).await??;
         let hello: Hello =
-            tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_frame_or_older::<Hello, HelloV2, HelloV1>(&mut recv)).await??;
+            tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_hello(&mut recv)).await??;
 
         let refusal = if hello.version != proto::VERSION {
             Some("the other side runs an incompatible Carrick version")
         } else if !proto::token_matches(&inner.auth_key, &remote, &inner.me, &hello.token) {
             Some("wrong code or ticket")
-        } else if inner.door.as_ref().is_some_and(|door| !door.admits(&remote)) {
-            // Only said to whoever proved they hold the key.
-            Some(EXPIRED)
         } else {
-            None
+            // What follows is only said to whoever proved they hold the key.
+            self.may_receive(&conn, &hello, &mut send).await?
         };
         if let Some(reason) = refusal {
             let _ = proto::write_frame(&mut send, &Reply::Reject(reason.to_string())).await;
@@ -291,6 +369,7 @@ impl Gate {
             peers: self.peers_for(&remote),
             net: Some(net),
             computer: if inner.anonymous { Some(ANONYMOUS.into()) } else { crate::home::computer_name() },
+            alone: inner.approvals.is_some(),
         };
         proto::write_frame(&mut send, &Reply::Welcome(welcome)).await?;
 

@@ -50,9 +50,10 @@ use crate::{
     gate::Gate,
     home::{decode_key, now_secs, Existing, Home, Record, Role, State},
     lan,
+    lock::Unlocked,
     manifest::{local_path, FileEntry, Manifest},
     net::{self, NetOptions, NetSummary, NetWatch, RelayChoice},
-    proto::{self, ClientMsg, Hello, Peer, Reply, ReplyV1, ReplyV2, ServerMsg, Welcome, ALPN},
+    proto::{self, ClientMsg, Hello, Peer, Reply, ServerMsg, Welcome, ALPN},
     report::{About, Reports},
     running,
     send::{first_child, load_listing},
@@ -89,6 +90,8 @@ pub struct ReceiveOptions {
     /// After finishing, keep passing pieces to other receivers until stopped.
     pub seed: bool,
     pub net: NetOptions,
+    /// That whoever starts it may (see `lock`).
+    pub unlocked: Unlocked,
 }
 
 /// The answers of the person to the receive's question about files that
@@ -190,6 +193,9 @@ pub async fn receive(home: &Home, opts: ReceiveOptions, events: EventTx, stop: C
                 first_copy: false,
                 closed: false,
                 started: Vec::new(),
+                approve: false,
+                approved: Vec::new(),
+                denied: Vec::new(),
             };
             home.save(&mut record)?;
             record
@@ -431,6 +437,9 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
         // Stopped or failed: note which files are already in place.
         let _ = home.save(&mut session.record);
     }
+    if completed && seed && session.router.is_none() {
+        emit(&events, Event::Note("The sender chooses who receives this: nothing is passed on to others.".into()));
+    }
     if completed && seed && session.router.is_some() {
         emit(&events, Event::Note("Everything is here. Still passing pieces to other receivers; Ctrl+C stops.".into()));
         stop.cancelled().await;
@@ -450,8 +459,9 @@ async fn run(home: &Home, record: Record, access: Access, net_opts: NetOptions, 
 
 /// Opens the control stream of a connection and proves we hold the key.
 /// `net` tells the other side how this network looks; it is left out on
-/// connections that only fetch pieces.
-async fn handshake(endpoint: &Endpoint, conn: &Connection, auth_key: &[u8; 32], serves: bool, net: Option<NetSummary>) -> Result<(SendStream, RecvStream, Welcome), Stop> {
+/// connections that only fetch pieces. `waiting` is called if the person who
+/// sends has to say yes first; then there is no hurry for the answer.
+async fn handshake(endpoint: &Endpoint, conn: &Connection, auth_key: &[u8; 32], serves: bool, net: Option<NetSummary>, waiting: impl FnOnce()) -> Result<(SendStream, RecvStream, Welcome), Stop> {
     let (mut send, mut recv) = conn.open_bi().await.map_err(|e| retry(anyhow!("connection lost: {e}")))?;
     // The computer's name goes, like the network, only on the connection
     // that is the receive's own.
@@ -462,13 +472,22 @@ async fn handshake(endpoint: &Endpoint, conn: &Connection, auth_key: &[u8; 32], 
         serves,
         net,
         computer,
+        waits: true,
     };
     proto::write_frame(&mut send, &hello).await.map_err(retry)?;
-    let reply: Reply = tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_frame_or_older::<Reply, ReplyV2, ReplyV1>(&mut recv))
+    let reply: Reply = tokio::time::timeout(HANDSHAKE_TIMEOUT, proto::read_reply(&mut recv))
         .await
         .map_err(|_| retry(anyhow!("the other side did not answer")))?
         .map_err(retry)?;
+    let reply = if matches!(reply, Reply::Pending) {
+        waiting();
+        // However long the person takes; if the sender goes, this fails.
+        proto::read_reply(&mut recv).await.map_err(|_| retry(anyhow!("the sender left before answering")))?
+    } else {
+        reply
+    };
     match reply {
+        Reply::Pending => Err(retry(anyhow!("the other side answered out of turn"))),
         Reply::Welcome(welcome) => Ok((send, recv, welcome)),
         Reply::Reject(reason) => Err(fatal(anyhow!("the connection was refused: {reason}"))),
     }
@@ -510,7 +529,12 @@ impl Session<'_> {
             })?;
 
         let (mut send, recv, welcome) =
-            handshake(&self.endpoint, &conn, &self.access.auth_key, true, Some(self.net_watch.summary())).await?;
+            handshake(&self.endpoint, &conn, &self.access.auth_key, true, Some(self.net_watch.summary()), || {
+                // It was found: the date of this computer is no hindrance.
+                self.connected.store(true, Ordering::Relaxed);
+                emit(&self.events, Event::WaitingApproval);
+            })
+            .await?;
         self.connected.store(true, Ordering::Relaxed);
         let root = Hash::from_bytes(welcome.root);
         // An anonymous send: nothing that tells who sent is written down here,
@@ -587,8 +611,9 @@ impl Session<'_> {
         }
 
         // Other receivers may ask us for pieces from now on, and the sender
-        // is told where to find us.
-        if self.router.is_none() {
+        // is told where to find us. Not if the sender chooses who receives:
+        // then only it gives anything to anyone.
+        if self.router.is_none() && !welcome.alone {
             let gate = Gate::new(
                 self.endpoint.id(),
                 self.store.clone(),
@@ -600,14 +625,17 @@ impl Session<'_> {
                 None,
                 false,
                 None,
+                None,
             );
             self.router = Some(Router::builder(self.endpoint.clone()).accept(ALPN, gate.clone()).spawn());
             self.gate = Some(gate);
         }
         set_peers(&self.peers, &self.book, &self.endpoint.id(), &welcome.peers);
         net::wait_online(&self.endpoint, &self.net, Duration::from_secs(3)).await;
-        let me = Peer::from_addr(&self.endpoint.addr());
-        proto::write_frame(&mut send, &ClientMsg::Reachable(me)).await.map_err(retry)?;
+        if !welcome.alone {
+            let me = Peer::from_addr(&self.endpoint.addr());
+            proto::write_frame(&mut send, &ClientMsg::Reachable(me)).await.map_err(retry)?;
+        }
         // The sender tells on the same stream when it adds files.
         let (grew_tx, mut grew_rx) = watch::channel(welcome.root);
         let _peer_updates = AbortOnDropHandle::new(tokio::spawn(read_peer_updates(
@@ -805,7 +833,7 @@ impl Session<'_> {
         // Every pooled connection, to the sender or to another receiver, is
         // let in the same way: by proving we hold the transfer key.
         let options = options.with_on_connected(move |endpoint: Endpoint, conn: Connection| async move {
-            match handshake(&endpoint, &conn, &auth_key, false, None).await {
+            match handshake(&endpoint, &conn, &auth_key, false, None, || {}).await {
                 Ok((_send, _recv, welcome)) if welcome.root == root => Ok(()),
                 Ok(_) => Err(std::io::Error::other("the other side holds a different transfer")),
                 Err(Stop::Fatal(e)) | Err(Stop::Retry(e)) => Err(std::io::Error::other(format!("{e:#}"))),

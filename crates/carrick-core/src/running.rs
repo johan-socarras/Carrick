@@ -489,7 +489,8 @@ impl Tally {
                 self.stage = Stage::Paused;
                 self.samples.clear();
             }
-            Event::Connecting { .. } => self.stage = Stage::Looking,
+            // Another Carrick that looks shows it as looking for the sender.
+            Event::Connecting { .. } | Event::WaitingApproval => self.stage = Stage::Looking,
             Event::SenderName { name } => self.sender = Some(name.clone()),
             Event::SenderAddress { address } => self.sender_address = Some(*address),
             Event::Connected { route } => {
@@ -514,7 +515,7 @@ impl Tally {
             // send stays offered meanwhile.
             Event::Adding { .. } | Event::AddFailed { .. } => {}
             // An expired send stays as it is until its last copy ends.
-            Event::Closes { .. } | Event::Expired { .. } | Event::Port { .. } => {}
+            Event::Asks(_) | Event::AskedNoMore { .. } | Event::Closes { .. } | Event::Expired { .. } | Event::Port { .. } => {}
             // The transfer goes on trying meanwhile.
             Event::WrongDate { .. } | Event::DateSettled => {}
             Event::Grew { files, total, .. } => {

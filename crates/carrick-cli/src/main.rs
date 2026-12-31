@@ -12,9 +12,12 @@ use console::style;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, Layer};
 use indicatif::{HumanBytes, ProgressBar, ProgressDrawTarget, ProgressStyle};
 use carrick_core::{
+    approval::{Approvals, Request},
     choices::{Choices, Expiry},
     date,
     events::{self, Event, EventRx, Route},
+    identity,
+    lock::{self, Lock, Password, Refused, Remember, Status, Unlocked},
     home::{Existing, Home, Record, Role, State},
     net::{self, NetOptions, RelayChoice},
     recv::{self, ReceiveOptions, ReceiveOutcome},
@@ -132,6 +135,12 @@ enum Command {
         /// never.
         #[arg(long, value_name = "WHEN", value_parser = |s: &str| Expiry::parse(s).ok_or("never, 1h, 24h or first-copy"))]
         expires: Option<Expiry>,
+        /// Ask here before anyone receives: whoever has the code gets nothing,
+        /// not even the list of files, until you say yes. On already if the
+        /// window's Settings say so. With nobody at the terminal, everyone is
+        /// refused.
+        #[arg(long)]
+        approve: bool,
     },
     /// Receive what someone is sending.
     #[command(visible_alias = "recv")]
@@ -195,6 +204,19 @@ enum Command {
         #[arg(value_enum, default_value = "now")]
         action: UpdateAction,
     },
+    /// Ask for a password, or Windows Hello, before sending or receiving on
+    /// this computer: `on`, `off`, `status`, or `reset` if you forgot the
+    /// password (on Linux, `sudo carrick lock reset`). It is the same lock
+    /// for the window and for every copy of Carrick you use. It stops whoever
+    /// sits down at this computer, not someone who knows it well: with your
+    /// session open they could use another copy of Carrick.
+    Lock {
+        #[arg(value_enum, default_value = "status")]
+        action: LockAction,
+        /// With `on`: Windows Hello instead of a password.
+        #[arg(long)]
+        hello: bool,
+    },
     /// Keep a report on this computer when a copy goes through a relay, to
     /// find out why: `on`, `off` or `status`. Off unless you turn it on. It
     /// holds network addresses and the names of both computers, never the
@@ -213,6 +235,14 @@ enum UpdateAction {
     Back,
     On,
     Off,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum LockAction {
+    On,
+    Off,
+    Status,
+    Reset,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -302,6 +332,12 @@ fn main() {
 }
 
 async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
+    #[cfg(unix)]
+    if matches!(cli.command, Command::Lock { action: LockAction::Reset, .. }) {
+        // First of all, while it is still root: after this it is the user.
+        let who = identity::from_sudo()?;
+        return reset_lock(&Lock::of_user()?, who);
+    }
     let home = Home::open()?;
     let mut net = NetOptions::from_env(&home)?;
     if let Some(relay) = &cli.relay {
@@ -313,17 +349,21 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
         date::ignore();
     }
     match cli.command {
-        Command::Send { paths, ticket, receivers, anonymous, expires } => {
-            let expires = expires.unwrap_or_else(|| Choices::read(&home).expires);
+        Command::Send { paths, ticket, receivers, anonymous, expires, approve } => {
+            let unlocked = unlock(&home)?;
+            let choices = Choices::read(&home);
+            let expires = expires.unwrap_or(choices.expires);
+            let approvals = (approve || choices.approve).then(approvals);
             let _awake = Awake::hold();
             let stop = stop_on_ctrl_c();
             let (tx, rx) = events::channel();
-            let ui = tokio::spawn(show_labelled(rx, plain, notify, String::new(), None, stop_if_asked(&stop)));
-            let outcome = send::send(&home, SendOptions { paths, ticket, receivers, net, turn: None, adds: None, anonymous, expires }, tx, stop).await;
+            let ui = tokio::spawn(show_labelled(rx, plain, notify, String::new(), None, approvals.clone(), stop_if_asked(&stop)));
+            let outcome = send::send(&home, SendOptions { paths, ticket, receivers, net, turn: None, adds: None, anonymous, expires, approvals, unlocked }, tx, stop).await;
             ui.await.ok();
             finish_send(outcome, notify)
         }
         Command::Receive { key, out, overwrite, skip_existing, keep_both, seed } => {
+            let unlocked = unlock(&home)?;
             let _awake = Awake::hold();
             let stop = stop_on_ctrl_c();
             let (tx, rx) = events::channel();
@@ -342,12 +382,12 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
             } else {
                 (None, None)
             };
-            let ui = tokio::spawn(show_labelled(rx, plain, notify, String::new(), ask, stop_if_asked(&stop)));
+            let ui = tokio::spawn(show_labelled(rx, plain, notify, String::new(), ask, None, stop_if_asked(&stop)));
             let dest = match out {
                 Some(dir) => dir,
                 None => std::env::current_dir().context("no current folder")?,
             };
-            let opts = ReceiveOptions { key: key.join(" "), dest, existing, answers, seed, net };
+            let opts = ReceiveOptions { key: key.join(" "), dest, existing, answers, seed, net, unlocked };
             let outcome = recv::receive(&home, opts, tx, stop).await;
             ui.await.ok();
             finish_receive(outcome, notify)
@@ -358,6 +398,7 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
             Ok(0)
         }
         Command::Add { id, paths } => {
+            let unlocked = unlock(&home)?;
             let (tx, mut rx) = carrick_core::events::channel();
             let shown = tokio::spawn(async move {
                 while let Some(event) = rx.recv().await {
@@ -371,7 +412,7 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
                     }
                 }
             });
-            let result = send::add_to_stopped(&home, &id, paths, tx).await;
+            let result = send::add_to_stopped(&home, &id, paths, tx, unlocked).await;
             let _ = shown.await;
             result?;
             Ok(0)
@@ -399,8 +440,105 @@ async fn run(cli: Cli, cursor_commands: bool) -> Result<i32> {
         }
         #[cfg(not(feature = "store"))]
         Command::Update { action } => update_command(&home, action).await,
+        Command::Lock { action, hello } => lock_command(&home, action, hello),
         Command::Reports { action } => reports_command(&home, action),
     }
+}
+
+/// Whoever answers at this terminal who may receive; nobody, if nobody is.
+fn approvals() -> Approvals {
+    if std::io::stdin().is_terminal() {
+        Approvals::asking()
+    } else {
+        Approvals::unattended()
+    }
+}
+
+const HOW_TO_RESET: &str = if cfg!(windows) { "carrick lock reset" } else { "sudo carrick lock reset" };
+
+fn ask_password(what: &str) -> Result<Password> {
+    let term = console::Term::stderr();
+    if !std::io::stdin().is_terminal() || !term.is_term() {
+        bail!("Carrick is locked on this computer, and there is nobody at the terminal to unlock it");
+    }
+    eprint!("{what}: ");
+    Ok(Password::new(term.read_secure_line().context("read the password")?))
+}
+
+/// Asks for whatever unlocks Carrick on this computer, if it is locked.
+fn unlock(home: &Home) -> Result<Unlocked> {
+    let lock = Lock::of(home);
+    let config = match lock.status() {
+        Status::Off => return lock.pass_if_off().context("the lock was turned on just now; try again"),
+        Status::Broken => bail!("Carrick is locked, and its lock file is gone or damaged. Set a password again: {HOW_TO_RESET}"),
+        Status::On(config) => config,
+    };
+    if config.method == lock::Method::Hello {
+        eprintln!("Carrick is locked: Windows is asking whether it is you.");
+        let who = identity::hello("Carrick wants to make sure it is you").context("not unlocked")?;
+        return Ok(lock.try_identity(who)?);
+    }
+    if let Some(seconds) = lock.wait() {
+        bail!("too many wrong passwords: wait {seconds} s");
+    }
+    loop {
+        match lock.try_password(&ask_password("Password of Carrick")?) {
+            Ok(unlocked) => return Ok(unlocked),
+            Err(e @ Refused::Wrong { .. }) => eprintln!("{e}. If you forgot it: {HOW_TO_RESET}"),
+            Err(e) => bail!("{e}"),
+        }
+    }
+}
+
+fn new_password() -> Result<Password> {
+    let password = ask_password(&format!("New password ({} characters or more)", lock::SHORTEST))?;
+    lock::check_password(&password)?;
+    if *ask_password("Again")? != *password {
+        bail!("they are not the same; nothing was changed");
+    }
+    Ok(password)
+}
+
+fn reset_lock(lock: &Lock, who: identity::Identity) -> Result<i32> {
+    lock.reset(who, &new_password()?)?;
+    println!("Done: Carrick is locked with the new password. Transfers and history are as they were.");
+    Ok(0)
+}
+
+fn lock_command(home: &Home, action: LockAction, hello: bool) -> Result<i32> {
+    let lock = Lock::of(home);
+    match action {
+        LockAction::Status => {}
+        LockAction::On => {
+            let by = unlock(home)?;
+            let remember = match lock.status() {
+                Status::On(config) => config.remember,
+                _ => Remember::Five,
+            };
+            if hello {
+                lock.set_hello(&by, identity::hello("Carrick will ask for this before sending or receiving")?, remember)?;
+            } else {
+                lock.set_password(&by, &new_password()?, remember)?;
+            }
+        }
+        LockAction::Off => {
+            let by = unlock(home)?;
+            lock.turn_off(&by)?;
+        }
+        LockAction::Reset => {
+            eprintln!("Windows is asking who you are.");
+            return reset_lock(&lock, identity::prove()?);
+        }
+    }
+    match lock.status() {
+        Status::Off => println!("Off: nothing is asked before sending or receiving. `carrick lock on` asks for a password."),
+        Status::On(config) => println!(
+            "On: {} is asked for before sending, receiving or adding files, here and in the window. What already runs, and `carrick resume`, go on without it.",
+            if config.method == lock::Method::Hello { "Windows Hello" } else { "the password" }
+        ),
+        Status::Broken => println!("Locked, and its file is gone or damaged. Set a password again: {HOW_TO_RESET}"),
+    }
+    Ok(0)
 }
 
 fn reports_command(home: &Home, action: AutostartAction) -> Result<i32> {
@@ -444,6 +582,8 @@ async fn update_command(home: &Home, action: UpdateAction) -> Result<i32> {
             if update::transfers_running(home) {
                 bail!("a transfer is running on this computer; go back when it ends, or stop it first (it can be resumed)");
             }
+            // An earlier version may not know the lock.
+            let _by = unlock(home)?;
             let version = update::go_back(home, false)?;
             println!("Installing Carrick {version} in the background. It is ready in a few seconds.");
             return Ok(0);
@@ -587,9 +727,10 @@ async fn resume(home: &Home, plain: bool, notify: bool) -> Result<i32> {
         let asked = if alone { stop_if_asked(&stop) } else { None };
         tasks.spawn(async move {
             let (tx, rx) = events::channel();
-            let ui = tokio::spawn(show_labelled(rx, plain, notify, label.clone(), None, asked));
+            let answers = (alone && record.approve).then(approvals);
+            let ui = tokio::spawn(show_labelled(rx, plain, notify, label.clone(), None, answers.clone(), asked));
             let code = match record.role {
-                Role::Send => finish_send(send::resume_send(&home, record, None, None, tx, stop).await, notify),
+                Role::Send => finish_send(send::resume_send(&home, record, None, None, answers, tx, stop).await, notify),
                 Role::Receive => finish_receive(recv::resume_receive(&home, record, None, tx, stop).await, notify),
             };
             ui.await.ok();
@@ -790,6 +931,16 @@ impl indicatif::TermLike for BarTerm {
     }
 }
 
+/// Who asks to receive, in a few words.
+fn who(request: &Request) -> String {
+    let name = request.name.as_deref().unwrap_or("A computer that gives no name");
+    match (request.address, request.route) {
+        (Some(address), _) => format!("{name} ({address}, directly)"),
+        (None, Some(Route::Relay)) => format!("{name} (through the relay)"),
+        _ => name.to_string(),
+    }
+}
+
 /// How long data may keep going through the relay before saying it is slow.
 const RELAY_HINT_AFTER: Duration = Duration::from_secs(20);
 
@@ -798,7 +949,7 @@ const RELAY_HINT_AFTER: Duration = Duration::from_secs(20);
 /// files that already exist; without it, nobody is asked. `stop` ends the
 /// transfer if the person does not want it with the date of this computer
 /// wrong; without it, that is only said.
-async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String, ask: Option<recv::AnswerTx>, stop: Option<CancellationToken>) {
+async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String, ask: Option<recv::AnswerTx>, approvals: Option<Approvals>, stop: Option<CancellationToken>) {
     let target = if plain { ProgressDrawTarget::hidden() } else { ProgressDrawTarget::term_like_with_hz(Box::new(BarTerm::new()), 20) };
     let bar = ProgressBar::with_draw_target(None, target);
     // A bar of fixed width, so the line stays well under the width of a
@@ -830,6 +981,8 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
     let mut last_have = 0u64;
     // What came while a question waited for its answer.
     let mut held: std::collections::VecDeque<Event> = Default::default();
+    // A line being read that a question asked for and no longer wants.
+    let mut typing: Option<tokio::task::JoinHandle<Option<String>>> = None;
 
     loop {
         let hint_at = relay_since.filter(|_| !relay_hinted).map(|since| since + RELAY_HINT_AFTER);
@@ -882,6 +1035,66 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
                 say(&bar, String::new());
                 say(&bar, format!("Waiting for receivers (transfer {id}). Ctrl+C stops; `carrick resume` offers it again."));
             }
+            Event::Asks(request) => {
+                let Some(approvals) = &approvals else { continue };
+                // The latest word on how it is reached, and whether it is still there.
+                while let Ok(event) = rx.try_recv() {
+                    held.push_back(event);
+                }
+                let gone = |e: &Event| matches!(e, Event::AskedNoMore { receiver } if *receiver == request.receiver);
+                if held.iter().any(gone) || held.iter().any(|e| matches!(e, Event::Asks(r) if r.receiver == request.receiver)) {
+                    continue;
+                }
+                if notify {
+                    system::notify("Carrick is waiting for you", &format!("{} wants to receive {sending}: let it?", who(&request)));
+                }
+                bar.suspend(|| {
+                    eprintln!("\n{} entered the code of {sending}.", style(who(&request)).bold());
+                    eprintln!("The other computer gives that name: check it is who you expect.");
+                    eprint!("Let it receive? [y]es or [n]o: ");
+                });
+                // What was typed for a question that is over does not answer this one.
+                if typing.as_ref().is_some_and(|t| t.is_finished()) {
+                    typing = None;
+                }
+                loop {
+                    let line = typing.get_or_insert_with(|| {
+                        tokio::task::spawn_blocking(|| {
+                            let mut line = String::new();
+                            std::io::stdin().read_line(&mut line).ok().filter(|n| *n > 0).map(|_| line)
+                        })
+                    });
+                    let line = tokio::select! {
+                        line = line => line.ok().flatten(),
+                        event = rx.recv() => {
+                            let over = event.as_ref().is_none_or(gone);
+                            // Changes in how this one is reached are not news now.
+                            held.extend(event.filter(|e| !matches!(e, Event::Asks(r) if r.receiver == request.receiver)));
+                            if over {
+                                eprintln!("\nIt is not there any more; no need to answer.");
+                                break;
+                            }
+                            continue;
+                        }
+                    };
+                    typing = None;
+                    let yes = match line.as_deref().map(|l| l.trim().to_lowercase()) {
+                        Some(l) if l.starts_with('y') => true,
+                        // End of input: nobody says yes.
+                        Some(l) if l.starts_with('n') => false,
+                        None => false,
+                        Some(_) => {
+                            eprint!("y or n? ");
+                            continue;
+                        }
+                    };
+                    if !approvals.answer(&request.receiver, yes) {
+                        eprintln!("It is not there any more.");
+                    }
+                    break;
+                }
+            }
+            Event::AskedNoMore { .. } => {}
             Event::Closes { at, first_copy } => {
                 if let Some(at) = at {
                     let left = at.saturating_sub(carrick_core::home::now_secs()).div_ceil(60);
@@ -950,6 +1163,12 @@ async fn show_labelled(mut rx: EventRx, plain: bool, notify: bool, label: String
                     if plain {
                         say(&bar, "Looking for the sender…".to_string());
                     }
+                }
+            }
+            Event::WaitingApproval => {
+                bar.set_message("Waiting for the other computer to allow it…");
+                if plain {
+                    say(&bar, "Waiting for the other computer to allow it…".to_string());
                 }
             }
             Event::Connected { route } => {

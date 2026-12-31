@@ -108,6 +108,14 @@ pub struct Record {
     /// hex endpoint ids. They can still finish it after.
     #[serde(default)]
     pub started: Vec<String>,
+    /// For a send: the person is asked before anyone receives.
+    #[serde(default)]
+    pub approve: bool,
+    /// Whom they said yes to, and whom no, as hex endpoint ids.
+    #[serde(default)]
+    pub approved: Vec<String>,
+    #[serde(default)]
+    pub denied: Vec<String>,
 }
 
 /// What to do with an incoming file whose place in the destination is taken
@@ -336,6 +344,9 @@ mod tests {
             first_copy: false,
             closed: false,
             started: vec![],
+            approve: false,
+            approved: vec![],
+            denied: vec![],
         }
     }
 

@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "carrick"
-version = "0.8.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -839,7 +839,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-core"
-version = "0.8.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -855,6 +855,7 @@ dependencies = [
  "iroh",
  "iroh-blobs",
  "iroh-relay",
+ "libc",
  "n0-future",
  "noq",
  "notify-rust",
@@ -875,12 +876,14 @@ dependencies = [
  "tracing-subscriber",
  "walkdir",
  "windows",
+ "windows-future",
  "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]
 name = "carrick-gui"
-version = "0.8.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "carrick-core",
@@ -903,7 +906,7 @@ dependencies = [
 
 [[package]]
 name = "carrick-sign"
-version = "0.8.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "carrick-core",

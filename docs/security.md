@@ -69,6 +69,48 @@ finish. It does not take back what was received, nor stop a receiver from
 passing files on. The moment is kept in the transfer's record: whoever can
 write in the sender's data folder can change it.
 
+## Asking before anyone receives
+
+With **Ask me before anyone receives**, holding the code is not enough. After
+proving the key, a receiver is kept waiting, and is told nothing of the
+transfer: not its name, its size or its root hash. The question shows the
+address its connection comes from, which is checked, and the name it gives
+itself, which is not. The answer is tied to that receiver's endpoint key, so it
+holds after a cut or a restart and for nobody else; it is kept in the
+transfer's record. At most eight wait at once.
+
+Receivers normally pass pieces to one another. On such a send they do not:
+the sender tells nobody of the others, and a receiver of 1.0.0 or later does
+not open to any. One of 0.8.1 or earlier still answers whoever has the code and
+knows its random address, which the sender gives to no one.
+
+0.8.1 and earlier cannot be told to wait: they say the sender did not answer,
+and try again until they are let in.
+
+## The lock
+
+**Lock Send and Receive** is for a computer that others also use. It stops
+whoever sits down at it, not someone who knows it well: with your session open
+they can delete the lock's file, run another copy of Carrick, or use another
+program. The codes of sends already on offer stay in sight.
+
+- There is one lock per user, in `.carrick/lock.json` in the user's folder as
+  the system knows it. Neither `CARRICK_HOME`, nor `HOME`, nor another window,
+  nor another copy of Carrick avoids it.
+- Only an Argon2id hash of the password is kept (64 MiB, 3 passes, a random
+  salt). Wrong tries are counted in that file before each is looked at, so
+  they add up across windows and terminals: after five, a minute's wait.
+- Each window remembers being unlocked in its own memory only, by two clocks,
+  and forgets it when the password changes.
+- If the file is damaged, or missing where the lock had been on, Carrick stays
+  locked.
+- With Windows Hello, Windows asks and Carrick gets a yes or a no.
+- Setting a forgotten password again takes Windows Hello or, where there is
+  none, the credentials window of Windows, for the user of the session and no
+  other. What is typed there goes to Windows sealed; Carrick does not open it.
+  Whoever knows the PIN of Windows can therefore set it again. On Linux it
+  takes `sudo`, and Carrick goes back to being the user before writing.
+
 Guessing a code blind takes on the order of 2^52 Argon2id computations, each
 of them slow on purpose.
 

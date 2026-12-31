@@ -1200,3 +1200,165 @@ port {0}
 
 Carrick has no accounts and does not report your use of it to its author. What it writes down about your transfers stays on this computer, relay reports included: they are off unless you turn them on, and only you can share them. To connect two computers it uses lookup and relay servers, and public servers that tell it its own address; they see network addresses but cannot read your files. The Microsoft Store looks after new versions.
 = Carrick 没有账户，也不会向作者报告您的使用情况。它记录的传输信息都留在这台电脑上，中继报告也是如此：默认关闭，由您开启，也只有您可以分享。为了连接两台电脑，它使用查找服务器和中继服务器，以及告知其自身地址的公共服务器；它们能看到网络地址，但无法读取您的文件。新版本由 Microsoft Store 负责。
+
+15 min
+= 15 分钟
+
+5 min
+= 5 分钟
+
+A computer that gives no name
+= 未提供名称的电脑
+
+After {0} wrong ones there is a minute to wait.
+= 输错 {0} 次后需等待一分钟。
+
+Allow
+= 允许
+
+Ask me before anyone receives
+= 有人接收前先询问我
+
+Asks before sending, receiving, adding files or changing this tab.
+= 在发送、接收、添加文件或更改此选项卡前要求解锁。
+
+Carrick is locked
+= Carrick 已锁定
+
+Carrick wants to make sure it is you
+= Carrick 想确认是您本人
+
+Carrick will ask for this before sending or receiving
+= Carrick 将在发送或接收前要求此验证
+
+Change it…
+= 更改…
+
+Choose a password
+= 设置密码
+
+Click to lock it now
+= 点击立即锁定
+
+Close
+= 关闭
+
+Even with the code, nobody receives anything until you say yes. For the sends you start from now on.
+= 即使有代码，在您同意之前也无法接收任何内容。适用于从现在起开始的发送。
+
+How to unlock
+= 解锁方式
+
+I forgot it
+= 忘记密码
+
+In a terminal of this computer, run this. It asks for your password of the system; transfers and history stay as they are.
+= 在此电脑的终端中运行以下命令。它会要求输入您的系统密码；传输和历史记录保持不变。
+
+It needs {0} characters or more.
+= 至少需要 {0} 个字符。
+
+It stops whoever sits down at this computer, not someone who knows it well: with your session open, they could use another copy of Carrick. What already runs goes on.
+= 它能阻止随手使用此电脑的人，但挡不住懂行的人：在您的会话打开时，对方可以使用另一份 Carrick。已在进行的传输会继续。
+
+Let it receive?
+= 允许其接收吗？
+
+Lock Send and Receive
+= 锁定发送和接收
+
+No
+= 不保持
+
+Password
+= 密码
+
+Refuse
+= 拒绝
+
+Repeat it
+= 再次输入
+
+Save
+= 保存
+
+Set another password
+= 设置新密码
+
+Stay unlocked
+= 保持解锁
+
+The file of its lock is gone or damaged. To unlock it, prove who you are and choose another password.
+= 锁定文件丢失或已损坏。要解锁，请验证您的身份并设置新密码。
+
+The other computer gives that name: check it is who you expect.
+= 该名称由对方电脑提供：请确认是您所期待的人。
+
+The terminal always asks.
+= 终端每次都会询问。
+
+They are not the same.
+= 两次输入不一致。
+
+Too many wrong passwords: wait {0} s.
+= 密码错误次数过多：请等待 {0} 秒。
+
+Try again
+= 重试
+
+Unlock
+= 解锁
+
+Unlock Carrick
+= 解锁 Carrick
+
+Unlock it to see and change what is here.
+= 解锁后可查看和更改此处内容。
+
+Unlocked until it closes
+= 关闭前保持解锁
+
+Unlocked, {0}
+= 已解锁，{0}
+
+Until it closes
+= 直到关闭
+
+Use a password instead
+= 改用密码
+
+Waiting for the other computer to allow it…
+= 正在等待对方电脑允许…
+
+Windows Hello had too many wrong tries
+= Windows Hello 错误次数过多
+
+Windows did not accept those credentials
+= Windows 未接受这些凭据
+
+Windows is asking whether it is you, in a window of its own.
+= Windows 正在其窗口中确认是否为您本人。
+
+Windows makes sure it is you, and you choose a password
+= Windows 确认是您本人后，由您设置密码
+
+Wrong password. {0} more before having to wait a minute.
+= 密码错误。再错 {0} 次需等待一分钟。
+
+asks you before anyone receives
+= 需要您批准
+
+direct connection
+= 直接连接
+
+those are the credentials of another user
+= 这些是其他用户的凭据
+
+{0} characters or more. Only a hash of it is kept, on this computer; Carrick sends it to nobody.
+= 至少 {0} 个字符。此电脑上只保存其哈希值；Carrick 不会将其发送给任何人。
+
+{0} entered the code of {1}
+= {0} 输入了 {1} 的代码
+
+{0} wants to receive {1}. Let it?
+= {0} 想接收 {1}。允许吗？

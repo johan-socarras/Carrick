@@ -11,6 +11,7 @@ use std::{
 
 use carrick_core::{
     access::Ticket,
+    approval::Approvals,
     choices::{Choices, Expiry},
     events::{self, Event, EventRx, Route},
     home::{Existing, Home, Role, State},
@@ -25,6 +26,11 @@ const WAIT: Duration = Duration::from_secs(120);
 
 fn offline() -> NetOptions {
     NetOptions { relay: RelayChoice::Disabled, ..Default::default() }
+}
+
+/// No lock in sight: what these tests start needs no password.
+fn free() -> carrick_core::lock::Unlocked {
+    carrick_core::lock::Lock::at("no-such-folder/lock.json", None).pass_if_off().unwrap()
 }
 
 /// Repeatable bytes that do not compress, without a dependency.
@@ -81,7 +87,7 @@ async fn start_sender(home: &Home, paths: Vec<PathBuf>, receivers: Option<u32>) 
         let home = home.clone();
         let stop = stop.clone();
         async move {
-            let opts = SendOptions { paths, ticket: true, receivers, net: offline(), turn: None, adds: None, anonymous: false, expires: Default::default() };
+            let opts = SendOptions { paths, ticket: true, receivers, net: offline(), turn: None, adds: None, anonymous: false, expires: Default::default(), approvals: None, unlocked: free() };
             send::send(&home, opts, tx, stop).await
         }
     });
@@ -118,6 +124,7 @@ async fn receive_all(home: &Home, key: &str, dest: &Path, overwrite: bool) -> (a
         answers: None,
         seed: false,
         net: offline(),
+        unlocked: free(),
     };
     let outcome = tokio::time::timeout(WAIT, recv::receive(home, opts, tx, CancellationToken::new()))
         .await
@@ -268,7 +275,7 @@ async fn a_send_waits_its_turn_and_can_give_way() {
     let queued = tokio::spawn({
         let home = sender_home.clone();
         let stop = stop_queued.clone();
-        let opts = SendOptions { paths: vec![source.clone()], ticket: true, receivers: None, net: offline(), turn: Some(waiting), adds: None, anonymous: false, expires: Default::default() };
+        let opts = SendOptions { paths: vec![source.clone()], ticket: true, receivers: None, net: offline(), turn: Some(waiting), adds: None, anonymous: false, expires: Default::default(), approvals: None, unlocked: free() };
         async move { send::send(&home, opts, tx, stop).await }
     });
     loop {
@@ -289,7 +296,7 @@ async fn a_send_waits_its_turn_and_can_give_way() {
     let (tx, mut rx) = events::channel();
     let sending = tokio::spawn({
         let home = sender_home.clone();
-        let opts = SendOptions { paths: vec![source], ticket: true, receivers: Some(1), net, turn: Some(turn), adds: None, anonymous: false, expires: Default::default() };
+        let opts = SendOptions { paths: vec![source], ticket: true, receivers: Some(1), net, turn: Some(turn), adds: None, anonymous: false, expires: Default::default(), approvals: None, unlocked: free() };
         async move { send::send(&home, opts, tx, CancellationToken::new()).await }
     });
     let ticket = loop {
@@ -442,7 +449,7 @@ async fn a_stopped_receive_continues_from_where_it_was() {
     let first = tokio::spawn({
         let home = receiver_home.clone();
         let stop = stop.clone();
-        let opts = ReceiveOptions { key: sending.ticket.clone(), dest: dest.clone(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline() };
+        let opts = ReceiveOptions { key: sending.ticket.clone(), dest: dest.clone(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline(), unlocked: free() };
         async move { recv::receive(&home, opts, tx, stop).await }
     });
     let mut arrived = 0;
@@ -503,7 +510,7 @@ async fn the_sender_learns_at_once_that_the_receiver_paused() {
     let receiving = tokio::spawn({
         let home = receiver_home.clone();
         let stop = stop.clone();
-        let opts = ReceiveOptions { key: sending.ticket.clone(), dest: dest.clone(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline() };
+        let opts = ReceiveOptions { key: sending.ticket.clone(), dest: dest.clone(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline(), unlocked: free() };
         async move { recv::receive(&home, opts, tx, stop).await }
     });
     while let Ok(Some(event)) = tokio::time::timeout(WAIT, rx.recv()).await {
@@ -553,7 +560,7 @@ async fn finished_files_are_in_place_before_the_end_and_after_a_stop() {
     let first = tokio::spawn({
         let home = receiver_home.clone();
         let stop = stop.clone();
-        let opts = ReceiveOptions { key: sending.ticket.clone(), dest: dest.clone(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline() };
+        let opts = ReceiveOptions { key: sending.ticket.clone(), dest: dest.clone(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline(), unlocked: free() };
         async move { recv::receive(&home, opts, tx, stop).await }
     });
     while let Ok(Some(event)) = tokio::time::timeout(WAIT, rx.recv()).await {
@@ -667,6 +674,7 @@ async fn files_that_already_exist_are_asked_about_and_can_be_skipped() {
             answers: Some(answers),
             seed: false,
             net: offline(),
+            unlocked: free(),
         };
         async move { recv::receive(&home, opts, tx, CancellationToken::new()).await }
     });
@@ -717,7 +725,7 @@ async fn a_code_works_on_the_same_network_without_the_internet() {
     let task = tokio::spawn({
         let (home, stop) = (sender_home.clone(), stop.clone());
         async move {
-            let opts = SendOptions { paths: vec![source], ticket: false, receivers: Some(1), net: offline(), turn: None, adds: None, anonymous: false, expires: Default::default() };
+            let opts = SendOptions { paths: vec![source], ticket: false, receivers: Some(1), net: offline(), turn: None, adds: None, anonymous: false, expires: Default::default(), approvals: None, unlocked: free() };
             send::send(&home, opts, tx, stop).await
         }
     });
@@ -756,7 +764,7 @@ async fn start_growing(home: &Home, paths: Vec<PathBuf>) -> Growing {
     let task = tokio::spawn({
         let (home, stop, adds) = (home.clone(), stop.clone(), adds.clone());
         async move {
-            let opts = SendOptions { paths, ticket: false, receivers: None, net: offline(), turn: None, adds: Some(adds), anonymous: false, expires: Default::default() };
+            let opts = SendOptions { paths, ticket: false, receivers: None, net: offline(), turn: None, adds: Some(adds), anonymous: false, expires: Default::default(), approvals: None, unlocked: free() };
             send::send(&home, opts, tx, stop).await
         }
     });
@@ -812,14 +820,14 @@ async fn files_added_half_way_arrive_too() {
     let (tx, mut rx) = events::channel();
     let receiving = tokio::spawn({
         let home = receiver_home.clone();
-        let opts = ReceiveOptions { key: sending.code.clone(), dest: dest.clone(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline() };
+        let opts = ReceiveOptions { key: sending.code.clone(), dest: dest.clone(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline(), unlocked: free() };
         async move { recv::receive(&home, opts, tx, CancellationToken::new()).await }
     });
     let mut told = Vec::new();
     let mut asked = false;
     while let Ok(Some(event)) = tokio::time::timeout(WAIT, rx.recv()).await {
         if !asked && matches!(event, Event::Progress { have, .. } if have > 8 * 1024 * 1024) {
-            sending.adds.add(added.clone());
+            sending.adds.add(added.clone(), free());
             asked = true;
         }
         told.push(event);
@@ -862,7 +870,7 @@ async fn after_adding_a_finished_receiver_gets_only_the_new_files() {
     outcome.expect("first receive");
 
     // Something already there under a new name is refused; nothing changes.
-    sending.adds.add(vec![source.clone()]);
+    sending.adds.add(vec![source.clone()], free());
     let started = std::time::Instant::now();
     while !sending.seen.lock().unwrap().iter().any(|e| matches!(e, Event::AddFailed { reason } if reason.contains("already in this send"))) {
         assert!(started.elapsed() < WAIT, "{:?}", sending.seen.lock().unwrap());
@@ -871,7 +879,7 @@ async fn after_adding_a_finished_receiver_gets_only_the_new_files() {
 
     // That refusal is seen; what follows is waited for anew.
     sending.seen.lock().unwrap().clear();
-    sending.adds.add(added);
+    sending.adds.add(added, free());
     wait_grown(&sending.seen, 9).await;
     let (outcome, told) = receive_all(&receiver_home, &sending.code, &dest, false).await;
     outcome.expect("second receive");
@@ -902,7 +910,7 @@ async fn a_paused_send_takes_more_files() {
 
     let (tx, rx) = events::channel();
     let seen = collect(rx);
-    send::add_to_stopped(&sender_home, &record.id, added, tx).await.expect("added while paused");
+    send::add_to_stopped(&sender_home, &record.id, added, tx, free()).await.expect("added while paused");
     assert!(seen.lock().unwrap().iter().any(|e| matches!(e, Event::Grew { files: 9, .. })), "{:?}", seen.lock().unwrap());
     let record = sender_home.load(&record.id).unwrap().unwrap();
     assert_eq!(record.files, 9);
@@ -912,7 +920,7 @@ async fn a_paused_send_takes_more_files() {
     let stop = CancellationToken::new();
     let task = tokio::spawn({
         let (home, stop) = (sender_home.clone(), stop.clone());
-        async move { send::resume_send(&home, record, None, None, tx, stop).await }
+        async move { send::resume_send(&home, record, None, None, None, tx, stop).await }
     });
     loop {
         match tokio::time::timeout(WAIT, rx.recv()).await.expect("ready again") {
@@ -949,7 +957,7 @@ async fn an_anonymous_send_leaves_no_name_or_address_even_after_a_restart() {
     let stop = CancellationToken::new();
     let first = tokio::spawn({
         let (home, stop) = (sender_home.clone(), stop.clone());
-        let opts = SendOptions { paths: vec![source], ticket: true, receivers: Some(1), net: offline(), turn: None, adds: None, anonymous: true, expires: Default::default() };
+        let opts = SendOptions { paths: vec![source], ticket: true, receivers: Some(1), net: offline(), turn: None, adds: None, anonymous: true, expires: Default::default(), approvals: None, unlocked: free() };
         async move { send::send(&home, opts, tx, stop).await }
     });
     while !matches!(tokio::time::timeout(WAIT, rx.recv()).await.unwrap().unwrap(), Event::Ready { .. }) {}
@@ -961,7 +969,7 @@ async fn an_anonymous_send_leaves_no_name_or_address_even_after_a_restart() {
     let (tx, mut rx) = events::channel();
     let again = tokio::spawn({
         let home = sender_home.clone();
-        async move { send::resume_send(&home, record, None, None, tx, CancellationToken::new()).await }
+        async move { send::resume_send(&home, record, None, None, None, tx, CancellationToken::new()).await }
     });
     let ticket = loop {
         if let Event::Ready { ticket: Some(ticket), .. } = tokio::time::timeout(WAIT, rx.recv()).await.unwrap().unwrap() {
@@ -1003,6 +1011,8 @@ fn start_expiring(home: &Home, source: &Path, expires: Expiry, stop: &Cancellati
         adds: None,
         anonymous: false,
         expires,
+        approvals: None,
+        unlocked: free(),
     };
     let (home, stop) = (home.clone(), stop.clone());
     (tokio::spawn(async move { send::send(&home, opts, tx, stop).await }), rx)
@@ -1020,7 +1030,7 @@ async fn ticket_of(rx: &mut EventRx) -> String {
 async fn receive_some(home: &Home, ticket: &str, dest: &Path) {
     let (tx, mut rx) = events::channel();
     let stop = CancellationToken::new();
-    let opts = ReceiveOptions { key: ticket.into(), dest: dest.to_path_buf(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline() };
+    let opts = ReceiveOptions { key: ticket.into(), dest: dest.to_path_buf(), existing: Existing::KeepBoth, answers: None, seed: false, net: offline(), unlocked: free() };
     let task = tokio::spawn({
         let (home, stop) = (home.clone(), stop.clone());
         async move { recv::receive(&home, opts, tx, stop).await }
@@ -1105,7 +1115,7 @@ async fn a_send_expires_at_its_moment_also_after_a_restart() {
     let (tx, mut rx) = events::channel();
     let task = tokio::spawn({
         let a = a.clone();
-        async move { send::resume_send(&a, record, None, None, tx, CancellationToken::new()).await }
+        async move { send::resume_send(&a, record, None, None, None, tx, CancellationToken::new()).await }
     });
     assert_eq!(ticket_of(&mut rx).await, ticket, "the port chosen for this computer was not used again");
     while !matches!(tokio::time::timeout(WAIT, rx.recv()).await.unwrap().unwrap(), Event::Expired { finishing: 1 }) {}
@@ -1142,7 +1152,7 @@ async fn a_send_nobody_came_for_ends_when_it_expires() {
         let _ = std::fs::remove_dir_all(&kept);
         copy_tree(&record.store, &kept);
         let (tx, _rx) = events::channel();
-        let outcome = tokio::time::timeout(Duration::from_secs(40), send::resume_send(&home, record.clone(), turn, None, tx, CancellationToken::new())).await;
+        let outcome = tokio::time::timeout(Duration::from_secs(40), send::resume_send(&home, record.clone(), turn, None, None, tx, CancellationToken::new())).await;
         assert_eq!(outcome.expect("it never expired").unwrap(), SendOutcome::Expired);
         assert_eq!(home.list().unwrap()[0].state, State::Cancelled);
         assert!(!record.store.exists());
@@ -1154,7 +1164,7 @@ async fn a_send_nobody_came_for_ends_when_it_expires() {
     record.state = State::Active;
     record.closed = false;
     home.save(&mut record).unwrap();
-    assert!(send::add_to_stopped(&home, &record.id, vec![source], events::channel().0).await.unwrap_err().to_string().contains("expired"));
+    assert!(send::add_to_stopped(&home, &record.id, vec![source], events::channel().0, free()).await.unwrap_err().to_string().contains("expired"));
     send::end_expired(&home);
     assert_eq!(home.list().unwrap()[0].state, State::Cancelled);
     assert!(!record.store.exists());
@@ -1171,4 +1181,146 @@ fn copy_tree(from: &Path, to: &Path) {
             std::fs::copy(entry.path(), target).unwrap();
         }
     }
+}
+
+/// Starts a send that asks before anyone receives.
+fn start_asking(home: &Home, source: &Path, approvals: &Approvals, stop: &CancellationToken) -> (JoinHandle<anyhow::Result<SendOutcome>>, EventRx) {
+    let port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let choices = Choices { port: Some(port), ..Default::default() };
+    choices.write(home).unwrap();
+    let (tx, rx) = events::channel();
+    let opts = SendOptions {
+        paths: vec![source.to_path_buf()],
+        ticket: true,
+        receivers: None,
+        net: offline().with_choices(&choices),
+        turn: None,
+        adds: None,
+        anonymous: false,
+        expires: Expiry::Never,
+        approvals: Some(approvals.clone()),
+        unlocked: free(),
+    };
+    let (home, stop) = (home.clone(), stop.clone());
+    (tokio::spawn(async move { send::send(&home, opts, tx, stop).await }), rx)
+}
+
+async fn asked(rx: &mut EventRx) -> carrick_core::approval::Request {
+    loop {
+        match tokio::time::timeout(WAIT, rx.recv()).await.unwrap().unwrap() {
+            Event::Asks(request) => return request,
+            Event::ReceiverJoined { .. } => panic!("someone got in without being asked about"),
+            _ => {}
+        }
+    }
+}
+
+/// Nothing goes to whoever has the code until the person says yes: neither
+/// a byte nor the list of files. The yes outlives a cut and a restart, with
+/// nobody there; anyone else is then refused, and so is whoever got a no.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn nobody_receives_until_the_sender_says_yes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source/video.bin");
+    fill(&source, 256 * 1024 * 1024, 31);
+    let at = |name: &str| (Home::at(tmp.path().join(format!("home-{name}"))).unwrap(), tmp.path().join(format!("dest-{name}")));
+    let ((a, _), (b, b_dest), (c, c_dest), (d, d_dest)) = (at("a"), at("b"), at("c"), at("d"));
+
+    let (approvals, stop) = (Approvals::asking(), CancellationToken::new());
+    let (task, mut rx) = start_asking(&a, &source, &approvals, &stop);
+    let ticket = ticket_of(&mut rx).await;
+    let receiving = tokio::spawn({
+        let (b, ticket, b_dest) = (b.clone(), ticket.clone(), b_dest.clone());
+        async move { receive_some(&b, &ticket, &b_dest).await }
+    });
+    let request = asked(&mut rx).await;
+    assert_eq!(request.name, carrick_core::home::computer_name());
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    // It waits, and knows neither the name, nor the size, nor how many.
+    assert!(!receiving.is_finished());
+    let record = b.list().unwrap().remove(0);
+    assert_eq!((record.name.as_str(), record.total_bytes, record.files), ("", 0, 0));
+    assert!(snapshot(&b_dest).is_empty());
+    assert!(approvals.answer(&request.receiver, true));
+    receiving.await.unwrap();
+    // That one got in, after the yes; from here on, nobody else may.
+    while !matches!(tokio::time::timeout(WAIT, rx.recv()).await.unwrap().unwrap(), Event::ReceiverLeft { .. }) {}
+
+    // Someone else gets a no, for good.
+    let refused = tokio::spawn({
+        let (c, ticket, c_dest) = (c.clone(), ticket.clone(), c_dest.clone());
+        async move { receive_all(&c, &ticket, &c_dest, false).await.0 }
+    });
+    let request = asked(&mut rx).await;
+    assert!(approvals.answer(&request.receiver, false));
+    let why = refused.await.unwrap().unwrap_err().to_string();
+    assert!(why.contains("did not allow"), "{why}");
+    assert!(resume_the_receive(&c).await.is_err(), "a no was forgotten");
+    let record = a.list().unwrap().remove(0);
+    assert_eq!((record.approve, record.approved.len(), record.denied.len()), (true, 1, 1));
+
+    // Resumed with nobody there, as at sign-in.
+    stop.cancel();
+    task.await.unwrap().unwrap();
+    let record = a.list().unwrap().remove(0);
+    let (tx, mut rx) = events::channel();
+    let stop = CancellationToken::new();
+    let task = tokio::spawn({
+        let (a, stop) = (a.clone(), stop.clone());
+        async move { send::resume_send(&a, record, None, None, None, tx, stop).await }
+    });
+    assert_eq!(ticket_of(&mut rx).await, ticket);
+    let (outcome, _) = receive_all(&d, &ticket, &d_dest, false).await;
+    assert!(outcome.unwrap_err().to_string().contains("did not allow"));
+    assert!(matches!(resume_the_receive(&b).await.unwrap(), ReceiveOutcome::Completed { .. }));
+    assert_eq!(std::fs::read(&source).unwrap(), std::fs::read(b_dest.join("video.bin")).unwrap());
+    stop.cancel();
+    assert_eq!(task.await.unwrap().unwrap(), SendOutcome::Completed { receivers: 1 });
+}
+
+/// An altered Carrick that asks for data while the person has not answered
+/// gets none, however it asks; and one that leaves takes its question away.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn data_asked_for_before_the_yes_is_not_given() {
+    use carrick_core::proto::{self, Hello, Reply};
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let home = Home::at(tmp.path().join("home-a")).unwrap();
+    let (approvals, stop) = (Approvals::asking(), CancellationToken::new());
+    let (task, mut rx) = start_asking(&home, &source, &approvals, &stop);
+    let access = carrick_core::access::Access::parse(&ticket_of(&mut rx).await).unwrap();
+    let root = iroh_blobs::Hash::from_bytes(access.root.unwrap());
+
+    let (endpoint, _) = carrick_core::net::bind(iroh::SecretKey::from_bytes(&[77; 32]), &offline()).await.unwrap();
+    let conn = endpoint.connect(access.endpoint_addr(), proto::ALPN).await.unwrap();
+    let (mut send, mut recv) = conn.open_bi().await.unwrap();
+    let hello = Hello {
+        version: proto::VERSION,
+        token: proto::auth_token(&access.auth_key, &endpoint.id(), &conn.remote_id()),
+        serves: false,
+        net: None,
+        // A name made to look like something else in the question.
+        computer: Some(format!("BOSS\u{202e}\nAllow{}", "x".repeat(500))),
+        waits: true,
+    };
+    proto::write_frame(&mut send, &hello).await.unwrap();
+    assert!(matches!(proto::read_reply(&mut recv).await.unwrap(), Reply::Pending));
+    let name = asked(&mut rx).await.name.unwrap();
+    assert!(name.chars().count() == 64 && name.starts_with("BOSSAllow"), "{name:?}");
+
+    let store = iroh_blobs::store::mem::MemStore::new();
+    let request = iroh_blobs::protocol::GetRequest::builder().root(iroh_blobs::protocol::ChunkRanges::all()).build(root);
+    let got = tokio::time::timeout(Duration::from_secs(3), store.remote().execute_get(conn.clone(), request)).await;
+    assert!(!matches!(got, Ok(Ok(_))), "it got data before the yes");
+    assert!(!store.has(root).await.unwrap());
+
+    conn.close(0u32.into(), b"bye");
+    loop {
+        if let Event::AskedNoMore { .. } = tokio::time::timeout(WAIT, rx.recv()).await.unwrap().unwrap() {
+            break;
+        }
+    }
+    stop.cancel();
+    task.await.unwrap().unwrap();
+    endpoint.close().await;
 }

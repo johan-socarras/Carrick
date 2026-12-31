@@ -203,6 +203,19 @@ monospaced letters, thin square borders, bars of blocks and buttons like
 Under Settings, **Security** and **Network** hold a few protections. Out of the
 box they are all as if they were not there:
 
+- **Lock Send and Receive**: asks for Windows Hello or a password (only a
+  password on Linux) before sending, receiving, adding files to a send,
+  changing the Security tab or going back to an earlier version. The window can
+  stay unlocked for 5 or 15 minutes, or until it closes; the terminal always
+  asks. What already runs, and what is resumed, goes on. There is one lock per
+  user, for every copy of Carrick. A forgotten password is set again by proving
+  who you are: to Windows, or on Linux with `sudo carrick lock reset`. **It
+  stops whoever sits down at the computer, not someone who knows it well**
+  ([Security](docs/security.md#the-lock)).
+- **Ask me before anyone receives**: whoever enters the code gets nothing, not
+  even the list of files, until you say yes. The answer holds for that receive,
+  also after a restart. Receivers then do not pass pieces to one another, so
+  with many of them it is slower.
 - **The send expires**: never, after 1 hour, after 24 hours or after the first
   copy. Then nobody new can receive it; whoever had started finishes, also
   after a cut or a restart, for up to a day.
@@ -217,7 +230,7 @@ box they are all as if they were not there:
   private and domain networks. Changing it asks for an administrator, and an
   update leaves it as it was.
 
-The terminal goes by the first three too, unless an option says otherwise.
+The terminal goes by them too, unless an option says otherwise.
 
 It speaks nine languages, each shown in its own words under **Language** in
 Settings, so anyone can find theirs whatever the window is in. Until one is
@@ -269,6 +282,7 @@ carrick cancel <ID>              forget a transfer
 carrick autostart on|off|status  run `resume` at sign-in, to survive a reboot
 carrick update [check|on|off]    install a newer version now, only look, or
                                  turn updating by itself on or off
+carrick lock on|off|status|reset ask for a password before sending or receiving
 carrick reports on|off|status    keep a report of why a copy goes through a relay
 ```
 
@@ -278,6 +292,7 @@ carrick reports on|off|status    keep a report of why a copy goes through a rela
 | `send --receivers N` | Stop once N receivers have everything. By default the transfer stays on offer until you stop it. |
 | `send --anonymous` | Do not say who sends: the other computer's History shows *Anonymous*, with no name or IP address. The copy still goes directly when it can, so the address is not hidden from the network. Not with `--ticket`, which carries addresses. |
 | `send --expires WHEN` | When it stops being offered by itself: `never`, `1h`, `24h` or `first-copy`. A copy that had started finishes. By default, what the window's Settings say, or never. |
+| `send --approve` | Ask before anyone receives, as in the window's Settings. With nobody at the terminal, everyone is refused. |
 | `receive --overwrite`, `--skip-existing`, `--keep-both` | What to do with destination files that differ from the incoming ones: replace them, leave them (and not fetch them), or save the incoming one beside as `name (2).ext`. Without any, Carrick asks, or keeps both if nobody is at the terminal. |
 | `receive --seed` | After finishing, keep passing files to other receivers. |
 | `--relay URL` | Use your own relay (`CARRICK_RELAY`). `disabled` turns relays off. |
@@ -308,8 +323,8 @@ reports on`), best on both computers: see
 
 - **Open one port** on the router of either side, and pass `--port` and
   `--public-addr`. The other side then connects directly, even from a strict
-  network. Pick a port no other program uses (41641, for example, is
-  Tailscale's).
+  network. Pick a port no other program uses: Settings offers 47820, which no
+  service has registered (41641, for example, is Tailscale's).
 - **Run a relay of your own** on a machine you already have, in a container,
   and pass `--relay`: [relay/README.md](relay/README.md). It is the only way
   through when both sides are behind mobile carriers that share one public

@@ -43,6 +43,7 @@ fn drawable(home: &Path, theme: egui::Theme) -> Window {
         std::fs::write(home.root().join("carrick-gui.settings"), "style=terminal\n").unwrap();
     }
     let settings = Settings {
+        lock: lock_of(&home),
         home,
         net: offline(),
         notify: false,
@@ -279,6 +280,9 @@ fn terminal_receive(home: &Home, dest: &Path) -> carrick_core::running::Claim {
         first_copy: false,
         closed: false,
         started: Vec::new(),
+        approve: false,
+        approved: Vec::new(),
+        denied: Vec::new(),
     };
     home.save(&mut record).unwrap();
     let held = home.claim(&record.id).unwrap();
@@ -494,7 +498,7 @@ fn protections_to_images() {
         wait(&mut w, "the made-up rules", |app| app.firewall.as_ref().is_none_or(|f| f.state().public.is_some()));
         shoot(&mut w, &format!("51-network-{name}"));
         // Everything away from how it comes.
-        Choices { port: Some(41641), upnp: false, expires: Expiry::Hour }.write(&home).unwrap();
+        Choices { port: Some(47820), upnp: false, expires: Expiry::Hour, approve: false }.write(&home).unwrap();
         let mut w = drawable(&path, theme);
         w.set_size(egui::vec2(width + 16.0, 716.0));
         w.state_mut().firewall = cfg!(not(feature = "store")).then(|| carrick_gui::firewall::Firewall::new(|| false, |_| Ok(())));
@@ -515,9 +519,9 @@ fn protections_to_images() {
         button(&mut w, start);
         wait(&mut w, "the code", |app| sending(app).code.is_some());
         let view = w.state().jobs[0].view.clone();
-        view.lock().unwrap().apply(Event::Port { wanted: 41641, used: 41641 }, Instant::now());
+        view.lock().unwrap().apply(Event::Port { wanted: 47820, used: 47820 }, Instant::now());
         shoot(&mut w, &format!("53-send-expires-{name}"));
-        view.lock().unwrap().apply(Event::Port { wanted: 41641, used: 53012 }, Instant::now());
+        view.lock().unwrap().apply(Event::Port { wanted: 47820, used: 53012 }, Instant::now());
         shoot(&mut w, &format!("54-port-taken-{name}"));
         {
             let mut view = view.lock().unwrap();
@@ -527,6 +531,91 @@ fn protections_to_images() {
             view.apply(Event::Expired { finishing: 1 }, now + Duration::from_secs(1));
         }
         shoot(&mut w, &format!("55-expired-{name}"));
+        w.state().jobs.iter().for_each(|j| j.stop());
+        wait(&mut w, "the send to stop", |app| app.jobs.iter().all(|j| !j.is_running()));
+    }
+}
+
+/// The lock and the question about who may receive. The lock is one of the
+/// test's own, and Windows Hello a made-up one.
+#[test]
+#[ignore]
+fn lock_and_approval_to_images() {
+    use carrick_core::{approval::Request, events::{Event, Route}, identity::Identity, lock::{Remember, Session}};
+    use std::sync::Arc;
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    for (lang, style, theme, width, send, start) in [
+        ("en", "classic", egui::Theme::Light, 1000.0, "Transfers", "Start sending"),
+        ("es", "classic", egui::Theme::Dark, 1000.0, "Transfers", "Empezar a enviar"),
+        ("de", "terminal", egui::Theme::Dark, 640.0, "Transfers", "Senden starten"),
+    ] {
+        let name = format!("{lang}-{style}");
+        let path = tmp.path().join(&name);
+        let home = Home::at(&path).unwrap();
+        std::fs::write(path.join("carrick-gui.settings"), format!("style={style}\nlanguage={lang}\n")).unwrap();
+        let mut w = drawable(&path, theme);
+        w.set_size(egui::vec2(width + 16.0, 716.0));
+        w.state_mut().asks.hello_available = Arc::new(|| true);
+        w.state_mut().asks.hello = Arc::new(|_| Err(anyhow::anyhow!("Windows Hello had too many wrong tries")));
+        w.state_mut().asks.prove = Arc::new(|| Ok(Identity::for_tests()));
+        let frames = |w: &mut Window| {
+            for _ in 0..40 {
+                w.step();
+                std::thread::sleep(std::time::Duration::from_millis(15));
+            }
+        };
+        tab(&mut w, "Settings");
+        tab(&mut w, "Settings: Security");
+        frames(&mut w);
+        shoot(&mut w, &format!("60-security-{name}"));
+        let lock = lock_of(&home);
+        lock.set_password(&lock.pass_if_off().unwrap(), "an example of one", Remember::Five).unwrap();
+        frames(&mut w);
+        shoot(&mut w, &format!("61-security-on-{name}"));
+        button(&mut w, "Unlock: hello");
+        frames(&mut w);
+        shoot(&mut w, &format!("62-hello-{name}"));
+        w.key_press(egui::Key::Escape);
+        settle(&mut w);
+        button(&mut w, "Unlock: password");
+        shoot(&mut w, &format!("63-new-password-{name}"));
+        w.key_press(egui::Key::Escape);
+        settle(&mut w);
+        tab(&mut w, send);
+        tab(&mut w, "Settings");
+        shoot(&mut w, &format!("64-security-locked-{name}"));
+        tab(&mut w, send);
+        drop_on(&mut w, std::slice::from_ref(&source));
+        button(&mut w, start);
+        shoot(&mut w, &format!("65-unlock-{name}"));
+        w.key_press(egui::Key::Escape);
+        settle(&mut w);
+        let by = lock.try_password("an example of one").unwrap();
+        let mut session = Session::new(lock);
+        session.opened(&by);
+        w.state_mut().session = session;
+        w.state_mut().choices.approve = true;
+        button(&mut w, start);
+        wait(&mut w, "the code", |app| sending(app).code.is_some());
+        shoot(&mut w, &format!("66-unlocked-send-{name}"));
+        let view = w.state().jobs[0].view.clone();
+        view.lock().unwrap().apply(
+            Event::Asks(Request { receiver: "28279b070d".into(), name: Some("LIVING-ROOM-PC".into()), address: Some("192.0.2.34".parse().unwrap()), route: Some(Route::Direct) }),
+            std::time::Instant::now(),
+        );
+        settle(&mut w);
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        shoot(&mut w, &format!("67-approve-{name}"));
+        {
+            let mut view = view.lock().unwrap();
+            view.requests.clear();
+            view.kind = carrick_gui::job::Kind::Receive;
+            view.name.clear();
+            (view.files, view.total) = (0, 0);
+            view.apply(Event::WaitingApproval, std::time::Instant::now());
+        }
+        shoot(&mut w, &format!("68-waiting-{name}"));
         w.state().jobs.iter().for_each(|j| j.stop());
         wait(&mut w, "the send to stop", |app| app.jobs.iter().all(|j| !j.is_running()));
     }

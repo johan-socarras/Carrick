@@ -17,6 +17,11 @@ use carrick_core::{
     CancellationToken,
 };
 
+/// No lock in sight: what these tests start needs no password.
+fn free() -> carrick_core::lock::Unlocked {
+    carrick_core::lock::Lock::at("no-such-folder/lock.json", None).pass_if_off().unwrap()
+}
+
 /// Repeatable bytes that do not compress.
 fn fill(path: &Path, size: usize, seed: u64) {
     let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
@@ -48,7 +53,7 @@ async fn a_receiver_that_dies_half_way_is_noticed() {
     let net = NetOptions { relay: RelayChoice::Disabled, ..Default::default() };
     let sending = tokio::spawn({
         let (home, stop) = (home.clone(), stop.clone());
-        let opts = SendOptions { paths: vec![source.clone()], ticket: true, receivers: None, net, turn: None, adds: None, anonymous: false, expires: Default::default() };
+        let opts = SendOptions { paths: vec![source.clone()], ticket: true, receivers: None, net, turn: None, adds: None, anonymous: false, expires: Default::default(), approvals: None, unlocked: free() };
         async move { send::send(&home, opts, tx, stop).await }
     });
     let ticket = loop {

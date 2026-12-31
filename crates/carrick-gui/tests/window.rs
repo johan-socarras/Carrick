@@ -27,6 +27,11 @@ use carrick_gui::{
     App, Screen,
 };
 
+/// No lock in sight.
+fn free() -> carrick_core::lock::Unlocked {
+    carrick_core::lock::Lock::at("no-such-folder/lock.json", None).pass_if_off().unwrap()
+}
+
 #[test]
 fn a_folder_goes_from_one_window_to_another() {
     let tmp = tempfile::tempdir().unwrap();
@@ -671,6 +676,9 @@ fn receive_record(id: &str, name: &str, dest: &std::path::Path) -> Record {
         first_copy: false,
         closed: false,
         started: Vec::new(),
+        approve: false,
+        approved: Vec::new(),
+        denied: Vec::new(),
     }
 }
 
@@ -831,6 +839,9 @@ fn an_unfinished_transfer_with_a_long_name_fits_and_can_be_forgotten() {
         first_copy: false,
         closed: false,
         started: Vec::new(),
+        approve: false,
+        approved: Vec::new(),
+        denied: Vec::new(),
     };
     home.save(&mut record).unwrap();
 
@@ -1339,7 +1350,7 @@ fn files_can_be_added_to_a_send_from_its_card() {
     assert!(shows(&sender, carrick_gui::app::ADD_FILES));
     let view = sender.state().send.current.clone().unwrap();
     let ctx = sender.ctx.clone();
-    sender.state_mut().add_to(&ctx, &view, vec![later.join("last.bin")]);
+    sender.state_mut().add_to(&ctx, &view, vec![later.join("last.bin")], free());
     wait(&mut sender, "the paused send to grow", |app| sending(app).files == 9);
     button(&mut sender, "▶ Resume");
     // Stops early if the send ends instead, so a failure says how it ended.
@@ -1419,14 +1430,14 @@ fn the_port_and_the_end_of_a_send_are_chosen_and_followed() {
     assert!(!shows(&w, "Between 1024 and 65535") && !shows(&w, "On some networks"), "{:?}", painted(&w));
     assert!(!shows(&w, "Accept connections on public networks"), "tests must not touch the firewall");
     button(&mut w, "Port: manual");
-    assert_eq!(w.state().choices.port, Some(41641));
+    assert_eq!(w.state().choices.port, Some(47820));
     w.get(by().label("Port (UDP)").role(Role::TextInput)).focus();
     w.step();
     w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     w.step();
     w.get(by().label("Port (UDP)").role(Role::TextInput)).type_text("80");
     settle(&mut w);
-    assert_eq!(Choices::read(&home).port, Some(41641), "80 is not a port that can be chosen");
+    assert_eq!(Choices::read(&home).port, Some(47820), "80 is not a port that can be chosen");
     w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     w.step();
     w.get(by().label("Port (UDP)").role(Role::TextInput)).type_text(&port.to_string());
@@ -1435,7 +1446,7 @@ fn the_port_and_the_end_of_a_send_are_chosen_and_followed() {
     assert!(shows(&w, "On some networks the copy will go through the relay"));
     tab(&mut w, "Settings: Security");
     button(&mut w, "Expires: first-copy");
-    assert_eq!(Choices::read(&home), Choices { port: Some(port), upnp: false, expires: Expiry::FirstCopy });
+    assert_eq!(Choices::read(&home), Choices { port: Some(port), upnp: false, expires: Expiry::FirstCopy, approve: false });
 
     // Another window of this computer follows them.
     let mut a = window(&home_dir, offline());
@@ -1557,4 +1568,253 @@ fn only_the_github_copy_talks_about_updates() {
     }
     tab(&mut w, "Settings");
     assert_eq!(shows(&w, "Updates"), cfg!(not(feature = "store")), "{:?}", painted(&w));
+}
+
+fn say(w: &mut Window, name: &str, text: &str) {
+    w.get(by().label(name).role(Role::PasswordInput)).focus();
+    w.step();
+    w.get(by().label(name).role(Role::PasswordInput)).type_text(text);
+    settle(w);
+}
+
+/// Windows Hello as this test wants it: there or not, and saying yes or no.
+fn hello(w: &mut Window, there: bool, yes: &std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    use carrick_core::identity::Identity;
+    use std::sync::{atomic::Ordering, Arc};
+    let (a, b) = (yes.clone(), yes.clone());
+    let answer = |yes: bool| if yes { Ok(Identity::for_tests()) } else { Err(anyhow::anyhow!("cancelled")) };
+    w.state_mut().asks = carrick_gui::unlock::Asks {
+        hello_available: Arc::new(move || there),
+        hello: Arc::new(move |_| answer(a.load(Ordering::SeqCst))),
+        prove: Arc::new(move || answer(b.load(Ordering::SeqCst))),
+    };
+}
+
+/// A few frames, with time for what is worked out apart.
+fn breathe(w: &mut Window) {
+    for _ in 0..60 {
+        w.step();
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+}
+
+/// With the lock on, nothing starts without the password: not a send, nor a
+/// receive, nor an addition, nor a change in Security, in this window or in
+/// another. What runs goes on, and what was interrupted is resumed.
+#[test]
+fn with_the_lock_on_nothing_starts_without_the_password() {
+    use carrick_core::lock::{Method, Remember, Status};
+    let tmp = tempfile::tempdir().unwrap();
+    let home_dir = tmp.path().join("home");
+    let home = Home::at(&home_dir).unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let yes = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let mut w = window(&home_dir, offline());
+    hello(&mut w, false, &yes);
+    tab(&mut w, "Settings");
+    tab(&mut w, "Settings: Security");
+    breathe(&mut w);
+    assert!(!shows(&w, "How to unlock"));
+    tick(&mut w, "Lock Send and Receive");
+    say(&mut w, "Password", "short");
+    say(&mut w, "Repeat it", "short");
+    button(&mut w, "Save");
+    assert!(shows(&w, "It needs 8 characters or more."), "{:?}", painted(&w));
+    say(&mut w, "Password", " and longer");
+    button(&mut w, "Save");
+    assert!(shows(&w, "They are not the same."));
+    assert_eq!(lock_of(&home).status(), Status::Off);
+    say(&mut w, "Repeat it", " and longer");
+    button(&mut w, "Save");
+    let Status::On(config) = lock_of(&home).status() else { panic!("the lock is not on") };
+    assert_eq!((config.method, config.remember), (Method::Password, Remember::Five));
+    assert!(shows(&w, "How to unlock") && !shows(&w, "Windows Hello"), "{:?}", painted(&w));
+    button(&mut w, "Stay: no");
+
+    // Send: asked, refused with a wrong one, and nothing starts meanwhile.
+    tab(&mut w, "Transfers");
+    drop_on(&mut w, std::slice::from_ref(&source));
+    button(&mut w, "Start sending");
+    assert!(shows(&w, "Unlock Carrick") && w.state().jobs.is_empty());
+    say(&mut w, "Password", "not this one");
+    button(&mut w, "Unlock");
+    breathe(&mut w);
+    assert!(shows(&w, "Wrong password. 4 more"), "{:?}", painted(&w));
+    assert!(w.state().jobs.is_empty());
+    button(&mut w, "Cancel");
+    assert!(!shows(&w, "Unlock Carrick") && w.state().jobs.is_empty());
+    button(&mut w, "Start sending");
+    say(&mut w, "Password", "short and longer");
+    button(&mut w, "Unlock");
+    wait(&mut w, "the send to start", |app| app.jobs.len() == 1 && sending(app).code.is_some());
+
+    // Remembering nothing, each thing asks again: adding, and Security.
+    button(&mut w, "+ Add files…");
+    assert!(shows(&w, "Unlock Carrick") && w.state().browser.is_none());
+    w.key_press(egui::Key::Escape);
+    settle(&mut w);
+    assert!(!shows(&w, "Unlock Carrick") && w.state().browser.is_none());
+    tab(&mut w, "Settings");
+    assert!(shows(&w, "Unlock it to see and change what is here."), "{:?}", painted(&w));
+    assert!(!shows(&w, "The send expires") && !shows(&w, "Stay unlocked"));
+    button(&mut w, "Unlock");
+    say(&mut w, "Password", "short and longer");
+    w.key_press(egui::Key::Enter);
+    wait(&mut w, "Security to open", |_| true);
+    breathe(&mut w);
+    assert!(shows(&w, "The send expires"), "{:?}", painted(&w));
+    button(&mut w, "Stay: 5");
+
+    // Another window, or one pointed at another data folder, asks too.
+    let elsewhere = tmp.path().join("elsewhere");
+    let mut other = window(&elsewhere, offline());
+    let lock = carrick_core::lock::Lock::at(home_dir.join("user/lock.json"), Some(&Home::at(&elsewhere).unwrap()));
+    other.state_mut().session = carrick_core::lock::Session::new(lock);
+    tab(&mut other, "Receive");
+    type_into(&mut other, "Code", "payday-launch-limping-expenses");
+    type_into(&mut other, "Save to", &tmp.path().join("dest").display().to_string());
+    button(&mut other, "Start receiving");
+    assert!(shows(&other, "Unlock Carrick") && other.state().jobs.is_empty());
+    say(&mut other, "Password", "short and longer");
+    button(&mut other, "Unlock");
+    wait(&mut other, "the receive to start", |app| app.jobs.len() == 1);
+    // This one was told to remember: it says so, and does not ask again.
+    assert!(shows(&other, "Unlocked, 5 min"), "{:?}", painted(&other));
+    tab(&mut other, "Send");
+    drop_on(&mut other, std::slice::from_ref(&source));
+    button(&mut other, "Start sending");
+    assert_eq!(other.state().jobs.len(), 2);
+
+    // What was cut short carries on without asking.
+    for w in [&mut w, &mut other] {
+        w.state().jobs.iter().for_each(|j| j.stop());
+        wait(w, "them to stop", |app| app.jobs.iter().all(|j| !j.is_running()));
+    }
+    drop(w);
+    let mut again = window(&home_dir, offline());
+    settle(&mut again);
+    button(&mut again, "Resume all");
+    assert_eq!(again.state().jobs.len(), 1);
+    assert!(!shows(&again, "Unlock Carrick"));
+    again.state().jobs[0].stop();
+    wait(&mut again, "it to stop", |app| !app.jobs[0].is_running());
+}
+
+/// Windows Hello turns it on and opens it only when it says yes; and proving
+/// who one is sets another password, with the lock on all along.
+#[test]
+fn windows_hello_opens_the_lock_and_a_forgotten_password_is_set_again() {
+    use carrick_core::lock::{Method, Status};
+    use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
+    let method = |home: &Home| match lock_of(home).status() {
+        Status::On(config) => Some(config.method),
+        _ => None,
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let home_dir = tmp.path().join("home");
+    let home = Home::at(&home_dir).unwrap();
+    let yes = Arc::new(AtomicBool::new(false));
+    let mut w = window(&home_dir, offline());
+    hello(&mut w, true, &yes);
+    tab(&mut w, "Settings");
+    tab(&mut w, "Settings: Security");
+    breathe(&mut w);
+    tick(&mut w, "Lock Send and Receive");
+    breathe(&mut w);
+    assert_eq!(method(&home), None, "it turned on though Hello said no");
+    yes.store(true, Ordering::SeqCst);
+    tick(&mut w, "Lock Send and Receive");
+    breathe(&mut w);
+    assert_eq!(method(&home), Some(Method::Hello));
+
+    let source = sample_tree(&tmp.path().join("source"));
+    drop_on(&mut w, &[source]);
+    yes.store(false, Ordering::SeqCst);
+    button(&mut w, "Start sending");
+    breathe(&mut w);
+    assert!(w.state().jobs.is_empty(), "it sent though Hello said no");
+    yes.store(true, Ordering::SeqCst);
+    button(&mut w, "Start sending");
+    wait(&mut w, "the send to start", |app| app.jobs.len() == 1);
+    w.state().jobs[0].stop();
+    wait(&mut w, "it to stop", |app| !app.jobs[0].is_running());
+
+    // Changed to a password, forgotten, and set again.
+    tab(&mut w, "Settings");
+    tab(&mut w, "Settings: Security");
+    settle(&mut w);
+    button(&mut w, "Unlock: password");
+    say(&mut w, "Password", "the first one");
+    say(&mut w, "Repeat it", "the first one");
+    button(&mut w, "Save");
+    assert_eq!(method(&home), Some(Method::Password));
+    if cfg!(windows) {
+        let mut w = window(&home_dir, offline());
+        hello(&mut w, true, &yes);
+        tab(&mut w, "Settings");
+        tab(&mut w, "Settings: Security");
+        button(&mut w, "Unlock");
+        press(&mut w, Role::Link, "I forgot it");
+        breathe(&mut w);
+        say(&mut w, "Password", "the second one");
+        say(&mut w, "Repeat it", "the second one");
+        button(&mut w, "Save");
+        assert!(!shows(&w, "The send expires"), "a new password is not a way in by itself");
+        assert!(lock_of(&home).try_password("the first one").is_err());
+        assert!(lock_of(&home).try_password("the second one").is_ok());
+    }
+}
+
+/// The person who sends is asked, sees who it is, and nothing goes until they
+/// allow it; the other side sees that it waits. Refused, it ends there.
+#[test]
+fn a_receiver_waits_until_it_is_allowed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = sample_tree(&tmp.path().join("source"));
+    let home_a = tmp.path().join("home-a");
+    let mut a = window(&home_a, offline());
+    tab(&mut a, "Settings");
+    tab(&mut a, "Settings: Security");
+    tick(&mut a, "Ask me before anyone receives");
+    assert!(carrick_core::choices::Choices::read(&Home::at(&home_a).unwrap()).approve);
+    a.state_mut().send.ticket = true;
+    drop_on(&mut a, std::slice::from_ref(&source));
+    button(&mut a, "Start sending");
+    wait(&mut a, "the ticket", |app| sending(app).ticket.is_some());
+    assert!(shows(&a, "asks you before anyone receives"), "{:?}", painted(&a));
+    let ticket = sending(a.state()).ticket.unwrap();
+
+    let receive = |name: &str| {
+        let mut b = window(&tmp.path().join(format!("home-{name}")), offline());
+        tab(&mut b, "Receive");
+        type_into(&mut b, "Code", &ticket);
+        type_into(&mut b, "Save to", &tmp.path().join(format!("dest-{name}")).display().to_string());
+        button(&mut b, "Start receiving");
+        b
+    };
+    let mut b = receive("b");
+    wait_both(&mut a, &mut b, "the question", |a, b| !sending(a).requests.is_empty() && receiving(b).phase == Phase::Awaiting);
+    let me = carrick_core::home::computer_name().unwrap();
+    assert!(shows(&a, "Let it receive?") && shows(&a, &format!("{me} entered the code of photos")), "{:?}", painted(&a));
+    assert!(shows(&a, "direct connection"));
+    assert!(shows(&b, "Waiting for the other computer to allow it…"), "{:?}", painted(&b));
+    assert!(!shows(&b, "photos"), "it knows the name before the yes");
+    // A click that was already on its way when the question appeared.
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    settle(&mut a);
+    button(&mut a, "Allow");
+    wait_both(&mut a, &mut b, "the files to arrive", |_, b| receiving(b).phase.is_over());
+    assert_eq!(receiving(b.state()).phase, Phase::Done);
+    assert_eq!(snapshot(&tmp.path().join("source")), snapshot(&tmp.path().join("dest-b")));
+
+    let mut c = receive("c");
+    wait_both(&mut a, &mut c, "the second question", |a, _| !sending(a).requests.is_empty());
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    settle(&mut a);
+    button(&mut a, "Refuse");
+    wait_both(&mut a, &mut c, "the refusal", |_, c| receiving(c).phase.is_over());
+    assert!(matches!(receiving(c.state()).phase, Phase::Failed(why) if why.contains("did not allow")));
+    assert!(snapshot(&tmp.path().join("dest-c")).is_empty());
+    a.state().jobs.iter().for_each(|j| j.stop());
+    wait(&mut a, "the send to stop", |app| app.jobs.iter().all(|j| !j.is_running()));
 }

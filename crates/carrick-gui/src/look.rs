@@ -772,6 +772,17 @@ pub fn setting_row<R>(ui: &mut Ui, title: &str, note: &str, control: impl FnOnce
     out
 }
 
+/// As `setting_line`, for controls that take much room, like several choices:
+/// where the window is narrow they go in a line of their own.
+pub fn setting_choices<R>(ui: &mut Ui, title: &str, note: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
+    if ui.available_width() >= 640.0 {
+        return setting_line(ui, title, note, control);
+    }
+    setting_line(ui, title, note, |_| ());
+    ui.add_space(4.0);
+    ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control).inner).inner
+}
+
 /// What `setting_row` puts in its card, for a card that says more under it.
 pub fn setting_line<R>(ui: &mut Ui, title: &str, note: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
     ui.horizontal(|ui| {

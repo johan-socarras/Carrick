@@ -15,9 +15,11 @@ use std::{
 
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, TextEdit, Ui, ViewportCommand};
 use carrick_core::{
+    approval::Approvals,
     choices::{self, Choices, Expiry},
     events::{self, Event, Route},
     home::{now_secs, Existing, Home, Record, Role, State},
+    lock::{Lock, Method, Remember, Session, Status, Unlocked},
     net::NetOptions,
     recv::{self, ReceiveOptions},
     report,
@@ -35,6 +37,7 @@ use crate::{
     job::{Finish, Job, JobView, Kind, Phase},
     look,
     firewall::Firewall,
+    unlock::{Answered, Asks, Question, Wants},
 };
 #[cfg(not(feature = "store"))]
 use crate::updater::{UpdateState, Updater};
@@ -59,6 +62,8 @@ pub struct Settings {
     /// Started by the system at login (`--background`): the window opens
     /// minimized, because something interrupted waits.
     pub background: bool,
+    /// The lock on sending and receiving of this user.
+    pub lock: Lock,
 }
 
 impl Settings {
@@ -78,6 +83,7 @@ impl Settings {
         // What is chosen under Settings joins them when a transfer starts.
         let net = NetOptions::from_variables(&Choices::read(&home))?;
         Ok(Self {
+            lock: Lock::of(&home),
             home,
             net,
             notify: std::env::var_os("CARRICK_NO_NOTIFY").is_none(),
@@ -137,6 +143,17 @@ pub struct ReceiveForm {
     /// Folders received into lately, newest first, kept between runs.
     pub recent: Vec<PathBuf>,
 }
+
+/// The answers about who may receive, and the switches of Security.
+pub const ALLOW: &str = k("Allow");
+pub const REFUSE: &str = k("Refuse");
+pub const UNLOCK: &str = k("Unlock");
+pub const LOCK: &str = k("Lock Send and Receive");
+pub const ASK_FIRST: &str = k("Ask me before anyone receives");
+
+/// How long a question about who may receive is on screen before it takes an
+/// answer.
+const NOT_THAT_CLICK: Duration = Duration::from_millis(700);
 
 /// The switch of the send form.
 pub const SEND_ANONYMOUSLY: &str = k("Send anonymously");
@@ -221,6 +238,20 @@ pub struct App {
     port_text: String,
     /// The rules of Windows Firewall, where Carrick can change them.
     pub firewall: Option<Firewall>,
+    /// Whether this window is unlocked, and the question of the lock on screen.
+    pub session: Session,
+    question: Option<Question>,
+    /// How the system is asked who this is.
+    pub asks: Asks,
+    /// Whether there is Windows Hello; asked when Security opens.
+    hello: Arc<Mutex<Option<bool>>>,
+    hello_asked: bool,
+    /// Settings, Security was unlocked, until the person leaves it.
+    security: Option<Unlocked>,
+    /// The browser that adds to a send was let open.
+    adding: Option<Unlocked>,
+    /// Whom the person is being asked about, and since when.
+    asking_about: Option<(String, Instant)>,
     /// Keeps Carrick up to date, when the settings allow it. Not in the copy
     /// of the Microsoft Store, which the Store updates.
     #[cfg(not(feature = "store"))]
@@ -284,6 +315,14 @@ impl App {
         let prefs = Prefs::read(&settings.home);
         let keep_reports = report::enabled(&settings.home);
         Self {
+            session: Session::new(settings.lock.clone()),
+            question: None,
+            asks: Asks::default(),
+            hello: Arc::default(),
+            hello_asked: false,
+            security: None,
+            adding: None,
+            asking_about: None,
             choices,
             port_text: choices.port.unwrap_or(choices::FIRST_PORT).to_string(),
             firewall,
@@ -424,14 +463,22 @@ impl App {
                 self.browsed = Some(browser.cwd().to_path_buf());
                 self.browser = None;
                 let adding_to = self.adding_to.take();
+                let by = self.adding.take();
                 if let Outcome::Add(paths) = outcome {
-                    match adding_to {
-                        Some(view) => self.add_to(&ctx, &view, paths),
-                        None => self.choose(paths),
+                    match (adding_to, by) {
+                        (Some(view), Some(by)) => self.add_to(&ctx, &view, paths, by),
+                        (Some(_), None) => {}
+                        (None, _) => self.choose(paths),
                     }
                 }
             }
         }
+        if !(self.screen == Screen::Settings && self.settings_tab == SettingsTab::Security) {
+            // Left: it asks again the next time.
+            self.security = None;
+        }
+        self.lock_question(&ctx);
+        self.approval_question(&ctx);
         if self.running() > 0 || self.closing.is_some() {
             // Speeds, times left and countdowns move even without events.
             ctx.request_repaint_after(Duration::from_millis(500));
@@ -452,6 +499,130 @@ impl App {
                 // The installer replaces this program; it opens it again after.
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
+        }
+    }
+
+    // ------------------------------------------------------ lock, approval
+
+    /// Does what the person wants, asking first for what unlocks Carrick if
+    /// this window is locked.
+    fn want(&mut self, ctx: &egui::Context, wants: Wants) {
+        match self.session.pass() {
+            Some(by) => self.go_on(ctx, wants, by),
+            None => self.question = Some(Question::unlock(self.session.lock(), &self.asks, wants, ctx)),
+        }
+    }
+
+    fn go_on(&mut self, ctx: &egui::Context, wants: Wants, by: Unlocked) {
+        match wants {
+            Wants::Send => self.start_send(ctx, by),
+            Wants::Receive => self.start_receive(ctx, by),
+            Wants::Security => self.security = Some(by),
+            Wants::Add(view) => {
+                let name = view.lock().expect("view").name.clone();
+                self.adding_to = Some(view);
+                self.adding = Some(by);
+                self.browser = Some(Browser::new(self.browsed.clone()).titled(tf("Carrick explorer - Add to {0}", &[&name])));
+            }
+            #[cfg(not(feature = "store"))]
+            Wants::GoBack => {
+                let window_transfers = self.running();
+                let home = &self.settings.home;
+                match self.updater.as_mut().map(|u| u.go_back(home, window_transfers)) {
+                    Some(Ok(true)) => ctx.send_viewport_cmd(ViewportCommand::Close),
+                    Some(Err(e)) => self.problem = Some(format!("{e:#}")),
+                    _ => {}
+                }
+            }
+            #[cfg(feature = "store")]
+            Wants::GoBack => {}
+        }
+    }
+
+    fn lock_question(&mut self, ctx: &egui::Context) {
+        let Some(question) = &mut self.question else { return };
+        match question.show(ctx, self.session.lock(), &self.asks) {
+            None => {}
+            Some(Answered::Over(by)) => {
+                self.question = None;
+                self.security = by;
+            }
+            Some(Answered::Yes(wants, by)) => {
+                self.question = None;
+                self.session.opened(&by);
+                self.go_on(ctx, wants, by);
+            }
+        }
+    }
+
+    /// Whether to let someone receive: one question at a time.
+    fn approval_question(&mut self, ctx: &egui::Context) {
+        if self.question.is_some() || self.asking_to_close {
+            return;
+        }
+        let waiting = self.jobs.iter().rev().find_map(|job| {
+            let view = job.view.lock().expect("view");
+            let request = view.requests.first().filter(|_| !view.phase.is_over())?.clone();
+            Some((job, request, view.name.clone(), view.files, view.total))
+        });
+        let Some((job, request, name, files, total)) = waiting else {
+            self.asking_about = None;
+            return;
+        };
+        // A question that takes the place of another does not take the click
+        // that was on its way to that one.
+        let since = match &self.asking_about {
+            Some((receiver, since)) if *receiver == request.receiver => *since,
+            _ => self.asking_about.insert((request.receiver.clone(), Instant::now())).1,
+        };
+        let ready = since.elapsed() >= NOT_THAT_CLICK;
+        if !ready {
+            ctx.request_repaint_after(NOT_THAT_CLICK);
+        }
+        let mut answer = None;
+        egui::Modal::new(egui::Id::unique("carrick-approve")).show(ctx, |ui| egui::Frame::new().inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+            ui.set_width(420.0);
+            ui.heading(t("Let it receive?"));
+            ui.add_space(6.0);
+            let who = request.name.clone().unwrap_or_else(|| t("A computer that gives no name").into());
+            ui.add(egui::Label::new(RichText::new(tf("{0} entered the code of {1}", &[&who, &name])).strong()).wrap());
+            let mut line: Vec<String> = request.address.iter().map(|a| a.to_string()).collect();
+            line.push(format!("{}, {}", fmt::files(files), fmt::bytes(total)));
+            match request.route {
+                Some(Route::Direct) => line.push(t("direct connection").into()),
+                Some(Route::Relay) => line.push(t("through a relay").into()),
+                None => {}
+            }
+            ui.label(RichText::new(line.join(" · ")).color(look::weak(ui)));
+            ui.add_space(4.0);
+            ui.label(RichText::new(t("The other computer gives that name: check it is who you expect.")).small().color(look::weak(ui)));
+            ui.add_space(12.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if look::primary(ui, ready, t(ALLOW)).clicked() && ready {
+                    answer = Some(true);
+                }
+                if look::button_ex(ui, ready, t(REFUSE), None, egui::vec2(0.0, 30.0)).clicked() && ready {
+                    answer = Some(false);
+                }
+            });
+        }));
+        if let Some(yes) = answer {
+            job.allow(&request.receiver, yes);
+        }
+    }
+
+    /// Beside Send and Receive: that this window is unlocked, and until when.
+    fn unlocked_note(&mut self, ui: &mut Ui) {
+        let Some(left) = self.session.left() else { return };
+        let text = match left {
+            Some(left) => {
+                ui.ctx().request_repaint_after(Duration::from_secs(1));
+                tf("Unlocked, {0}", &[&fmt::eta(left)])
+            }
+            None => t("Unlocked until it closes").into(),
+        };
+        if ui.link(RichText::new(text).small().color(look::weak(ui))).on_hover_text(t("Click to lock it now")).clicked() {
+            self.session.close();
         }
     }
 
@@ -733,6 +904,7 @@ impl App {
                     self.mode = mode;
                 }
             }
+            self.unlocked_note(ui);
         });
         ui.add_space(10.0);
         match self.mode {
@@ -811,15 +983,17 @@ impl App {
         ui.add_space(12.0);
         let missing = self.send.paths.is_empty().then_some(t("Choose files or a folder to send first."));
         if look::primary_needing(ui, missing, t("Start sending")) {
-            self.start_send(ui.ctx());
+            self.want(&ui.ctx().clone(), Wants::Send);
         }
     }
 
-    fn start_send(&mut self, ctx: &egui::Context) {
+    fn start_send(&mut self, ctx: &egui::Context, unlocked: Unlocked) {
         let paths = self.send.paths.clone();
         let ticket = self.send.ticket;
         let anonymous = std::mem::take(&mut self.send.anonymous);
         let expires = self.choices.expires;
+        let approvals = self.choices.approve.then(Approvals::asking);
+        let answers = approvals.clone();
         let home = self.settings.home.clone();
         let net = self.net();
         let absolute: Vec<PathBuf> = paths.iter().map(|p| std::path::absolute(p).unwrap_or_else(|_| p.clone())).collect();
@@ -829,19 +1003,20 @@ impl App {
         let mut job = Job::start(
             self.runtime(),
             ctx,
-            JobView { anonymous, ..JobView::new(Kind::Send) },
+            JobView { anonymous, approve: approvals.is_some(), ..JobView::new(Kind::Send) },
             self.notifies(),
             move |record, view| {
                 view.id.as_deref() == Some(record.id.as_str())
                     || (record.role == Role::Send && record.root.is_none() && record.sources == absolute)
             },
             move |events, stop| async move {
-                let opts = SendOptions { paths, ticket, receivers: None, net, turn: Some(turn), adds: Some(more), anonymous, expires };
+                let opts = SendOptions { paths, ticket, receivers: None, net, turn: Some(turn), adds: Some(more), anonymous, expires, approvals, unlocked };
                 send::send(&home, opts, events, stop).await.map(Finish::Sent)
             },
         );
         job.turn = Some(go);
         job.adds = Some(adds);
+        job.approvals = answers;
         job.place = self.next_place();
         self.send.current = Some(job.view.clone());
         self.jobs.insert(0, job);
@@ -998,11 +1173,11 @@ impl App {
             None
         };
         if look::primary_needing(ui, missing, t("Start receiving")) {
-            self.start_receive(ui.ctx());
+            self.want(&ui.ctx().clone(), Wants::Receive);
         }
     }
 
-    fn start_receive(&mut self, ctx: &egui::Context) {
+    fn start_receive(&mut self, ctx: &egui::Context, unlocked: Unlocked) {
         let key = self.receive.code.trim().to_string();
         let dest = PathBuf::from(self.receive.dest.trim());
         // Remembered first in the list, and offered first next time.
@@ -1024,7 +1199,7 @@ impl App {
             self.notifies(),
             move |record, _| record.role == Role::Receive && record.key.as_deref() == Some(mine.as_str()),
             move |events, stop| async move {
-                let opts = ReceiveOptions { key, dest, existing, answers: Some(answers), seed: false, net };
+                let opts = ReceiveOptions { key, dest, existing, answers: Some(answers), seed: false, net, unlocked };
                 recv::receive(&home, opts, events, stop).await.map(Finish::Received)
             },
         );
@@ -1123,7 +1298,6 @@ impl App {
     fn updates_section(&mut self, ui: &mut Ui) {
         let runtime = self.runtime().clone();
         let home = &self.settings.home;
-        let window_transfers = self.running();
         let Some(updater) = &mut self.updater else { return };
         let mut on = updater.enabled;
         let title = t("Look for new versions");
@@ -1149,14 +1323,19 @@ impl App {
                 }
             }
         }
-        look::card(ui, |ui| self.update_state(ui, runtime, window_transfers));
+        let go_back = look::card(ui, |ui| self.update_state(ui, runtime));
+        if go_back {
+            self.want(&ui.ctx().clone(), Wants::GoBack);
+        }
     }
 
-    /// The version running, where updating stands, and its buttons.
+    /// The version running, where updating stands, and its buttons. True when
+    /// going back was confirmed.
     #[cfg(not(feature = "store"))]
-    fn update_state(&mut self, ui: &mut Ui, runtime: tokio::runtime::Handle, window_transfers: usize) {
+    fn update_state(&mut self, ui: &mut Ui, runtime: tokio::runtime::Handle) -> bool {
+        let mut go_back = false;
         let home = &self.settings.home;
-        let Some(updater) = &mut self.updater else { return };
+        let Some(updater) = &mut self.updater else { return false };
         ui.label(RichText::new(tf("Version {0}", &[&env!("CARGO_PKG_VERSION")])).color(ui.visuals().strong_text_color()));
         let state = updater.state();
         let weak = look::weak(ui);
@@ -1221,11 +1400,7 @@ impl App {
                 ui.horizontal(|ui| {
                     if look::button(ui, &tf("Go back to {0}", &[&previous.version])).clicked() {
                         self.confirm_back = false;
-                        match updater.go_back(home, window_transfers) {
-                            Ok(true) => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
-                            Ok(false) => {}
-                            Err(e) => self.problem = Some(format!("{e:#}")),
-                        }
+                        go_back = true;
                     }
                     if look::button(ui, t("Cancel")).clicked() {
                         self.confirm_back = false;
@@ -1233,6 +1408,7 @@ impl App {
                 });
             }
         }
+        go_back
     }
 
     // ----------------------------------------------------------- transfers
@@ -1666,11 +1842,33 @@ impl App {
         }
     }
 
-    /// Settings, Security: when a send stops being offered.
+    /// Settings, Security: the lock, asking before anyone receives, and when a
+    /// send stops being offered. With the lock on, it opens like the rest.
     fn security_section(&mut self, ui: &mut Ui) {
+        if self.security.is_none() {
+            if let Some(by) = self.session.pass() {
+                self.security = Some(by);
+            } else {
+                look::card(ui, |ui| {
+                    ui.label(RichText::new(t("Carrick is locked")).color(ui.visuals().strong_text_color()));
+                    ui.label(RichText::new(t("Unlock it to see and change what is here.")).small().color(look::weak(ui)));
+                    ui.add_space(6.0);
+                    if self.question.is_none() && look::button(ui, t(UNLOCK)).clicked() {
+                        self.want(&ui.ctx().clone(), Wants::Security);
+                    }
+                });
+                return;
+            }
+        }
+        self.lock_card(ui);
         let before = self.choices;
+        let title = t(ASK_FIRST);
+        let approve = &mut self.choices.approve;
+        look::setting_row(ui, title, t("Even with the code, nobody receives anything until you say yes. For the sends you start from now on."), |ui| {
+            look::switch(ui, approve, title)
+        });
         let expires = &mut self.choices.expires;
-        look::setting_row(ui, t("The send expires"), t("It stops being offered by itself. A copy that had started finishes. For the sends you start from now on."), |ui| {
+        look::card(ui, |ui| look::setting_choices(ui, t("The send expires"), t("It stops being offered by itself. A copy that had started finishes. For the sends you start from now on."), |ui| {
             // Right to left: the last is drawn first.
             for (choice, text) in [
                 (Expiry::FirstCopy, k("After the first copy")),
@@ -1682,8 +1880,99 @@ impl App {
                     *expires = choice;
                 }
             }
-        });
+        }));
+        ui.add_space(8.0);
         self.keep_choices(before);
+    }
+
+    /// The lock: on or off, what opens it, and for how long.
+    fn lock_card(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let hello = *self.hello.lock().expect("lock");
+        if hello.is_none() && !self.hello_asked {
+            // Windows may take a moment to say.
+            self.hello_asked = true;
+            let (ask, hello, ctx) = (self.asks.hello_available.clone(), self.hello.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                let there = ask();
+                *hello.lock().expect("lock") = Some(there);
+                ctx.request_repaint();
+            });
+        }
+        let lock = self.session.lock().clone();
+        let config = match lock.status() {
+            Status::On(config) => Some(config),
+            _ => None,
+        };
+        let mut on = config.is_some();
+        // What is pressed, done once the card is drawn.
+        let (mut turn, mut method, mut remember) = (None, None, None);
+        look::card(ui, |ui| {
+            let title = t(LOCK);
+            let changed = look::setting_line(ui, title, t("Asks before sending, receiving, adding files or changing this tab."), |ui| {
+                ui.add_enabled_ui(hello.is_some(), |ui| look::switch(ui, &mut on, title).changed()).inner
+            });
+            if changed {
+                turn = Some(on);
+            }
+            if let Some(config) = config {
+                ui.add_space(8.0);
+                look::setting_choices(ui, t("How to unlock"), "", |ui| {
+                    let password = config.method == Method::Password;
+                    if look::choice(ui, password, "Unlock: password", t("Password")).clicked() {
+                        method = Some(Method::Password);
+                    }
+                    // Not offered where there is none, unless it is the one in use.
+                    if (hello == Some(true) || !password) && look::choice(ui, !password, "Unlock: hello", "Windows Hello").clicked() && password {
+                        method = Some(Method::Hello);
+                    }
+                    if password && look::button(ui, t("Change it…")).clicked() {
+                        method = Some(Method::Password);
+                    }
+                });
+                ui.add_space(4.0);
+                look::setting_choices(ui, t("Stay unlocked"), t("The terminal always asks."), |ui| {
+                    for (choice, name, text) in [
+                        (Remember::Open, "open", k("Until it closes")),
+                        (Remember::Fifteen, "15", k("15 min")),
+                        (Remember::Five, "5", k("5 min")),
+                        (Remember::No, "no", k("No")),
+                    ] {
+                        if look::choice(ui, config.remember == choice, &format!("Stay: {name}"), t(text)).clicked() {
+                            remember = Some(choice);
+                        }
+                    }
+                });
+            }
+            ui.add_space(4.0);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(t("It stops whoever sits down at this computer, not someone who knows it well: with your session open, they could use another copy of Carrick. What already runs goes on."))
+                        .small()
+                        .color(look::weak(ui)),
+                )
+                .wrap(),
+            );
+        });
+        ui.add_space(8.0);
+        let Some(by) = &self.security else { return };
+        let keep = config.map_or(Remember::Five, |c| c.remember);
+        let done = match (turn, method, remember) {
+            (Some(false), ..) => lock.turn_off(by),
+            (_, _, Some(remember)) => lock.set_remember(by, remember),
+            (Some(true), ..) | (_, Some(_), _) => {
+                let to_hello = method.map_or(hello == Some(true), |m| m == Method::Hello);
+                // It comes back when the question is over.
+                if let Some(by) = self.security.take() {
+                    self.question = Some(if to_hello { Question::turn_on_hello(by, keep, &self.asks, &ctx) } else { Question::new_password(by, keep) });
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        };
+        if let Err(e) = done {
+            self.problem = Some(tf("Could not save the settings: {0}", &[&format!("{e:#}")]));
+        }
     }
 
     /// Settings, Network: the port, the router and public networks.
@@ -1838,6 +2127,8 @@ impl App {
         let (go, turn) = tokio::sync::watch::channel(self.line_is_free());
         let adds = send::Adds::new();
         let more = adds.clone();
+        let approvals = record.approve.then(Approvals::asking);
+        let given = approvals.clone();
         let mut job = Job::start(
             self.runtime(),
             ctx,
@@ -1846,7 +2137,7 @@ impl App {
             move |r, _| r.id == id,
             move |events, stop| async move {
                 match role {
-                    Role::Send => send::resume_send(&home, record, Some(turn), Some(more), events, stop).await.map(Finish::Sent),
+                    Role::Send => send::resume_send(&home, record, Some(turn), Some(more), approvals, events, stop).await.map(Finish::Sent),
                     Role::Receive => recv::resume_receive(&home, record, Some(answers), events, stop).await.map(Finish::Received),
                 }
             },
@@ -1855,6 +2146,7 @@ impl App {
         if role == Role::Send {
             job.turn = Some(go);
             job.adds = Some(adds);
+            job.approvals = given;
             job.place = self.next_place();
         }
         self.jobs.insert(0, job);
@@ -1879,11 +2171,7 @@ impl App {
                 self.tidy();
             }
             CardAction::Remove => self.jobs.retain(|j| !Arc::ptr_eq(&j.view, view)),
-            CardAction::Add => {
-                let name = view.lock().expect("view").name.clone();
-                self.adding_to = Some(view.clone());
-                self.browser = Some(Browser::new(self.browsed.clone()).titled(tf("Carrick explorer - Add to {0}", &[&name])));
-            }
+            CardAction::Add => self.want(ctx, Wants::Add(view.clone())),
             CardAction::OpenFolder => {
                 let dest = view.lock().expect("view").dest.clone();
                 if let Some(dest) = dest {
@@ -1913,7 +2201,7 @@ impl App {
     /// Adds files and folders to a send of this window: through the send
     /// itself while it runs, or to its record while it is paused, so that it
     /// is offered with them when resumed.
-    pub fn add_to(&mut self, ctx: &egui::Context, view: &Arc<Mutex<JobView>>, paths: Vec<PathBuf>) {
+    pub fn add_to(&mut self, ctx: &egui::Context, view: &Arc<Mutex<JobView>>, paths: Vec<PathBuf>, by: Unlocked) {
         if paths.is_empty() {
             return;
         }
@@ -1921,7 +2209,7 @@ impl App {
         if job.is_running() {
             if let Some(adds) = &job.adds {
                 view.lock().expect("view").added = None;
-                adds.add(paths);
+                adds.add(paths, by);
             }
             return;
         }
@@ -1935,7 +2223,7 @@ impl App {
         shown.lock().expect("view").added = None;
         self.runtime().spawn(async move {
             let (tx, mut rx) = events::channel();
-            let work = send::add_to_stopped(&home, &id, paths, tx);
+            let work = send::add_to_stopped(&home, &id, paths, tx, by);
             let listen = async {
                 while let Some(event) = rx.recv().await {
                     shown.lock().expect("view").apply(event, Instant::now());
@@ -2778,6 +3066,9 @@ fn terms(view: &JobView, now: u64) -> Option<String> {
         return None;
     }
     let mut parts = Vec::new();
+    if view.approve {
+        parts.push(t("asks you before anyone receives").to_string());
+    }
     if !view.expired {
         if let Some(at) = view.closes_at {
             parts.push(tf("Expires in {0}", &[&fmt::eta(Duration::from_secs(at.saturating_sub(now)))]));
@@ -2847,6 +3138,9 @@ fn status(ui: &mut Ui, view: &JobView) {
             } else {
                 ui.label(tf("Looking for the sender again (attempt {0})…", &[attempt]));
             }
+        }
+        Phase::Awaiting => {
+            ui.label(RichText::new(t("Waiting for the other computer to allow it…")).color(look::caution(ui)));
         }
         Phase::FindingPath { seconds } => {
             ui.label(tf("Connected. Looking for the fastest path, up to {0} s, before the copy starts…", &[seconds]));
